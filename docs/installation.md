@@ -434,7 +434,9 @@ MCP workflows with explicit unsupported-maintenance boundaries. Import, orphan
 and cloud-login CLI fallbacks are removed. Changed local skill copies stop
 installation for reconciliation rather than being silently overwritten.
 Full-body replacements require the exact pinned-source or recognized-adaptation
-hash, including when all installed copies share the same customization.
+hash, or byte-identical current generated output after line-ending normalization.
+Recognized prior contracts upgrade on reinstall. Modified replacement bodies
+are still refused, including when all installed copies share the same customization.
 Ownership metadata uses the publisher's `XDG_STATE_HOME` location when set,
 including outside the home directory. Modified skill files remain home-scoped.
 
