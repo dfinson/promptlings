@@ -23,6 +23,7 @@ try:
     from fastmcp.exceptions import ToolError
     from fastmcp.server.event_store import EventStore
     from fastmcp.tools.base import ToolResult
+    from mcp.types import TextContent
 except ImportError as exc:
     raise SystemExit(
         "Proxy validation requires the pinned FastMCP dependency. Install pins.memoryProxy "
@@ -149,6 +150,26 @@ def ok(label):
 def text(result):
     return "\n".join(block.text for block in result.content if block.type == "text")
 
+def accepted(result):
+    assert not result.is_error, result
+    value = result.structured_content
+    assert value == {"accepted": True, "applied": False, "state": "queued",
+                     "operation_id": value["operation_id"]}, value
+    assert result.meta["memory_queue_operation_id"] == value["operation_id"], result
+    return value["operation_id"]
+
+async def outcome(policy, result):
+    operation_id = accepted(result)
+    await eventually(lambda: policy.journal.get(operation_id)["state"] not in ("queued", "dispatched")
+                     and policy.active_operation != operation_id)
+    saved = policy.journal.status(operation_id)["operations"][0]
+    return stored_result(saved["result"])
+
+def stored_result(value):
+    return ToolResult(content=[TextContent(**block) for block in value["content"]],
+                      structured_content=value["structured_content"], meta=value["meta"],
+                      is_error=value["is_error"])
+
 async def call(client, name, label):
     return await client.call_tool(name, {"label": label}, raise_on_error=False)
 
@@ -223,10 +244,11 @@ async def main():
             first = asyncio.create_task(call(one, "write_note", "first"))
             try:
                 await started.wait()
+                accepted(await asyncio.wait_for(asyncio.shield(first), 1))
                 second = asyncio.create_task(call(one, "edit_note", "second"))
-                await eventually(lambda: policy.waiting == 1)
+                await eventually(lambda: len(policy.journal.queued()) == 1)
                 third = asyncio.create_task(call(two, "future_mutation", "third"))
-                await eventually(lambda: policy.waiting == 2)
+                await eventually(lambda: len(policy.journal.queued()) == 2)
                 read = await call(two, "read_note", "read")
                 assert not read.is_error and text(read) == "read"
                 assert order == ["first"], order
@@ -234,7 +256,9 @@ async def main():
                 release.set()
             results = await asyncio.gather(first, second, third)
             assert all(not result.is_error for result in results), results
-            assert [text(result) for result in results] == ["first", "second", "third"]
+            assert len({accepted(result) for result in results}) == 3
+            delivered = await asyncio.gather(*(outcome(policy, result) for result in results))
+            assert [text(result) for result in delivered] == ["first", "second", "third"]
             assert order == ["first", "second", "third"], order
             assert maximum == 1, maximum
 `);
@@ -249,7 +273,7 @@ async def main():
     async def handler(name, label, ctx):
         if name == "read_note" and label == "large-note":
             return ok(large_note)
-        if label == "stream":
+        if name == "read_note" and label == "stream":
             await ctx.report_progress(1, 2, "accepted")
             await release.wait()
         return ok(label)
@@ -263,7 +287,7 @@ async def main():
                 assert (value, total, note) == (1, 2, "accepted")
                 progress_arrived.set()
             pending = asyncio.create_task(one.call_tool(
-                "edit_note", {"label": "stream"}, progress_handler=progress,
+                "read_note", {"label": "stream"}, progress_handler=progress,
             ))
             try:
                 await asyncio.wait_for(progress_arrived.wait(), 5)
@@ -280,7 +304,7 @@ async def main():
             assert text(large_result) == large_note, "Gateway did not preserve the full 1,100KiB note content"
             assert not policy.blocked, "Large read response quarantined the mutation lane"
             write = await call(one, "edit_note", "after-large-read")
-            assert not write.is_error and text(write) == "after-large-read", write
+            assert text(await outcome(policy, write)) == "after-large-read", write
             assert not policy.blocked
             assert one.transport.get_session_id() == one_id
             assert all(upstream_sessions)
@@ -290,7 +314,7 @@ async def main():
             headers = await initialize(http, url)
             delete_headers = await initialize(http, url)
             release.clear()
-            payload = message(10, "edit_note", "stream")
+            payload = message(10, "read_note", "stream")
             payload["params"]["_meta"] = {"progressToken": "resume-progress"}
             deletion = None
             try:
@@ -304,8 +328,8 @@ async def main():
                             event = json.loads(line[6:])
                             if event.get("method") == "notifications/progress":
                                 deletion = asyncio.create_task(http.delete(url, headers=delete_headers))
-                                await eventually(lambda: policy.waiting == 1)
-                                assert not deletion.done(), "Session DELETE bypassed the active write"
+                                deleted_other = await deletion
+                                assert deleted_other.status_code == 200, deleted_other.text
                                 release.set()
                     body = "\n".join(lines)
             finally:
@@ -346,14 +370,15 @@ async def main():
         raise ToolError("failed after accepted note commit")
     async with fixture(handler) as (url, policy, sessions):
         async with Client(url, mode="legacy") as client:
-            result = await call(client, "edit_note", "committed")
+            admission = await call(client, "edit_note", "committed")
+            result = await outcome(policy, admission)
             assert result.is_error
             assert "failed after accepted note commit" in text(result), result
             assert commits == ["committed"], commits
 `);
 });
 
-test("uncertain MCP edit results block writes for JSON and fragmented SSE without buffering progress", async () => {
+test("uncertain MCP edit results persist for JSON and fragmented SSE while later writes remain queued", async () => {
   await runCase(String.raw`
 async def main():
     for streaming in (False, True):
@@ -362,36 +387,23 @@ async def main():
             "# Edit Outcome Unknown\n\nThe edit may have been applied. Read the note before retrying.",
         ):
             writes = []
-            progress_arrived = asyncio.Event()
-            release = asyncio.Event()
             async def handler(name, label, ctx):
                 if name == "read_note":
                     return ok(label)
                 writes.append(label)
-                if streaming:
-                    await ctx.report_progress(1, 2, "accepted")
-                    await release.wait()
                 return ToolResult(content=marker, is_error=True)
             async with fixture(handler, streaming=streaming) as (url, policy, sessions):
                 async with Client(url, mode="legacy") as client:
-                    async def progress(value, total, note):
-                        progress_arrived.set()
-                    pending = asyncio.create_task(client.call_tool(
+                    admission = await client.call_tool(
                         "edit_note", {"label": "uncertain"}, raise_on_error=False,
-                        progress_handler=progress,
-                    ))
-                    try:
-                        if streaming:
-                            await asyncio.wait_for(progress_arrived.wait(), 5)
-                            assert not pending.done(), "Progress was buffered until the uncertain result"
-                    finally:
-                        release.set()
-                    result = await pending
+                    )
+                    result = await outcome(policy, admission)
                     assert result.is_error and text(result) == marker, result
                     assert policy.blocked, "Exact uncertain result did not quarantine the write lane"
                     blocked = await call(client, "write_note", "blocked")
-                    assert blocked.is_error and text(blocked).startswith("QUEUE_BLOCKED:"), blocked
-                    assert "Request was not dispatched." in text(blocked), blocked
+                    blocked_id = accepted(blocked)
+                    await eventually(lambda: policy.journal.get(blocked_id)["attempts"] > 0)
+                    assert policy.journal.get(blocked_id)["state"] == "queued"
                     read = await call(client, "read_note", "read")
                     assert not read.is_error and text(read) == "read"
                     assert writes == ["uncertain"], writes
@@ -416,11 +428,11 @@ async def main():
         assert not memory_proxy.outcome_unknown(ToolResult(content=refusal, is_error=True))
         async with fixture(handler) as (url, policy, sessions):
             async with Client(url, mode="legacy") as client:
-                result = await call(client, "edit_note", "refused")
+                result = await outcome(policy, await call(client, "edit_note", "refused"))
                 assert result.is_error and text(result) == refusal, result
                 assert not policy.blocked
                 next_result = await call(client, "write_note", "next")
-                assert not next_result.is_error and text(next_result) == "next", next_result
+                assert text(await outcome(policy, next_result)) == "next", next_result
                 assert writes == ["refused", "next"], writes
 `);
 });
@@ -435,12 +447,13 @@ async def main():
         return ok(label)
     async with fixture(handler, transport_failure=True) as (url, policy, sessions):
         async with Client(url, mode="legacy") as client:
-            failed = await call(client, "edit_note", "lost-response")
+            failed = await outcome(policy, await call(client, "edit_note", "lost-response"))
             assert failed.is_error, failed
             assert policy.blocked
             blocked = await call(client, "write_note", "blocked")
-            assert blocked.is_error and text(blocked).startswith("QUEUE_BLOCKED:"), blocked
-            assert "Request was not dispatched." in text(blocked), blocked
+            blocked_id = accepted(blocked)
+            await eventually(lambda: policy.journal.get(blocked_id)["attempts"] > 0)
+            assert policy.journal.get(blocked_id)["state"] == "queued"
             read = await call(client, "read_note", "still-readable")
             assert not read.is_error and text(read) == "still-readable", read
             assert writes == ["lost-response"], writes
@@ -451,7 +464,7 @@ async def main():
 `);
 });
 
-test("queue expiration is explicit and never dispatches the expired write", async () => {
+test("accepted undispatched writes survive their original queue deadline", async () => {
   await runCase(String.raw`
 async def main():
     received = []
@@ -467,16 +480,18 @@ async def main():
             first = asyncio.create_task(call(client, "write_note", "first"))
             try:
                 await started.wait()
-                expired = await call(client, "edit_note", "expired")
-                assert expired.is_error and text(expired).startswith("QUEUE_TIMEOUT:"), expired
-                assert "Request was not dispatched." in text(expired), expired
+                retained = await call(client, "edit_note", "retained")
+                retained_id = accepted(retained)
+                await eventually(lambda: time.time() > policy.journal.get(retained_id)["deadline"])
+                assert policy.journal.get(retained_id)["state"] == "queued"
                 assert received == ["first"], received
                 assert not policy.blocked
             finally:
                 release.set()
                 first_result = await first
-            assert not first_result.is_error and text(first_result) == "first"
-            assert received == ["first"], received
+            assert text(await outcome(policy, first_result)) == "first"
+            assert text(await outcome(policy, retained)) == "retained"
+            assert received == ["first", "retained"], received
 `);
 });
 
@@ -512,12 +527,14 @@ async def main():
                 })
                 assert cancellation.status_code == 202, cancellation.text
                 next_write = asyncio.create_task(call(next_client, "write_note", "second"))
-                await eventually(lambda: policy.waiting == 1)
+                await eventually(lambda: len(policy.journal.queued()) == 1)
+                deleted = await http.delete(url, headers=headers)
+                assert deleted.status_code == 200, deleted.text
                 assert received == ["first"] and commits == [], (received, commits)
             finally:
                 release.set()
             next_result = await next_write
-            assert not next_result.is_error and text(next_result) == "second", next_result
+            assert text(await outcome(policy, next_result)) == "second", next_result
             assert received == ["first", "second"], received
             assert commits == ["first", "second"], commits
 `);
@@ -607,8 +624,9 @@ async def main():
                 return transition(operation_id, state, result)
             policy.journal.transition = fail_result
             async with Client(url, mode="legacy") as client:
-                failed = await call(client, "edit_note", "accepted")
-                assert failed.is_error and "JOURNAL_FAILURE:" in text(failed), failed
+                admitted = await call(client, "edit_note", "accepted")
+                accepted(admitted)
+                await eventually(lambda: policy.failed)
                 blocked = await call(client, "write_note", "must-not-run")
                 assert blocked.is_error and "QUEUE_BLOCKED:" in text(blocked), blocked
                 assert calls == ["accepted"]
@@ -655,7 +673,7 @@ async def main():
         assert saved["result"]["meta"]["memory_queue_operation_id"] == completed[-1]
         assert saved["target"] == {"title": "note-54"}
         assert [row["operation_id"] for row in journal.queued()] == [pending]
-        assert "arguments" not in journal.queued()[0].keys()
+        assert "arguments" not in journal.queued()[0].keys(), list(journal.queued()[0].keys())
         oversized = journal.enqueue("write_note", {"title": "x" * 4096, "directory": {"nested": "y" * 4096}}, 300, 100)
         summary = journal.status()["operations"][-1]["target"]
         assert summary == {"title": "x" * 256, "directory": "[non-scalar target]", "_truncated": True}
@@ -665,13 +683,13 @@ async def main():
 `);
 });
 
-test("recovery expires overdue discovery and acquisition without dispatch or permanent quarantine", async () => {
+test("restart retains overdue accepted writes through discovery and acquisition", async () => {
   await runCase(String.raw`
 async def main():
     import time
     for scenario in ("blocking-discovery", "async-discovery", "acquisition"):
         policy = memory_proxy.WritePolicy()
-        first = policy.journal.enqueue("write_note", {"label": "expired"}, 0.02, 10)
+        first = policy.journal.enqueue("write_note", {"label": "retained"}, -1, 10)
         second = policy.journal.enqueue("write_note", {"label": "later"}, 2, 10)
         policy.recovery_records = policy.journal.queued()
         policy.recovery_ready.clear()
@@ -699,8 +717,8 @@ async def main():
             release = asyncio.create_task(release_later())
         try:
             await asyncio.wait_for(policy.recover(Proxy()), 3)
-            assert calls == ["later"], (scenario, calls)
-            assert policy.journal.get(first)["state"] == "expired", scenario
+            assert calls == ["retained", "later"], (scenario, calls)
+            assert policy.journal.get(first)["state"] == "completed", scenario
             assert policy.journal.get(second)["state"] == "completed", scenario
             assert policy.recovery_ready.is_set() and not policy.failed, scenario
         finally:
@@ -710,13 +728,13 @@ async def main():
 `);
 });
 
-test("expiry cancellation and reconciliation persistence failures all stop mutation admission", async () => {
+test("admission and reconciliation persistence failures stop mutation admission", async () => {
   await runCase(String.raw`
 async def main():
     import sqlite3
     from types import SimpleNamespace
-    for scenario in ("expired", "cancelled", "resolved"):
-        policy = memory_proxy.WritePolicy(queue_timeout=0.02 if scenario == "expired" else 120)
+    for scenario in ("enqueue", "resolved"):
+        policy = memory_proxy.WritePolicy()
         context = SimpleNamespace(message=SimpleNamespace(name="write_note", arguments={"label": scenario}))
         calls = []
         async def execute(context):
@@ -731,17 +749,10 @@ async def main():
                 policy.journal.resolve = fail_resolve
                 action = policy.resolve(operation_id, "applied", "Verified target through MCP", True)
             else:
-                transition = policy.journal.transition
-                def fail_terminal(operation_id, state, result=None):
-                    if state == scenario:
-                        raise sqlite3.OperationalError(f"Simulated {scenario} persistence failure")
-                    return transition(operation_id, state, result)
-                policy.journal.transition = fail_terminal
-                await policy.lock.acquire()
-                action = asyncio.create_task(policy.on_call_tool(context, execute))
-                await eventually(lambda: bool(policy.journal.queued()))
-                if scenario == "cancelled":
-                    action.cancel()
+                def fail_enqueue(*args):
+                    raise sqlite3.OperationalError("Simulated admission persistence failure")
+                policy.journal.enqueue = fail_enqueue
+                action = policy.on_call_tool(context, execute)
             try:
                 await action
                 raise AssertionError(f"{scenario} did not report persistence failure")
@@ -763,7 +774,7 @@ async def main():
 `);
 });
 
-test("recovery payload and session DELETE journal read failures preserve fail-stop protection", async () => {
+test("recovery payload failures fail-stop writes while session DELETE bypasses journal reads", async () => {
   await runCase(String.raw`
 async def main():
     import sqlite3
@@ -803,8 +814,9 @@ async def main():
                 await memory_proxy.RequestPolicy(app, policy, 1024)(
                     {"type": "http", "path": "/mcp", "method": "DELETE"}, receive, send,
                 )
-                assert sent[0]["status"] == 503, sent
-                assert b"JOURNAL_FAILURE:" in sent[1]["body"], sent
+                assert calls == ["session deleted"], calls
+                assert not sent and not policy.failed
+                continue
             assert policy.failed and policy.blocked, scenario
             assert calls == [], calls
             policy.journal.transition(operation_id, "unknown")
@@ -897,7 +909,13 @@ async def receipt_call(policy, backend, name="edit_note", **overrides):
         arguments = {"project_id": "project-id", "title": "notes/a", "directory": "notes", "content": "replacement"}
     arguments.update(overrides)
     context = MiddlewareContext(message=CallToolRequestParams(name=name, arguments=arguments))
-    return await policy.on_call_tool(context, lambda forwarded: backend.call_tool(name, forwarded.message.arguments))
+    result = await policy.on_call_tool(context, lambda forwarded: backend.call_tool(name, forwarded.message.arguments))
+    operation_id = accepted(result)
+    await policy.deliver(policy.journal.get(operation_id))
+    saved = policy.journal.status(operation_id)["operations"][0]
+    if saved["state"] == "queued":
+        return result
+    return stored_result(saved["result"])
 `;
 
 test("accepted receipt settles a lost edit response without replay and preserves caller metadata", async () => {
@@ -925,10 +943,10 @@ async def main():
 `);
 });
 
-test("guarded retries retain the original revision and never erase an earlier worker's uncertainty", async () => {
+test("returned lock refusals retain delayed retries and original guards without erasing uncertainty", async () => {
   await runCase(receiptFixture + String.raw`
 async def main():
-    for failures, state in ((["locked"], "completed"), (["locked"] * 3, "resolved_not_applied"),
+    for failures, state in ((["locked"], "queued"), (["locked"] * 3, "queued"),
                             (["transport", "refused"], "unknown")):
         policy = memory_proxy.WritePolicy()
         policy.retry_delays = (0, 0)
@@ -938,12 +956,27 @@ async def main():
         backend.failures = failures.copy()
         try:
             result = await receipt_call(policy, backend)
-            assert result.is_error == (state != "completed"), result
+            assert result.is_error == (state == "unknown"), result
             assert policy.journal.status()["operations"][0]["state"] == state
             assert all(item["expected_checksum"] == original["checksum"] for item in backend.dispatches)
-            assert len(backend.dispatches) == (3 if state == "resolved_not_applied" else 2)
+            assert len(backend.dispatches) == (1 if state == "queued" else 2)
             assert len(backend.accepted) == (1 if state == "completed" else 0)
             assert policy.blocked == (state == "unknown")
+            if state == "queued":
+                operation_id = accepted(result)
+                saved = policy.journal.status(operation_id)["operations"][0]
+                assert saved["attempts"] == 1
+                assert 29 <= saved["next_attempt"] - time.time() <= 30
+                assert "lock" in saved["last_error"].lower()
+                await policy.deliver(policy.journal.get(operation_id))
+                assert len(backend.dispatches) == 1, "Retry ran before its persisted due time"
+                backend.failures = []
+                policy.journal.connection.execute("UPDATE writes SET next_attempt=0 WHERE operation_id=?", (operation_id,))
+                policy.journal.connection.commit()
+                await policy.deliver(policy.journal.get(operation_id))
+                assert policy.journal.get(operation_id)["state"] == "completed"
+                assert len(backend.accepted) == 1 and len(backend.dispatches) == 2
+                assert all(item["expected_checksum"] == original["checksum"] for item in backend.dispatches)
         finally:
             policy.journal.close()
 `);
@@ -962,11 +995,12 @@ async def main():
     try:
         unknown = await receipt_call(policy, backend)
         assert unknown.is_error and policy.blocked
-        blocked = await receipt_call(policy, backend, identifier="notes/a", project_id=None, project="project-name")
-        assert blocked.is_error and "QUEUE_BLOCKED:" in text(blocked)
         other = await receipt_call(policy, backend, identifier="notes/b.md")
         assert not other.is_error, other
         assert len(backend.dispatches) == 2
+        blocked = await receipt_call(policy, backend, identifier="notes/a", project_id=None, project="project-name")
+        accepted(blocked)
+        assert policy.journal.status()["operations"][-1]["state"] == "queued"
         row = policy.journal.status()["operations"][0]
         receipt = row["operation_id"]
         partial = backend.seed("notes/a.md", "accepted", receipt)
@@ -1027,8 +1061,16 @@ async def main():
             result = await receipt_call(policy, backend, name, **options)
             saved = policy.journal.status()["operations"][0]
             assert (not result.is_error) == retry_safe, result
-            assert saved["state"] == ("completed" if retry_safe else "unknown")
-            assert len(backend.dispatches) == (2 if retry_safe else 1)
+            assert saved["state"] == ("queued" if retry_safe else "unknown")
+            assert len(backend.dispatches) == 1
+            if retry_safe:
+                operation_id = accepted(result)
+                assert saved["next_attempt"] > time.time() and saved["attempts"] == 1
+                policy.journal.connection.execute("UPDATE writes SET next_attempt=0 WHERE operation_id=?", (operation_id,))
+                policy.journal.connection.commit()
+                await policy.deliver(policy.journal.get(operation_id))
+                assert policy.journal.get(operation_id)["state"] == "completed"
+                assert len(backend.dispatches) == 2 and len(backend.accepted) == 1
             if name == "write_note" and "overwrite" not in options:
                 assert "overwrite" not in backend.dispatches[0]
         finally:
@@ -1178,52 +1220,63 @@ async def main():
                 raise sqlite3.OperationalError("Simulated receipt persistence failure")
             policy.journal.prepare = fail_prepare
         try:
+            if mode == "persistence":
+                admission = await policy.on_call_tool(MiddlewareContext(message=CallToolRequestParams(
+                    name="edit_note", arguments={"project_id": "project-id", "identifier": "notes/a.md",
+                                                "operation": "append", "content": "retained"})), None)
+                operation_id = accepted(admission)
+                await policy.worker(backend)
+                assert policy.failed and policy.blocked
+                assert policy.journal.get(operation_id)["state"] == "queued"
+                assert backend.dispatches == []
+                try:
+                    await receipt_call(policy, backend)
+                    raise AssertionError("Preparation persistence failure did not stop admission")
+                except ToolError as cause:
+                    assert "QUEUE_BLOCKED:" in str(cause), cause
+                continue
             try:
                 result = await receipt_call(policy, backend, **({"metadata": {memory_proxy.RECEIPT: "forged"}} if mode == "reserved" else {}))
-                assert result.is_error, (mode, result)
+                assert mode == "partial", (mode, result)
+                accepted(result)
+                assert policy.journal.status()["operations"][0]["state"] == "queued"
             except ToolError as cause:
-                assert mode == "persistence" and "JOURNAL_FAILURE:" in str(cause), cause
+                assert mode == "reserved" and "QUEUE_RESERVED_METADATA:" in str(cause), cause
             assert backend.dispatches == []
             assert policy.failed == (mode == "persistence")
+            if mode == "reserved":
+                assert policy.journal.status()["operations"] == [], "Reserved metadata was durably admitted"
         finally:
             policy.journal.close()
 `);
 });
 
-test("recovered preparation deadlines and target readback failures do not quarantine unrelated notes", async () => {
+test("recovered transient preparation failures retain requests and other projects proceed", async () => {
   await runCase(receiptFixture + String.raw`
 async def main():
-    for mode in ("partial", "deadline", "readback"):
+    for mode in ("partial", "readback", "project"):
         policy = memory_proxy.WritePolicy()
         policy.retry_delays = (0, 0)
         backend = ReceiptBackend()
         backend.seed("notes/a.md")
-        backend.seed("notes/b.md")
-        first = policy.journal.enqueue("edit_note", {"project_id": "project-id", "identifier": "notes/a.md",
-                                                   "operation": "append", "content": "first"}, 300, 10)
-        second = policy.journal.enqueue("edit_note", {"project_id": "project-id", "identifier": "notes/b.md",
+        backend.seed("notes/b.md", project="other-project")
+        first_arguments = {"project_id": "project-id", "identifier": "notes/a.md",
+                           "operation": "append", "content": "first"}
+        if mode == "project":
+            first_arguments["project_id"] = None
+            first_arguments["project"] = "project-name"
+        first = policy.journal.enqueue("edit_note", first_arguments, 300, 10)
+        second = policy.journal.enqueue("edit_note", {"project_id": "other-project", "identifier": "notes/b.md",
                                                     "operation": "append", "content": "second"}, 300, 10)
         if mode == "partial":
             backend.notes[("project-id", "notes/a.md")]["checksum"] = "unmaterialized"
-        elif mode == "deadline":
-            policy.journal.connection.execute("UPDATE writes SET deadline = ? WHERE operation_id = ?", (time.time() + 0.1, first))
-            policy.journal.connection.commit()
-            dispatch = backend.call_tool
-            async def delayed(name, arguments, *, run_middleware=False):
-                if name == "read_note" and arguments["identifier"] == "notes/a.md":
-                    await asyncio.Event().wait()
-                return await dispatch(name, arguments, run_middleware=run_middleware)
-            backend.call_tool = delayed
         else:
-            backend.failures = ["locked"] * 3
             dispatch = backend.call_tool
-            final_reads = 0
             async def missing_readback(name, arguments, *, run_middleware=False):
-                nonlocal final_reads
-                if name == "read_note" and arguments["identifier"] == "notes/a.md" and len(backend.dispatches) == 3:
-                    final_reads += 1
-                    if final_reads == 2:
-                        raise OSError("Temporary final lock readback failure")
+                if mode == "project" and name == "list_memory_projects":
+                    raise OSError("Temporary project discovery failure")
+                if mode == "readback" and name == "read_note" and arguments["identifier"] == "notes/a.md":
+                    raise OSError("Temporary preparation read failure")
                 return await dispatch(name, arguments, run_middleware=run_middleware)
             backend.call_tool = missing_readback
         policy.recovery_records = policy.journal.queued()
@@ -1231,9 +1284,16 @@ async def main():
         try:
             await policy.recover(backend)
             assert policy.recovery_ready.is_set() and not policy.failed
-            assert policy.journal.get(first)["state"] == {"partial": "rejected", "deadline": "expired", "readback": "unknown"}[mode]
-            assert policy.journal.get(second)["state"] == "completed"
-            assert len(backend.dispatches) == (4 if mode == "readback" else 1)
+            saved = policy.journal.get(first)
+            assert saved["state"] == "queued", (mode, dict(saved))
+            assert saved["attempts"] == 1 and saved["next_attempt"] > time.time()
+            assert saved["last_error"], dict(saved)
+            if mode == "project":
+                assert policy.journal.get(second)["state"] == "queued"
+                assert backend.dispatches == []
+            else:
+                assert policy.journal.get(second)["state"] == "completed"
+                assert len(backend.dispatches) == 1
         finally:
             policy.journal.close()
 `);
@@ -1266,6 +1326,7 @@ async def main():
                 result = await client.call_tool("edit_note", {"identifier": "notes/a.md", "project_id": "project-id",
                                                              "operation": "append", "content": "wire"})
                 assert not result.is_error, result
+                assert text(await outcome(policy, result))
                 assert len(backend.accepted) == 1
                 assert backend.dispatches[0]["expected_checksum"]
                 assert backend.dispatches[0]["metadata"][memory_proxy.RECEIPT] == backend.accepted[0]
@@ -1273,7 +1334,152 @@ async def main():
                 recovered = await client.call_tool("edit_note", {"identifier": "notes/a.md", "project_id": "project-id",
                                                                 "operation": "append", "content": "wire lost"})
                 assert not recovered.is_error, recovered
-                assert len(backend.accepted) == len(backend.dispatches) == 2
+                recovered_outcome = await outcome(policy, recovered)
+                assert not recovered_outcome.is_error, {
+                    "result": text(recovered_outcome), "notes": backend.notes,
+                    "operations": policy.journal.status()["operations"],
+                }
+                assert len(backend.accepted) == len(backend.dispatches) == 2, {
+                    "accepted": backend.accepted, "dispatches": backend.dispatches,
+                    "operations": policy.journal.status()["operations"],
+                }
                 assert policy.journal.status()["operations"][-1]["state"] == "resolved_applied"
+`);
+});
+
+test("real MCP acknowledgment survives unavailable upstream and advertises queue output schema", async () => {
+  await runCase(String.raw`
+async def main():
+    unavailable = True
+    dispatches = []
+    server = FastMCP("queue-envelope-fixture")
+    @server.tool
+    async def future_mutation(label: str) -> dict[str, str]:
+        dispatches.append(label)
+        return {"native_result": label}
+    @server.tool
+    async def read_note(label: str) -> dict[str, str]:
+        return {"native_read": label}
+    original = server.http_app(path="/mcp")
+    async def gated(scope, receive, send):
+        if scope["type"] == "http" and unavailable:
+            await send({"type": "http.response.start", "status": 503, "headers": []})
+            await send({"type": "http.response.body", "body": b"fixture upstream unavailable"})
+            return
+        await original(scope, receive, send)
+    policy = memory_proxy.WritePolicy()
+    policy.retry_interval = 0.05
+    async with serve(gated) as upstream:
+        async with serve(memory_proxy.create_app(upstream, policy)) as gateway:
+            async with httpx.AsyncClient(timeout=2) as http:
+                headers = await initialize(http, gateway)
+                start = time.monotonic()
+                response = await http.post(gateway, headers=headers, json=message(1, "future_mutation", "durable"))
+                assert response.status_code == 200, response.text
+                wire = sse_messages(response.text)[-1]["result"]
+                envelope = wire["structuredContent"]
+                assert envelope["accepted"] is True and envelope["applied"] is False and envelope["state"] == "queued", wire
+                operation_id = envelope["operation_id"]
+                assert wire["_meta"]["memory_queue_operation_id"] == operation_id
+                assert time.monotonic() - start < 1, "Queued acknowledgment waited for unavailable upstream"
+                await eventually(lambda: policy.journal.get(operation_id)["attempts"] > 0)
+                saved = policy.journal.status(operation_id)["operations"][0]
+                assert saved["state"] == "queued" and saved["last_error"]
+                assert saved["arguments"] == {"label": "durable"} and dispatches == []
+                unavailable = False
+                await eventually(lambda: policy.journal.get(operation_id)["state"] == "completed")
+                assert dispatches == ["durable"], dispatches
+                async with Client(gateway, mode="legacy") as client:
+                    tools = {tool.name: tool for tool in await client.list_tools()}
+                    assert tools["future_mutation"].output_schema == memory_proxy.QUEUE_OUTPUT_SCHEMA
+                    assert tools["read_note"].output_schema != memory_proxy.QUEUE_OUTPUT_SCHEMA
+                    admission = await call(client, "future_mutation", "schema-compatible")
+                    assert text(await outcome(policy, admission))
+                    assert dispatches == ["durable", "schema-compatible"]
+`);
+});
+
+test("worker retries retained preparation failures after restart with immutable admission and FIFO", async () => {
+  await runCase(receiptFixture + String.raw`
+async def main():
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "queue.sqlite3"
+        backend = ReceiptBackend()
+        backend.seed("notes/a.md")
+        backend.seed("notes/b.md")
+        first = memory_proxy.WritePolicy(journal_path=path, queue_timeout=0.01)
+        first.proxy = backend
+        first.retry_interval = 0.05
+        dispatch = backend.call_tool
+        unavailable = True
+        async def unavailable_read(name, arguments, *, run_middleware=False):
+            if name == "read_note" and unavailable:
+                raise OSError("Temporary predispatch read failure")
+            return await dispatch(name, arguments, run_middleware=run_middleware)
+        backend.call_tool = unavailable_read
+        admitted = await receipt_call(first, backend, metadata={"caller": "immutable"})
+        operation_id = accepted(admitted)
+        second = await first.on_call_tool(MiddlewareContext(message=CallToolRequestParams(
+            name="edit_note", arguments={"project_id": "project-id", "identifier": "notes/b.md",
+                                        "operation": "append", "content": "second"})), None)
+        second_id = accepted(second)
+        saved = first.journal.status(operation_id)["operations"][0]
+        assert saved["state"] == "queued" and saved["attempts"] == 1
+        assert saved["last_error"].startswith("RECONCILIATION_READ_FAILED:")
+        assert backend.dispatches == []
+        first.journal.close()
+        recovered = memory_proxy.WritePolicy(journal_path=path)
+        recovered.retry_interval = 0.05
+        reopened = recovered.journal.status(operation_id)["operations"][0]
+        assert reopened["next_attempt"] == saved["next_attempt"] and reopened["attempts"] == saved["attempts"]
+        assert reopened["arguments"] == saved["arguments"] and reopened["created"] == saved["created"]
+        running = asyncio.create_task(recovered.worker(backend))
+        try:
+            await eventually(lambda: time.time() > saved["deadline"])
+            assert recovered.journal.get(operation_id)["state"] == "queued"
+            unavailable = False
+            recovered.wake.set()
+            await eventually(lambda: recovered.journal.get(second_id)["state"] == "completed")
+            after = recovered.journal.status(operation_id)["operations"][0]
+            assert after["state"] == "completed"
+            assert after["arguments"] == saved["arguments"] and after["created"] == saved["created"]
+            assert after["operation_id"] == operation_id and after["attempts"] >= 1
+            assert [item["identifier"] for item in backend.dispatches] == ["notes/a.md", "notes/b.md"]
+            assert len(backend.accepted) == 2
+        finally:
+            running.cancel()
+            await asyncio.gather(running, return_exceptions=True)
+            recovered.journal.close()
+`);
+});
+
+test("worker contention never expires accepted work or reapplies admission capacity", async () => {
+  await runCase(receiptFixture + String.raw`
+async def main():
+    policy = memory_proxy.WritePolicy(queue_timeout=0.01, max_queue=1)
+    backend = ReceiptBackend()
+    backend.seed("notes/a.md")
+    context = MiddlewareContext(message=CallToolRequestParams(name="edit_note", arguments={
+        "project_id": "project-id", "identifier": "notes/a.md", "operation": "append", "content": "retained",
+    }))
+    await policy.lock.acquire()
+    admission = await policy.on_call_tool(context, None)
+    operation_id = accepted(admission)
+    running = asyncio.create_task(policy.worker(backend))
+    try:
+        await eventually(lambda: policy.waiting > 0)
+        await eventually(lambda: time.time() > policy.journal.get(operation_id)["deadline"])
+        assert not running.done() and not policy.failed
+        assert policy.journal.get(operation_id)["state"] == "queued"
+        assert backend.dispatches == []
+        policy.lock.release()
+        await eventually(lambda: policy.journal.get(operation_id)["state"] == "completed")
+        assert not policy.failed and len(backend.accepted) == len(backend.dispatches) == 1
+    finally:
+        if policy.lock.locked():
+            policy.lock.release()
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+        policy.journal.close()
 `);
 });

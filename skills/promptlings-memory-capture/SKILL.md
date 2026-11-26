@@ -17,6 +17,8 @@ If the registered proxy or its tools are missing or fail, report the actual bloc
 
 Use `memory_queue_status` to inspect an uncertain write and its durable outcome before retrying. The proxy automatically reconciles note receipts and retries revision-guarded writes. Explicit no-overwrite creates retry only returned lock refusals, never lost or uncertain responses. Do not replay an unknown operation yourself or change its reserved `promptlings_operation_id` metadata. Known affected notes remain blocked while unrelated notes can proceed. Unresolved target identities retain a conservative broader barrier. Never call the manual fallback `memory_queue_resolve` without explicit user approval, confirmation that the previous backend worker stopped, and MCP readback of the exact target. A gateway restart does not discard uncertain-write evidence. Do not restart or repair the service yourself.
 
+Mutation tools return durable queued acceptance with an operation ID, not save completion. Retain that ID and never resubmit an accepted request. The queue retries transient delivery failures after 30 seconds and retains undispatched requests without a waiting deadline. Continue unrelated work after admission. Before required readback or any dependent checkpoint/topical write, inspect `memory_queue_status` for `completed` with a non-error stored result or `resolved_applied`, then read the exact prerequisite through MCP. Queued, dispatched or unknown source records do not satisfy source-first verification. If handing off before delivery, report pending IDs and leave dependent publication pending. Older synchronous proxies may return final results directly, which still require readback.
+
 ## When to save
 
 Save proactively at these moments, without waiting to be asked:

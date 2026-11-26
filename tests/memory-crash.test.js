@@ -155,7 +155,7 @@ const bounded = (promise, timeout = 90_000) => {
 };
 const observed = (promise) => promise.then((result) => ({ result }), (error) => ({ error: error.message }));
 
-test("opt-in real Basic Memory crash recovery and durable uncertain-outcome barrier", {
+test("opt-in real Basic Memory crash recovery retains accepted FIFO and lost acknowledgments", {
   skip: !artifactRoot, timeout: 600_000,
 }, async () => {
   assert.equal(process.platform, "win32", "This bounded acceptance targets the installed Windows service.");
@@ -328,32 +328,23 @@ Write-Output 'Previous backend worker stopped.'
     await startGateway();
     const recovered = parsed(await control.call("memory_queue_status", {}));
     const recoveredPending = pendingOperations(recovered);
-    assert.equal(recovered.blocked, true);
-    assert.deepEqual(recoveredPending.map((operation) => operation.state), ["unknown", "queued", "queued", "queued"]);
-    assert.deepEqual(recoveredPending.map((operation) => operation.operation_id), [activeId, ...queuedIds]);
-    assert.deepEqual(recoveredPending.map((operation) => operation.deadline),
-      admittedPending.map((operation) => operation.deadline), "Restart reset an original admission deadline.");
+    assert.ok(recoveredPending.every((operation) => [activeId, ...queuedIds].includes(operation.operation_id)));
+    for (const operation of recovered.operations) {
+      const admittedOperation = admittedPending.find((entry) => entry.operation_id === operation.operation_id);
+      if (admittedOperation) assert.equal(operation.created, admittedOperation.created, "Restart changed durable admission identity.");
+    }
     report.recovered = recovered;
     const blockedMarker = `blocked_${randomUUID()}_END`;
-    const refused = await control.call("edit_note", args(blockedMarker));
-    assert.equal(refused.isError, true);
-    assert.match(text(refused), /QUEUE_BLOCKED/);
-    const duringBarrier = await read();
-    assert.deepEqual(occurrences(duringBarrier, [activeMarker, ...queuedMarkers, blockedMarker]).map((item) => item.occurrences),
-      [1, 0, 0, 0, 0]);
-    report.outcomes.readsAvailableAndWritesBlockedAcrossRestart = true;
-    await restartBackend();
-    const evidenceRead = await read();
-    assert.equal(occurrences(evidenceRead, [activeMarker])[0].occurrences, 1);
-    const evidence = `User-authorized crash acceptance: previous backend PID stopped at ${report.backendRestarted}; ` +
-      `MCP read_note project_id=${projectId} identifier=${title} confirms ${activeMarker} occurs exactly once.`;
-    checked(await control.call("memory_queue_resolve", {
-      operation_id: activeId, outcome: "applied", evidence, backend_restarted: true,
-    }));
+    await until(async () => {
+      const status = parsed(await control.call("memory_queue_status", { operation_id: activeId }));
+      return status.operations[0].state === "resolved_applied";
+    }, "Committed operation receipt did not reconcile after restart.");
+    assert.equal(occurrences(await read(), [activeMarker])[0].occurrences, 1);
+    report.outcomes.readsAvailableAndCommittedReceiptReconciledAcrossRestart = true;
     report.recoveredResults = await until(async () => {
       const statuses = await Promise.all(queuedIds.map((operation_id) => control.call("memory_queue_status", { operation_id }).then(parsed)));
       return statuses.every((status) => status.operations[0].state === "completed") && statuses;
-    }, "Recovered FIFO did not complete before admission deadline.");
+    }, "Recovered accepted FIFO did not complete within the observation interval.");
     const afterRecovery = await read();
     const acceptedMarkers = [activeMarker, ...queuedMarkers];
     assert.ok(occurrences(afterRecovery, acceptedMarkers).every((item) => item.occurrences === 1));
@@ -374,13 +365,18 @@ Write-Output 'Previous backend worker stopped.'
     const message = wire.startsWith("data:") || wire.includes("\ndata:") ?
       wire.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => JSON.parse(line.slice(5))).find((item) => item.result) :
       JSON.parse(wire);
-    const completedResult = checked(message.result);
-    const completedId = completedResult._meta?.memory_queue_operation_id;
-    assert.ok(completedId, "Completed response omitted durable operation ID.");
-    const beforeCrash = parsed(await control.call("memory_queue_status", { operation_id: completedId })).operations[0];
+    const queuedAcceptance = checked(message.result);
+    assert.deepEqual({ ...queuedAcceptance.structuredContent, operation_id: undefined },
+      { accepted: true, applied: false, state: "queued", operation_id: undefined });
+    const completedId = queuedAcceptance._meta?.memory_queue_operation_id;
+    assert.ok(completedId, "Queued response omitted durable operation ID.");
+    const beforeCrash = await until(async () => {
+      const operation = parsed(await control.call("memory_queue_status", { operation_id: completedId })).operations[0];
+      return operation.state === "completed" && operation;
+    }, "Accepted operation did not persist completion while its frontend acknowledgment was withheld.");
     assert.equal(beforeCrash.state, "completed");
     assert.ok(beforeCrash.result);
-    await crashGateway("gateway completed result persisted, frontend client response withheld");
+    await crashGateway("gateway completed result persisted, frontend queued acknowledgment withheld");
     await startGateway();
     const discoverable = parsed(await control.call("memory_queue_status", {}));
     const discoveredId = discoverable.operations.filter((operation) => operation.state === "completed" &&

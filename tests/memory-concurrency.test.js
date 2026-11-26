@@ -41,6 +41,29 @@ export async function memoryClient(port) {
     },
   };
 }
+export async function awaitMemoryOperation(client, result, timeout = 600_000) {
+  const operationId = result?.structuredContent?.operation_id || result?._meta?.memory_queue_operation_id;
+  if (!operationId || result?.structuredContent?.state !== "queued") return result;
+  assert.equal(result.structuredContent.accepted, true);
+  assert.equal(result.structuredContent.applied, false);
+  const deadline = Date.now() + timeout;
+  let lastOperation;
+  while (Date.now() < deadline) {
+    const status = checked(await client.call("memory_queue_status", { operation_id: operationId }));
+    const operation = (status.structuredContent || JSON.parse(content(status))).operations[0];
+    lastOperation = operation;
+    assert.equal(operation.operation_id, operationId);
+    if (!["queued", "dispatched", "unknown"].includes(operation.state)) {
+      assert.ok(operation.result, `Terminal operation omitted its stored result: ${JSON.stringify(operation)}`);
+      return { ...operation.result, isError: operation.result.is_error };
+    }
+    await pause(100);
+  }
+  if (lastOperation?.state === "unknown") {
+    throw new Error(`Uncertain operation ${operationId}: ${JSON.stringify(lastOperation)}; do not resubmit.`);
+  }
+  throw new Error(`Accepted operation ${operationId} did not finish within ${timeout}ms; do not resubmit.`);
+}
 function content(result) {
   return result?.content?.filter((item) => item.type === "text").map((item) => item.text).join("\n") || "";
 }
@@ -48,6 +71,35 @@ function checked(result) {
   assert.equal(Boolean(result?.isError), false, content(result));
   return result;
 }
+
+test("acceptance clients retrieve persisted results and refuse to mistake unknown outcomes for completion", async () => {
+  const native = { content: [{ type: "text", text: "native" }], isError: false };
+  assert.equal(await awaitMemoryOperation(null, native), native);
+  const queued = { structuredContent: { accepted: true, applied: false, state: "queued", operation_id: "operation" } };
+  const stored = { content: [{ type: "text", text: "persisted" }], is_error: false };
+  const calls = [];
+  const client = {
+    async call(name, args) {
+      calls.push({ name, args });
+      return { structuredContent: { operations: [{ operation_id: "operation", state: "completed", result: stored }] } };
+    },
+  };
+  const result = await awaitMemoryOperation(client, queued);
+  assert.equal(result.isError, false);
+  assert.equal(content(result), "persisted");
+  assert.deepEqual(calls, [{ name: "memory_queue_status", args: { operation_id: "operation" } }]);
+  let reconciliationReads = 0;
+  client.call = async () => ({
+    structuredContent: { operations: [{
+      operation_id: "operation", state: reconciliationReads++ ? "resolved_applied" : "unknown", result: stored,
+    }] },
+  });
+  assert.equal(content(await awaitMemoryOperation(client, queued, 1000)), "persisted");
+  assert.equal(reconciliationReads, 2);
+  client.call = async () => ({ structuredContent: { operations: [{ operation_id: "operation", state: "unknown", result: stored }] } });
+  await assert.rejects(awaitMemoryOperation(client, queued, 20), /Uncertain operation operation/);
+});
+
 function logSnapshot() {
   const directory = join(homedir(), ".basic-memory");
   return Object.fromEntries(readdirSync(directory).filter((file) => file.endsWith(".log"))
@@ -104,10 +156,10 @@ test("real installed SQLite concurrency and materialization worker measurements"
     const snapshot = logSnapshot();
     const notes = [];
     const errors = [];
-    const seeded = checked(await clients[0].call("write_note", {
+    const seeded = checked(await awaitMemoryOperation(clients[0], await clients[0].call("write_note", {
       project_id: projectId, title: `${prefix}edits`, directory: "stress",
       content: "# Concurrent edits\n\nEach marker must occur exactly once.\n", output_format: "json",
-    }));
+    })));
     console.log(`workers=${workers} port=${port} seed=${content(seeded)}`);
     await Promise.all(clients.map(async (connection, i) => {
       const title = `${prefix}note${i}`;
@@ -122,8 +174,11 @@ test("real installed SQLite concurrency and materialization worker measurements"
       if (result?.isError) errors.push(content(result));
       const note = { title, searchToken, requestMs: accepted - start, accepted, searchableMs: null };
       notes.push(note);
+      const delivered = await awaitMemoryOperation(connection, result);
+      note.appliedMs = Date.now() - accepted;
+      if (delivered?.isError) errors.push(content(delivered));
       const deadline = accepted + 300_000;
-      while (!result?.isError && note.searchableMs === null && Date.now() < deadline) {
+      while (!delivered?.isError && note.searchableMs === null && Date.now() < deadline) {
         const searched = await connection.call("search_notes", {
           project_id: projectId, query: `"${searchToken}"`, search_type: "text", output_format: "json",
         });
@@ -133,10 +188,10 @@ test("real installed SQLite concurrency and materialization worker measurements"
       }
     }));
     await Promise.all(clients.map(async (connection, i) => {
-      const result = await connection.call("edit_note", {
+      const result = await awaitMemoryOperation(connection, await connection.call("edit_note", {
         project_id: projectId, identifier: `${prefix}edits`, operation: "append",
         content: `\n${prefix}marker${i}END\n`, output_format: "json",
-      });
+      }));
       if (result?.isError) errors.push(content(result));
     }));
     const readback = checked(await clients[0].call("read_note", {
@@ -180,9 +235,9 @@ test("real installed SQLite concurrency and materialization worker measurements"
   }
   try {
     await restart(4);
-    const created = checked(await client.call("create_memory_project", {
+    const created = checked(await awaitMemoryOperation(client, await client.call("create_memory_project", {
       project_name: projectName, project_path: join(artifactRoot, projectName), set_default: false, output_format: "json",
-    }));
+    })));
     console.log(content(created));
     const projects = checked(await client.call("list_memory_projects", { output_format: "json" }));
     const payload = JSON.parse(content(projects));
@@ -197,7 +252,7 @@ test("real installed SQLite concurrency and materialization worker measurements"
     }
   } finally {
     if (projectId && client) {
-      checked(await client.call("delete_project", { project_name: projectName, delete_notes: true }));
+      checked(await awaitMemoryOperation(client, await client.call("delete_project", { project_name: projectName, delete_notes: true })));
       const listed = checked(await client.call("list_memory_projects", { output_format: "json" }));
       assert.ok(!JSON.parse(content(listed)).projects.some((project) => project.external_id === projectId));
       assert.equal(existsSync(join(artifactRoot, projectName)), false, "Throwaway project directory was not removed.");

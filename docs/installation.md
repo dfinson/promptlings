@@ -443,15 +443,20 @@ The proxy derives its classification from 0.24.1's MCP tool definitions.
 `create_memory_project` and `delete_project` share one FIFO queue across all
 sessions and projects. Unknown tools also serialize. Declared read-only tools
 pass through concurrently. This policy is custom middleware, not built-in
-FastMCP serialization. Session deletion waits for writes. Queued cancellation
-can remove an operation before dispatch. Cancellation of an active operation
-never releases its lane early.
+FastMCP serialization. Mutation calls return after durable journal admission,
+before backend discovery, note lookup or dispatch. A worker independent of
+frontend requests owns delivery. Session deletion and client cancellation do not
+cancel accepted work or wait for its delivery. Cancellation of an active worker
+records an unknown outcome before its lane is released.
 
 FastMCP terminates frontend Streamable HTTP sessions and creates a fresh
 legacy-protocol upstream session per request. Frontend session IDs remain stable
-for each connected client, but are not the backend's session IDs. Progress
-notifications and typed tool results are forwarded semantically, not as
-byte-identical HTTP/SSE messages. The framework's in-memory event store owns
+for each connected client, but are not the backend's session IDs. Read-call progress
+notifications and typed read results are forwarded semantically, not as
+byte-identical HTTP/SSE messages. Mutation results instead use the queue's
+advertised output schema: `accepted=true`, `applied=false`, `state=queued`
+and `operation_id`. Native backend results are stored in the journal for
+`memory_queue_status`, not returned as admission results. The framework's in-memory event store owns
 frontend event IDs and resumption. Tool results are decoded in full; progress
 and events remain streamed. A narrow upstream transport adapter disables the
 SDK's default 1 MiB SSE-event cap so valid large notes are not rejected inside
@@ -462,8 +467,16 @@ to IPv4 loopback. Do not register
 the backend or launch another server when connecting additional clients.
 Stdio-only clients use the pinned `mcp-remote` bridge to the same proxy.
 
-Queued writes wait at most 300 seconds and the queue holds at most 1,000 waiting
-requests. Timeout or queue-full errors state that the request was not dispatched.
+Accepted undispatched requests have no waiting expiry or default count limit.
+The journal must persist the full request before an acknowledgment is returned.
+An explicitly configured capacity can refuse admission, and persistence failures
+are reported rather than returning false acceptance. Delivery and recovery wait
+for the mutation lane without consuming an admission capacity or waiting deadline.
+Transient discovery, note/project lookup, partially materialized preflight state,
+and definite safe lock refusals stay queued with their original operation ID and
+arguments. The worker records `last_error`, `next_attempt` and `attempts`, then
+retries delivery after 30 seconds. Permanent validation or tool-not-found errors
+are durable rejections, not silently retried.
 A dispatched write has a ten-minute response budget, well above Basic Memory's
 ten-second SQLite lock timeout. The upstream transport allows another minute
 so it does not expire before the proxy. Transport failure or a
@@ -490,11 +503,13 @@ retain caller-supplied checksums, but fuzzy title matches never become path
 preconditions. Explicit `overwrite=false` creates can retry a returned lock
 refusal without replacing an existing note. They are not replayed after lost
 or uncertain responses: a delayed creator could otherwise recreate a note
-after a later deletion. At most two retries use 250 ms and
-one-second backoffs within the active response budget. A lost response can
+after a later deletion. Definite returned lock refusals on safe writes are
+deferred to the durable queue for a retry after 30 seconds, with the original
+receipt and revision guard. At most two retries of uncertain guarded outcomes
+use 30-second backoffs within the active response budget. A lost response can
 leave the original worker running, so an unchanged read alone never proves
-that worker failed. Lock errors with returned workers and unchanged accepted
-base content can settle as `resolved_not_applied` after retries are exhausted.
+that worker failed. An unchanged accepted revision is not proof that a worker
+whose response was lost has stopped.
 Omitted overwrite preserves Basic Memory's configured behavior and is not
 assumed safe for automatic replay. Missing-note edits and unresolved targets
 remain manual when readback cannot prove acceptance.
@@ -503,15 +518,16 @@ Known target barriers use project UUID and canonical note path, including
 aliases resolved through MCP. Unrelated notes continue through the serialized
 mutation lane. Unknown tools or unresolved identities retain a conservative
 broader barrier rather than risking duplicate edits. This includes title-derived
-write targets whose filenames cannot be established exactly. Receipts are checked
-again before subsequent writes and every five seconds while uncertainty
+write targets whose filenames cannot be established exactly. receipts are checked
+at recovery and every five seconds while uncertainty
 remains. Implicit project-bearing edit identifiers keep Basic Memory's native
 routing and ambiguity checks instead of being pinned to a guessed default
 project. Use an explicit project UUID to make those targets reconcilable.
-Client disconnection does not
-cancel an active write: cancellation shielding retains its lane through the
-backend result. Terminating the frontend session can still lose the response
-after a successful commit, so the caller must reconcile the target.
+Admission remains available despite these delivery barriers. Deferred queued
+work conservatively holds later requests in the same project, or all projects
+if its project identity is unresolved. Other explicit projects can proceed.
+This preserves FIFO dependencies without guessing canonical identities.
+Client disconnection does not cancel accepted queued or active work.
 
 The gateway uses a separate SQLite write journal at
 `~/.promptlings/memory/write-queue.sqlite3`, not Basic Memory's database.
@@ -522,22 +538,28 @@ across reinstalls. The gateway's `--journal-path` selects a separate location
 for isolated deployments and crash tests.
 
 On restart, definitely undispatched requests resume in their recorded FIFO
-order within their original 300-second deadline. Expired requests remain
-recorded as explicit non-dispatch outcomes. Any recorded dispatch without a
+order, retaining any scheduled retry. They do not expire at the former
+300-second waiting deadline. Historical terminal records are not automatically
+replayed. Any recorded dispatch without a
 completed outcome becomes uncertain. Recovery first reads back its persisted
 receipt, then may retry only its persisted guarded arguments within the original
-deadline. Ambiguous targets remain blocked. Queued cancellation is also recorded before dispatch.
-Completed results persist before returning to the caller, so a response lost
-in a crash can be retrieved without executing the write again.
+dispatch response deadline. Ambiguous targets retain their delivery barrier.
+The dispatch deadline starts when delivery begins, not at admission.
+Completed results persist in the journal, so their outcomes can be retrieved
+without executing the write again.
 
 `memory_queue_status` lists pending writes and the 50 most recent records,
 including completed writes. Use its `next_before_sequence` cursor to page
 older records. Passing an `operation_id` returns the saved request, result
-and reconciliation evidence. List results contain bounded target summaries:
+and reconciliation evidence. Pending records include retry timing and the last
+delivery error. List results contain bounded target summaries:
 strings stop at 256 characters, non-scalar targets become placeholders and
 `target._truncated=true` marks either case. Exact arguments remain available
 through operation-ID lookup. Each mutation result carries its ID in MCP
-metadata as `memory_queue_operation_id`. If the response and ID were lost,
+metadata as `memory_queue_operation_id`. Admission is not a verified save. Before a
+dependent write or required note readback, observe `completed` with a non-error
+stored result or `resolved_applied`, then read the exact target through MCP.
+Do not resubmit accepted queued work. If the admission response and ID were lost,
 find the exact request through the status history and inspect its stored
 arguments before retrying. Do not assume identical requests came from the
 same caller.
