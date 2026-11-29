@@ -125,7 +125,8 @@ path in the session record and project memory so later sessions can read it
 without asking. Local commenting is always on. Offer sharing through a dev
 tunnel when other reviewers are involved, but do not open one by default; a
 shared server needs the user's request and follows that reference's access
-rules.
+rules. Give every locally served site the Share button that reference
+describes, and watch its request folder.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
 an attached watcher wakes you, you revise, rebuild, reply on the note and
