@@ -73,8 +73,9 @@ For writing-only work:
    decision sought and scope) and nothing later repeats it.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Supply only the background this audience needs,
-   use complete connected sentences and name requirements and questions by
-   their meaning, not machine codes. Use one right-hand contents list of h2
+   use complete connected sentences and name every requirement, decision,
+   question, option, step and tab in descriptive words. Alphanumeric codes
+   such as R1, D2, AC-3 or T1 are banned as names and in prose. Use one right-hand contents list of h2
    sections, no left-hand page outline and few headings; subtopics become
    cards or steps, not nested headings.
    Close with one line naming the open decision, not a recap.

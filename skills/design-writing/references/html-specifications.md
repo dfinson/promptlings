@@ -92,7 +92,14 @@ A proposed interface needs representative screens before implementation.
 Nonvisual work may benefit from sequences or comparisons. A genuinely brief
 change can stay brief.
 
-Use meaningful requirement and question names, not machine indexes.
+Name every requirement, decision, question, option, scenario, step, tab,
+card and section in words that say what it is, such as "Keep edited files"
+or "Memory data opt-in". Coded or alphanumeric labels such as R1, D2, Q3,
+AC-4, T1 or "Option A" are banned as titles, tab labels, chip text and
+in-prose references, including ranges like "R1 to R10". People do not hold
+codes in their heads. Refer to an item by its name and link to it. An
+upstream tracker key such as a work item or issue number may appear as a
+link beside the descriptive name, never instead of it.
 Structure must explain the content without a color legend.
 
 Each section answers one reader question. Place its figure beside a short
