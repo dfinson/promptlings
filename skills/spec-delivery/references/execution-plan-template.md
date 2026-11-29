@@ -42,11 +42,11 @@ commands. Preserve the plan's actual approval status.
 
 ## Acceptance criteria
 
-| ID | Criterion | Spec basis | Method | Owner | Critical |
+| Key | Criterion | Spec basis | Method | Owner | Critical |
 | --- | --- | --- | --- | --- | --- |
-| AC-1 | One observable statement. | [Task explanation](<slug>.md#meaningful-task-name) | `exact command that exits 0 when it holds` | report-amounts | no |
-| AC-2 | One observable end-to-end statement. | [Validation](<slug>.md#validation) | `exact end-to-end command` | integration | no |
-| AC-3 | One observable statement a person must judge. | [Decision](<slug>.md#decisions) | `human` | integration | no |
+| `amounts-match-source` | One observable statement. | [Task explanation](<slug>.md#meaningful-task-name) | `exact command that exits 0 when it holds` | report-amounts | no |
+| `report-end-to-end` | One observable end-to-end statement. | [Validation](<slug>.md#validation) | `exact end-to-end command` | integration | no |
+| `layout-approved` | One observable statement a person must judge. | [Decision](<slug>.md#decisions) | `human` | integration | no |
 
 ## Task graph
 
@@ -65,7 +65,7 @@ Depends on: Descriptive task keys, or none.
 Review branch: Intended lane branch.
 PR target: Intended delivery branch, or producer branch for a genuine stack.
 Product base: Exact starting Git SHA, separate from artifact approval.
-Criteria owned: Exact criterion IDs, or `tests: AC-<n>` for a test task.
+Criteria owned: Exact criterion keys, or `tests: <criterion-key>` for a test task.
 Risky: `yes` or `no`
 
 (Repeat a Task section for each task, including test tasks.)
@@ -86,7 +86,8 @@ unchanged and which decision is actually requested. Introduce no new work.
 
 ## Execution plan rules
 
-- Criterion IDs are `AC-<n>` and unique. Each is one independently verifiable
+- Criterion keys are unique descriptive kebab-case phrases such as
+  `amounts-match-source`, never numbered codes like `AC-1`. Each is one independently verifiable
   statement with a Spec basis linking to its required behavior in the human
   specification. Method is one backticked command or `human`. Owner is a
   descriptive task key or `integration`. Critical is `yes` or `no`, and every
@@ -100,7 +101,7 @@ unchanged and which decision is actually requested. Introduce no new work.
 - Every task has a meaningful name, its own section, and a unique descriptive
   key. Every non-test task owns at least one criterion. Its Criteria owned
   field lists exactly the criteria whose Owner is that key. A test task lists
-  `tests: AC-<n>` for each critical criterion it writes tests for.
+  `tests: <criterion-key>` for each critical criterion it writes tests for.
 - Every Depends on target exists, graph edges match those fields, and the
   graph has no cycle.
 - Select a proportional split before creating lanes. One coherent change

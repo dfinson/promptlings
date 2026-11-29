@@ -1,4 +1,4 @@
-# Library-backed specifications and intent briefings
+# Visual specifications and intent briefings
 
 Use this reference for human-facing proposals, specifications and demo or
 presentation approval packages. The active
@@ -35,19 +35,48 @@ system. Use the host's external artifact location for renders, production
 dependencies and large outputs. Content approval does not authorize committing
 these artifacts to product Git history.
 
-## Design a reading path
+## Design a lean reading path
 
-Start with a genuine overview before the detailed sections: purpose, outcome,
-selected scope, how the main parts fit and what the reader will judge.
-Use placement, typography and grouping to make that the first reading level.
-A contents rail helps navigation but cannot supply the overview's argument.
-Where useful, let one representative visual orient the reader to the whole.
+People read many specifications a day. A spec exists to give a human the
+context to judge a proposal quickly. Judge every heading, paragraph, figure
+and component by whether it shortens that path.
 
-End the substantive reading path with a shorter synthesis of the outcome,
-chosen mechanism, commitment boundaries and actual open decision. It should
-leave the reader able to explain and own the proposal. Keep it visually
-distinct and readable, not a row of unrelated cards or an inventory of
-everything already said. Reference material may follow separately.
+- State each fact once, where the reader needs it. Link to it instead of
+  restating it in an overview, a closing summary, a caption and a card.
+  Repetition is a defect, not reinforcement. Leanness removes duplicates,
+  bookkeeping and padding. It never removes a required constraint, decision,
+  failure case or acceptance condition.
+- Show before telling. The page is an HTML, CSS and JavaScript application,
+  not static text with figures. Convert every passage that has a shape
+  (cases, options, flags, steps, states, variants, sorted items) into the
+  interaction that carries it, as described under
+  [Use the medium](#use-the-medium). Prose says what to notice and why it
+  matters. A wall of text is the last resort, not the first.
+- Use one table of contents, on the right only. In Starlight, limit the
+  in-page contents to h2 with
+  `tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 2 }`. Hide the
+  left sidebar on a single-page spec, for example with route middleware that
+  sets `starlightRoute.hasSidebar = false`. A multi-page spec may keep a left
+  list of page links only, without heading sublists. Never show a nested
+  outline, and never show the same headings on both sides.
+- Use few headings. An h2 marks a reader question worth jumping to. Most
+  content needs no h3, and h4 is never used to subdivide. An option, rule,
+  screen or appendix entry does not get its own heading: use a card, a
+  labeled step or a disclosure.
+- Put status, version, owner and review round in a one-line header, not a
+  metadata block, badge row or color legend.
+
+The opening screen carries the whole picture: a title, a one-sentence outcome,
+an animated key visual that plays the proposed change (see
+[Open with the proposal in motion](#open-with-the-proposal-in-motion)), the
+selected change in three steps or fewer, the decision sought, and a compact
+in-scope and out-of-scope pair. Nothing later repeats it. The animation is a
+framed component, not an oversized hero banner. Avoid decorative card grids
+and marketing copy.
+
+End with the open decision or the next action in one line. Do not add a
+closing synthesis that restates the opening. Reference material follows as
+cards or disclosures.
 
 Lead with the selected outcome and actual decision sought. Omit redundant
 "not implemented or approved" disclaimers and internal investigation labels.
@@ -61,17 +90,30 @@ around visual explanations of the problem, mechanism, important states and
 consequential choices. Invoke `technical-illustration` for these figures.
 A proposed interface needs representative screens before implementation.
 Nonvisual work may benefit from sequences or comparisons. A genuinely brief
-change can stay brief.
+change can stay brief and still opens with its proposal animation.
 
-Use one navigation hierarchy, with page groups and only the headings useful
-for orientation. Do not duplicate it in a second contents rail or list every
-subheading. Use meaningful requirement and question names, not machine indexes.
+Name every requirement, decision, question, option, scenario, step, tab,
+card and section in words that say what it is, such as "Keep edited files"
+or "Memory data opt-in". Coded or alphanumeric labels such as R1, D2, Q3,
+AC-4, T1 or "Option A" are banned as titles, tab labels, chip text and
+in-prose references, including ranges like "R1 to R10". People do not hold
+codes in their heads. Refer to an item by its name and link to it. An
+upstream tracker key such as a work item or issue number may appear as a
+link beside the descriptive name, never instead of it. The ban also covers
+what readers see in the address bar, hover text and data: element ids,
+anchors, URL fragments, badges, counters and the keys that link items, so
+use slugs such as `#keep-edited-files`, never `#req-R1` or a numbered
+fragment such as `#step-3`. A visible ordinal in a sequence ("Step 3 of 5")
+is fine beside the step's name. Codes rendered
+through a data array still count. Check the built pages, not only the
+sources, for any visible or linked code.
 Structure must explain the content without a color legend.
 
 Each section answers one reader question. Place its figure beside a short
 explanation of what to notice and why it matters, followed by the exact
 requirements or acceptance it clarifies. Keep comparable views at comparable
-scales. Use several readable views instead of a crowded master diagram.
+scales. Use several readable views, or one diagram revealed step by step,
+instead of a crowded master diagram.
 
 Restructure text walls rather than wrapping them in cards, shrinking fonts,
 turning paragraphs into images or hiding the contract behind toggles.
@@ -99,22 +141,165 @@ and visible actions/results connect to the exact contract. Use a different
 visual form when no meaningful UI comparison exists. Essential scope and
 acceptance stay visible outside popovers.
 
-## Use established components
+## Design the page deliberately
 
-Use a coherent, established component library for layout, styling, navigation,
-buttons, appearance controls, disclosures and comparisons. For specification
-sites, use documented components, props, configuration and theme plugins,
-not custom component CSS, JavaScript, timers or presentation repair scripts.
-Keep authored work in the content, figures and domain scenarios. Inspect the library's real
-keyboard behavior and styling instead of treating its name as an accessibility
-guarantee.
+A spec is a product people use, not a word-processor document rendered to
+HTML. Decide how the reader will absorb each part, then choose the element
+that serves it.
 
-Starlight provides document navigation, native chrome and content components.
-Use its native configuration first, adding a compatible theme plugin only for
-an identified unmet requirement. Use supported components for disclosures,
-sequences and image inspection. A framework's presence does
-not make a hand-built widget library-owned. Check the installed version's
-actual exports and behavior before selecting an integration.
+Start from Starlight, its documented configuration and a coherent theme
+plugin. Add purpose-built components where library components do not present
+the content well. Build them in the spec's external workspace, style them with
+the site's design tokens and reuse them across pages. They are designed parts
+of the page. Do not patch library output with ad hoc CSS overrides, rehype
+fixes or scripts that hide defects. Purpose-built integration with a
+documented library behavior, such as the annotation focus, Comment button and
+note-count handling in spec-delivery's collaborative review, is not a patch.
+Check the installed version's actual
+exports and behavior before selecting an integration, and inspect real keyboard
+behavior instead of treating a library's name as an accessibility guarantee.
+
+Define a small token set for both appearances: page surface, raised surface,
+text, muted text, accent, focus and one status set. Check the contrast of every
+text and background pairing that appears, including diagram labels, inactive
+controls, captions and callouts. Never ship default library or diagram colors
+without checking them against the theme.
+
+### Use the medium
+
+The page is an HTML, CSS and JavaScript application, not static text with
+figures. For each section, choose the interaction that lets the reader get the
+point in seconds, then write only the prose it cannot carry. Choose components
+by the shape of the content, not by formula:
+
+- **Screen journey** for an ordered experience: one screen at a time, framed,
+  with its caption and consequential questions beside it. The reader advances
+  by clicking the highlighted control on the screen, with arrow keys or through
+  a thumbnail filmstrip. Show the position and allow zoom. Never auto-advance.
+- **Image set** for unordered views: a manual gallery with captions, visible
+  position, keyboard arrows, thumbnails and zoom (for example
+  `starlight-image-zoom`).
+- **Scenario switcher** for cases, scenarios and failure modes: a segmented
+  control or tabs that swap one shared frame between cases, each with a
+  one-line outcome. Never a paragraph per case.
+- **Playground** for options or flags that combine: a control per option
+  drives a live result in the true-to-form frame, for example the command's
+  actual output with those flags, and highlights the governing requirement.
+- **Before/after toggle or drag slider** over the same frame.
+- **Variant tabs** for per-platform, per-client or per-role differences over a
+  shared frame, with the differences highlighted.
+- **Stepped diagram or scrubbable timeline** for mechanisms and sequences:
+  Next reveals one stage at a time and highlights what it changes and which
+  requirements it enforces, with Previous, Reset and Show all.
+- **Sorted or filterable list** for items classified by a rule: an animated
+  sort into labeled groups, where each item reveals its reason on hover or
+  focus.
+- **State explorer** for a lifecycle whose rules matter: selectable states and
+  transitions.
+- **Decision cards** beside the affected behavior: one card per option, the
+  recommendation marked and the consequence on each card. Selecting an option
+  switches the shared frame to show that consequence. The answer control comes
+  from [contextual review](../../spec-delivery/references/collaborative-review.md).
+  Never paragraphs that name Option A, B and C.
+- **Requirement rows and acceptance checklist:** one visible sentence each,
+  linked both ways to the components that demonstrate them and to the
+  acceptance items that prove them. Selecting a requirement highlights where it
+  applies. Selecting an element shows the requirements that govern it.
+- **Hover-or-focus detail and disclosures** for definitions, rationale,
+  edge-case detail, citations and appendix entries, attached to what they
+  qualify, instead of separate paragraphs or tables.
+
+Every component has keyboard operation, visible focus, accessible names and a
+reduced-motion mode. Print and no-JS rendering show every step, branch, screen,
+state and option expanded.
+
+Keep prose next to a component to two sentences on what to notice. A paragraph
+over about four lines on screen, or any paragraph that enumerates cases,
+options, steps, states or variants, is a defect to convert. A narrative user
+journey becomes the opening animation or a screen journey.
+
+Condensing never hides the contract. The one-sentence statement of every
+requirement, decision, failure case and acceptance item stays visible without
+interaction. Interaction carries the examples, variants, rationale and detail
+that explain them.
+
+### Open with the proposal in motion
+
+The key visual is a short animation of the proposed change happening: the
+command typed and its new output appearing, the current screen becoming the
+proposed one, data moving through the new mechanism. A reader should
+understand what is proposed before reading anything below the title.
+
+- Run 5 to 20 seconds. Build it with CSS, JavaScript or authored SVG from the
+  same content as the rest of the spec, not a video unless the subject is
+  video. Scenes follow the selected change and use true-to-form product UI.
+- Play once automatically on first view, then hold the final frame. Provide
+  pause and play, which
+  [WCAG pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
+  requires for motion over five seconds, plus replay and a scrubber or scene
+  dots. Also stop autoplay on any interaction.
+- Under `prefers-reduced-motion`, start paused on the final frame with scene
+  controls. Print and no-JS show the final frame with the ordered scene
+  captions.
+- Keep each scene's caption in the DOM so the scene takes comments.
+- Never loop indefinitely, flash more than three times per second or animate
+  decoration.
+
+The opening animation is the only autoplay. Every other timed component is
+reader-started.
+
+### Make product UI true to form and well crafted
+
+When a spec shows a product surface, the reader must recognize it as the
+product. A generic or approximate mockup is a defect, not a simplification.
+Faithful is not the same as plain: present every frame at its best, the way a
+product page or release note would show it. A bare default rendering, such as
+gray text on a black box, is as much a defect as an inaccurate one.
+
+- **Web or desktop UI:** build frames from the product's own stylesheets,
+  tokens, fonts, icons and component markup, or from real captures of the
+  current build. Proposed screens extend those, not a lookalike.
+- **CLI:** render a terminal that matches what the tool actually prints:
+  real command names, flags, prompts, output layout, symbols, colors and
+  spacing. Capture current output from the real tool, and derive proposed
+  output from its existing formatters and messages. Animate typing and output
+  at realistic speed. Style the terminal deliberately: a curated theme checked
+  for contrast in both appearances, a coding font such as Cascadia Code or
+  JetBrains Mono at a readable size, generous padding, refined window chrome
+  with radius and shadow, and a prompt whose segments are visually distinct
+  from the command and its output. Use the tool's own colors and emphasis.
+  When the spec proposes new output, its colors and symbols are part of the
+  proposal: design them for scanning (status words, counts, the fix line) and
+  state the plain fallback for `NO_COLOR` and non-interactive output.
+- **Hosted surfaces** (editor, chat client, IDE extension): match the host
+  chrome that frames the change.
+- Use real names, data shapes and realistic values, never placeholder text or
+  "Item 1".
+- Frame every product surface with the same care: realistic content density,
+  hover, focus, selected and disabled states, and a frame that sits on the page
+  with consistent radius, shadow and spacing. When the product has no designed
+  look of its own, give it a deliberate one rather than a browser or library
+  default.
+- Before publishing, compare each frame with a capture at the same scale. Any
+  difference other than the proposed change and its presentation polish is a
+  defect.
+
+The spec's design tokens style the page. The product's own styles style the
+product frames inside it. The spec's own components (decision cards, stepped
+diagrams, switchers, checklists, controls) meet the same bar: consistent
+tokens, considered type scale and spacing, visible states and purposeful
+motion, never unstyled defaults.
+
+### Diagrams
+
+Naive Mermaid is not acceptable: the default theme, automatic layout with
+crossing edges, dozens of nodes, unlabeled arrows and low-contrast labels.
+Invoke `technical-illustration` for consequential figures and prefer authored
+SVG when spatial layout carries meaning. If Mermaid is used, map its theme to
+the site tokens in both appearances, label edges with their meaning and keep
+each view readable at delivery size. Split or step-reveal a diagram rather than
+adding nodes. Inspect the rendered result, not the source. A diagram that needs
+a color legend is redesigned.
 
 For standalone briefings, daisyUI with Tailwind is a suitable low-runtime option: its documented
 [theme controller](https://daisyui.com/components/theme-controller/) and
@@ -134,9 +319,26 @@ maintained exporter, new app or repository-owned scripts.
 - Use descriptive, visually distinct headings and predictable grouping.
   [NN/g's heading-led scanning research](https://www.nngroup.com/articles/layer-cake-pattern-scanning/)
   supports a readable hierarchy, not a particular decorative theme.
-- Provide stable in-page links and a contents list for long documents. A
-  desktop contents rail can become an in-flow list on narrow screens.
-  This is a layout choice, not a universal research requirement.
+- Provide stable in-page links. The single right-hand h2 contents list can
+  become an in-flow list on narrow screens.
+- Design the comment space into the page grid from the first layout, not
+  after the content is built. Reserve a narrow comment rail between the
+  prose column and the right-hand contents list, present even when a page has
+  no notes, so adding a comment never reflows or covers content. Each
+  commentable block (paragraph, list item, caption, component state) aligns
+  its affordance and its note marker, such as a count badge, to its own first
+  line in that rail. The affordance is a designed control from the site's
+  tokens, quiet at rest, clear on hover and focus, and reachable by keyboard
+  and touch. It never sits inline with text, overlaps it or floats over a
+  figure. Blocks with notes show their marker without hover, and the open
+  thread appears in the drawer or beside the block without shifting the
+  reading column. Wide figures and product frames keep a rail position at
+  their caption. On narrow screens the rail collapses into an in-flow control
+  under each block. A table whose rows carry comment controls stacks or wraps
+  its cells on narrow screens rather than scrolling sideways, so no control
+  ends up offscreen. When a rail element sets its own `display`, also add
+  `[hidden]{display:none}` for it, because an author `display` rule overrides
+  the browser's `hidden` style and leaves empty badges visible.
 - [USWDS typography guidance](https://designsystem.digital.gov/components/typography/)
   recommends at least an effective 16px for body text, at least 1.5 line
   height for long passages and a good long-text target of 66 characters.
@@ -195,23 +397,25 @@ consequential choice or assumption. Show the resulting state and its reason.
 Expose a counterexample when another assumption favors a different option.
 Do not rig a demonstration to guarantee the author's preferred conclusion.
 
-Show one journey screen at a time with its explanation and consequential
-questions beside it. Use a real library player or carousel when needed, not
-tabs styled as one. Provide named states, a clear reset and links to the relevant contract.
-Keep exact requirements and acceptance outside interactive panels. A
-printable account must preserve all branches. State model simplifications
+Show a journey through the screen journey component, not tabs styled as one.
+Provide named states, a clear reset and links to the relevant contract.
+Keep the one-sentence statement of each requirement and acceptance item
+visible outside interactive panels. A printable account must preserve all
+branches. State model simplifications
 where they affect the conclusion. Illustrative counters are not measured
 time, cost or performance.
 
-If timed playback is selected, it is finite and reader-started, with automatic
+Apart from the opening animation, timed playback is finite and
+reader-started, with automatic
 state highlighting, pause and reset. Switching scenarios stops the prior run.
-A static diagram is not timed playback. Qualify the actual library integration,
-including completion and reduced-motion reading, rather than hand-rolling it
-or silently replacing a requested player.
+A static diagram is not timed playback. Verify the chosen component's
+completion and reduced-motion reading rather than silently replacing a
+requested player.
 
-Scenario controls neither record human approval nor launch work. Requested
-collaboration follows [contextual review](../../spec-delivery/references/collaborative-review.md).
-Use its separate feedback backend, reviewer attribution and version-bound
+Scenario controls neither record human approval nor launch work. Every
+specification site is commentable through
+[contextual review](../../spec-delivery/references/collaborative-review.md).
+Use its feedback backend, reviewer attribution and version-bound
 incorporation contract. Do not treat illustrative screen markers as
 reviewer-created annotations or option picks as approval.
 
@@ -225,6 +429,20 @@ required interaction. Inspect dense sections and representative figures at
 desktop and narrow widths, including 320px, and inspect print output.
 For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
+
+Check the page as a reader would. There is exactly one contents list, on the
+right, with h2 entries only. No fact, requirement or rationale is stated twice.
+The opening animation plays once, pauses, replays, holds its final frame and
+starts paused under reduced motion, and the opening carries the whole picture
+without restatement. No paragraph enumerates cases, options, steps, states or
+variants. Every product frame matches a real capture apart from the proposed
+change. Each rendered diagram is legible with sufficient contrast in both
+appearances. Every component works by keyboard and prints expanded. No
+title, chip, badge, id, anchor or URL fragment on the built page carries a
+coded label such as R1 or A10.
+Commenting works on the served build, including component captions and
+states. Every comment control and marker sits in the reserved rail, aligned
+to its block, and none overlaps or crowds text at desktop or narrow widths.
 
 Recheck hidden panels, theme-swapped figures and print content after any
 library or theme change. A build, a library name or a previous successful
