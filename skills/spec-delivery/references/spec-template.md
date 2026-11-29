@@ -134,8 +134,8 @@ interfaces, exact rules, interactions and failure behavior through the
 preceding examples. State one independently assessable behavior at
 a time, with its trigger and outcome, as a visible one-sentence requirement
 linked to the component that demonstrates it. Separate interacting cases into
-a switcher or playground instead of packing them into a paragraph. Preserve
-existing scenarios and constraints when revising. This is a precise behavioral/design contract, not a command list
+a switcher or playground instead of packing them into a paragraph.
+Preserve existing scenarios and constraints when revising. This is a precise behavioral/design contract, not a command list
 or a line-by-line implementation recipe.
 
 ## Validation
