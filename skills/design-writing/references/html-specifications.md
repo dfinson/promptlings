@@ -310,6 +310,20 @@ maintained exporter, new app or repository-owned scripts.
   supports a readable hierarchy, not a particular decorative theme.
 - Provide stable in-page links. The single right-hand h2 contents list can
   become an in-flow list on narrow screens.
+- Design the comment space into the page grid from the first layout, not
+  after the content is built. Reserve a narrow comment rail between the
+  prose column and the right-hand contents list, present even when a page has
+  no notes, so adding a comment never reflows or covers content. Each
+  commentable block (paragraph, list item, caption, component state) aligns
+  its affordance and its note marker, such as a count badge, to its own first
+  line in that rail. The affordance is a designed control from the site's
+  tokens, quiet at rest, clear on hover and focus, and reachable by keyboard
+  and touch. It never sits inline with text, overlaps it or floats over a
+  figure. Blocks with notes show their marker without hover, and the open
+  thread appears in the drawer or beside the block without shifting the
+  reading column. Wide figures and product frames keep a rail position at
+  their caption. On narrow screens the rail collapses into an in-flow control
+  under each block.
 - [USWDS typography guidance](https://designsystem.digital.gov/components/typography/)
   recommends at least an effective 16px for body text, at least 1.5 line
   height for long passages and a good long-text target of 66 characters.
@@ -410,7 +424,8 @@ variants. Every product frame matches a real capture apart from the proposed
 change. Each rendered diagram is legible with sufficient contrast in both
 appearances. Every component works by keyboard and prints expanded.
 Commenting works on the served build, including component captions and
-states.
+states. Every comment control and marker sits in the reserved rail, aligned
+to its block, and none overlaps or crowds text at desktop or narrow widths.
 
 Recheck hidden panels, theme-swapped figures and print content after any
 library or theme change. A build, a library name or a previous successful

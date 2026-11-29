@@ -99,7 +99,10 @@ captions take comments on images and questions have their own answer cards.
 The new-note box takes focus; the plugin focuses it while its drawer is still
 hidden, so move focus once the drawer's opening transition ends. A hover
 Comment button can select the block's text and hand it to the plugin's own
-Annotate control. Preserve keyboard and touch access, not only a hover trigger.
+Annotate control. Place it, and each block's note count, in the comment rail
+the layout reserves beside the prose column (see design-writing's
+`references/html-specifications.md`), never inline with or over the text.
+Preserve keyboard and touch access, not only a hover trigger.
 Render images as figures with captions so they take comments. Interactive
 components keep each state, scene, option and step caption as DOM text that
 takes comments, and a note records which state was showing. In shared review,

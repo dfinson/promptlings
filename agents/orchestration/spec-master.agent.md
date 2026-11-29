@@ -77,7 +77,9 @@ For writing-only work:
    question, option, step and tab in descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names and in prose. Use one right-hand contents list of h2
    sections, no left-hand page outline and few headings; subtopics become
-   cards or steps, not nested headings.
+   cards or steps, not nested headings. Design the comment rail into the
+   grid from the first layout: each block's Comment control and note count
+   sit there, aligned to the block, never inline with or over the text.
    Close with one line naming the open decision, not a recap.
    Each selected mechanism or necessary task retains its responsibility, boundaries, genuine
    prerequisites and observable acceptance. Use examples to unpack interacting
