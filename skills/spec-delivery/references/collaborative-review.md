@@ -100,7 +100,9 @@ The new-note box takes focus; the plugin focuses it while its drawer is still
 hidden, so move focus once the drawer's opening transition ends. A hover
 Comment button can select the block's text and hand it to the plugin's own
 Annotate control. Preserve keyboard and touch access, not only a hover trigger.
-Render images as figures with captions so they take comments. In shared review,
+Render images as figures with captions so they take comments. Interactive
+components keep each state, scene, option and step caption as DOM text that
+takes comments, and a note records which state was showing. In shared review,
 ask for the reviewer's name before the first comment. Threads
 support reply, resolve and reopen, and only the author deletes a note. Notes
 retain their passage, surrounding selector context, author, time, stable ID and

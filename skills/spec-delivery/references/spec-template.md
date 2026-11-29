@@ -47,8 +47,10 @@ accessible static/print equivalents and no implication of approval.
 
 Use no tables unless there is no other way to present necessary information.
 Being shorter, conventional, agent-parseable, or useful for tracking is not
-sufficient. This template needs no tables. Use connected prose, not a disguised
-table of labelled fragments.
+sufficient. This template needs no tables, and no disguised table of labelled
+fragments. Carry shaped content (cases, options, steps, states, variants) in
+the interactive components that design-writing's HTML specification guidance
+maps to each shape. Prose connects and explains them.
 
 Describe the selected mechanism under How. Present distinct necessary tasks as
 labeled steps, cards or short blocks within it. Give one its own h2 only when
@@ -77,8 +79,9 @@ stays unknown rather than being invented.
 
 <One-line header: status, version, owner, review round.>
 
-<Opening, with no heading of its own: the outcome in one sentence, a framed
-key visual of the proposed screen or mechanism, the selected change in three
+<Opening, with no heading of its own: the outcome in one sentence, an
+animated key visual that plays the proposed change in true-to-form product UI
+and holds its final frame, the selected change in three
 steps or fewer, the decision sought, and a compact in-scope and out-of-scope
 pair with the reason for each material exclusion. This is the only overview.
 Nothing below repeats it.>
@@ -92,8 +95,9 @@ cannot replace it.
 
 ## What
 
-Show the intended experience and scope, for example as a screen journey.
-Use concrete examples of the normal journey and consequential failure cases.
+Show the intended experience and scope as a screen journey or simulated
+terminal the reader steps through, with a scenario switcher for the normal
+journey and consequential failure cases.
 State what changes and what remains unchanged, retaining exact business values
 and constraints. State the bounded implementation being recommended and why it
 is sufficient. Distinguish observed failures from proposals.
@@ -101,8 +105,10 @@ is sufficient. Distinguish observed failures from proposals.
 ## Decisions
 
 Put choices that change the proposal before the detailed work, as decision
-cards beside the behavior they affect. Explain the supported recommendation,
-alternatives that matter, their consequences, and what depends on the answer.
+cards beside the behavior they affect. Each option is its own card, and
+selecting it shows its concrete consequence in the shared frame. Explain the
+supported recommendation, alternatives that matter, and what depends on the
+answer.
 Keep recommendations distinct from agreements.
 If there are no open choices, say so in one line.
 
@@ -126,14 +132,15 @@ Distinguish logical data flow from an established implementation prerequisite.
 Where a task needs contract detail, add it in the same block: essential
 interfaces, exact rules, interactions and failure behavior through the
 preceding examples. State one independently assessable behavior at
-a time, with its trigger and outcome. Separate interacting cases instead of
-packing them into a single paragraph. Preserve existing scenarios and constraints
-when revising. This is a precise behavioral/design contract, not a command list
+a time, with its trigger and outcome, as a visible one-sentence requirement
+linked to the component that demonstrates it. Separate interacting cases into
+a switcher or playground instead of packing them into a paragraph. Preserve
+existing scenarios and constraints when revising. This is a precise behavioral/design contract, not a command list
 or a line-by-line implementation recipe.
 
 ## Validation
 
-Present observable success as an acceptance checklist linked to the
+Present observable success as an acceptance checklist linked both ways to the
 requirements it proves, including the complete user journey when required,
 and the important failure cases. Keep planned checks distinct from results.
 Use existing evidence mechanisms where sufficient. Do not let acceptance
@@ -184,7 +191,10 @@ The reader must be able to explain the problem, bounded proposal, reason, conseq
 constraints, task responsibilities and prerequisites, acceptance and open
 decisions. Reference-level detail must clarify that explanation, not introduce
 an undisclosed behavior or choice. Revise when decisions are buried, paragraphs
-mix independently assessable rules, or repeated qualifications hide the point.
+mix independently assessable rules, a paragraph enumerates cases, options,
+steps, states or variants that an interaction should carry, the opening does
+not play the proposal, a product frame differs from the real product, or
+repeated qualifications hide the point.
 An executive summary above an unchanged dense body does not pass. Neither a
 coverage checklist nor fewer words proves comprehension. Restructure without
 dropping requirements, and retain unresolved intent rather than guessing it.

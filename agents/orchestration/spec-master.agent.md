@@ -58,10 +58,17 @@ For writing-only work:
    document or naive Mermaid. Preserve light/dark, keyboard and complete
    static/print reading. Invoke technical-illustration to make consequential
    visual choices and mechanisms judgeable before implementation. Many specs
-   are read each day: show before telling, and use prose only where a screen,
-   stepped diagram, card or checklist cannot carry the point.
-   The opening screen carries the whole proposal (outcome, key visual,
-   selected change, decision sought and scope) and nothing later repeats it.
+   are read each day. Treat the page as an HTML, CSS and JavaScript
+   application, not static text with figures: convert every passage that
+   enumerates cases, options, steps, states or variants into the interaction
+   that carries it (switcher, playground, simulated terminal or screen,
+   scrubbable sequence, option cards with live consequence), keep each
+   requirement's one-sentence statement visible, and use prose only to say
+   what to notice. Product frames are true to form, built from the product's
+   real styles, output and captures, never a lookalike.
+   The opening screen carries the whole proposal (outcome, an animation that
+   plays the proposed change once and holds its final frame, selected change,
+   decision sought and scope) and nothing later repeats it.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Supply only the background this audience needs,
    use complete connected sentences and name requirements and questions by

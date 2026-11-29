@@ -46,10 +46,12 @@ and component by whether it shortens that path.
   Repetition is a defect, not reinforcement. Leanness removes duplicates,
   bookkeeping and padding. It never removes a required constraint, decision,
   failure case or acceptance condition.
-- Show before telling. Use a screen, stepped diagram, comparison, option card,
-  state explorer or checklist whenever it conveys the point faster than prose.
-  Prose says what to notice and why it matters. A wall of text is the last
-  resort, not the first.
+- Show before telling. The page is an HTML, CSS and JavaScript application,
+  not static text with figures. Convert every passage that has a shape
+  (cases, options, flags, steps, states, variants, sorted items) into the
+  interaction that carries it, as described under
+  [Use the medium](#use-the-medium). Prose says what to notice and why it
+  matters. A wall of text is the last resort, not the first.
 - Use one table of contents, on the right only. In Starlight, limit the
   in-page contents to h2 with
   `tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 2 }`. Hide the
@@ -65,10 +67,12 @@ and component by whether it shortens that path.
   metadata block, badge row or color legend.
 
 The opening screen carries the whole picture: a title, a one-sentence outcome,
-a framed key visual of the proposed screen or mechanism with its caption, the
+an animated key visual that plays the proposed change (see
+[Open with the proposal in motion](#open-with-the-proposal-in-motion)), the
 selected change in three steps or fewer, the decision sought, and a compact
-in-scope and out-of-scope pair. Nothing later repeats it. Avoid oversized hero
-banners, decorative card grids and marketing copy.
+in-scope and out-of-scope pair. Nothing later repeats it. The animation is a
+framed component, not an oversized hero banner. Avoid decorative card grids
+and marketing copy.
 
 End with the open decision or the next action in one line. Do not add a
 closing synthesis that restates the opening. Reference material follows as
@@ -144,30 +148,110 @@ text and background pairing that appears, including diagram labels, inactive
 controls, captions and callouts. Never ship default library or diagram colors
 without checking them against the theme.
 
-Choose components by content, not by formula:
+### Use the medium
 
-- **Screen journey:** one screen at a time, framed, with its caption and
-  consequential questions beside it. The reader advances by clicking the
-  highlighted control on the screen, with arrow keys or through a thumbnail
-  filmstrip. Show the position and allow zoom. Never auto-advance.
-- **Image set:** a manual gallery with captions, visible position, keyboard
-  arrows, thumbnails and zoom (for example `starlight-image-zoom`). Use it for
-  unordered views. An ordered journey uses the screen journey instead.
-- **Stepped diagram:** Next reveals one stage at a time and highlights what
-  changed, with Previous, Reset and Show all. Use it when a mechanism is easier
-  to follow as a sequence than as one finished picture.
-- **Decision cards:** options inline beside the affected behavior, with the
-  recommendation marked, the consequence on each card and the answer control
+The page is an HTML, CSS and JavaScript application, not static text with
+figures. For each section, choose the interaction that lets the reader get the
+point in seconds, then write only the prose it cannot carry. Choose components
+by the shape of the content, not by formula:
+
+- **Screen journey** for an ordered experience: one screen at a time, framed,
+  with its caption and consequential questions beside it. The reader advances
+  by clicking the highlighted control on the screen, with arrow keys or through
+  a thumbnail filmstrip. Show the position and allow zoom. Never auto-advance.
+- **Image set** for unordered views: a manual gallery with captions, visible
+  position, keyboard arrows, thumbnails and zoom (for example
+  `starlight-image-zoom`).
+- **Scenario switcher** for cases, scenarios and failure modes: a segmented
+  control or tabs that swap one shared frame between cases, each with a
+  one-line outcome. Never a paragraph per case.
+- **Playground** for options or flags that combine: a control per option
+  drives a live result in the true-to-form frame, for example the command's
+  actual output with those flags, and highlights the governing requirement.
+- **Before/after toggle or drag slider** over the same frame.
+- **Variant tabs** for per-platform, per-client or per-role differences over a
+  shared frame, with the differences highlighted.
+- **Stepped diagram or scrubbable timeline** for mechanisms and sequences:
+  Next reveals one stage at a time and highlights what it changes and which
+  requirements it enforces, with Previous, Reset and Show all.
+- **Sorted or filterable list** for items classified by a rule: an animated
+  sort into labeled groups, where each item reveals its reason on hover or
+  focus.
+- **State explorer** for a lifecycle whose rules matter: selectable states and
+  transitions.
+- **Decision cards** beside the affected behavior: one card per option, the
+  recommendation marked and the consequence on each card. Selecting an option
+  switches the shared frame to show that consequence. The answer control comes
   from [contextual review](../../spec-delivery/references/collaborative-review.md).
-- **State explorer:** selectable states and transitions for a lifecycle whose
-  rules matter.
-- **Acceptance checklist:** each item linked to the requirement it proves.
-- **Reference cards or disclosures:** appendix entries, citations and supporting
-  detail, instead of tables.
+  Never paragraphs that name Option A, B and C.
+- **Requirement rows and acceptance checklist:** one visible sentence each,
+  linked both ways to the components that demonstrate them and to the
+  acceptance items that prove them. Selecting a requirement highlights where it
+  applies. Selecting an element shows the requirements that govern it.
+- **Hover-or-focus detail and disclosures** for definitions, rationale,
+  edge-case detail, citations and appendix entries, attached to what they
+  qualify, instead of separate paragraphs or tables.
 
 Every component has keyboard operation, visible focus, accessible names and a
-reduced-motion mode. Print and no-JS rendering show every step, branch, screen
-and option expanded.
+reduced-motion mode. Print and no-JS rendering show every step, branch, screen,
+state and option expanded.
+
+Keep prose next to a component to two sentences on what to notice. A paragraph
+over about four lines on screen, or any paragraph that enumerates cases,
+options, steps, states or variants, is a defect to convert. A narrative user
+journey becomes the opening animation or a screen journey.
+
+Condensing never hides the contract. The one-sentence statement of every
+requirement, decision, failure case and acceptance item stays visible without
+interaction. Interaction carries the examples, variants, rationale and detail
+that explain them.
+
+### Open with the proposal in motion
+
+The key visual is a short animation of the proposed change happening: the
+command typed and its new output appearing, the current screen becoming the
+proposed one, data moving through the new mechanism. A reader should
+understand what is proposed before reading anything below the title.
+
+- Run 5 to 20 seconds. Build it with CSS, JavaScript or authored SVG from the
+  same content as the rest of the spec, not a video unless the subject is
+  video. Scenes follow the selected change and use true-to-form product UI.
+- Play once automatically on first view, then hold the final frame. Provide
+  pause and play, replay, and a scrubber or scene dots. Any interaction stops
+  autoplay, as [WCAG pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
+  requires.
+- Under `prefers-reduced-motion`, start paused on the final frame with scene
+  controls. Print and no-JS show the final frame with the ordered scene
+  captions.
+- Keep each scene's caption in the DOM so the scene takes comments.
+- Never loop indefinitely, flash more than three times per second or animate
+  decoration.
+
+The opening animation is the only autoplay. Every other timed component is
+reader-started.
+
+### Make product UI true to form
+
+When a spec shows a product surface, the reader must recognize it as the
+product. A generic or approximate mockup is a defect, not a simplification.
+
+- **Web or desktop UI:** build frames from the product's own stylesheets,
+  tokens, fonts, icons and component markup, or from real captures of the
+  current build. Proposed screens extend those, not a lookalike.
+- **CLI:** render a terminal that matches what the tool actually prints:
+  real command names, flags, prompts, output layout, symbols, colors and
+  spacing. Capture current output from the real tool, and derive proposed
+  output from its existing formatters and messages. Animate typing and output
+  at realistic speed.
+- **Hosted surfaces** (editor, chat client, IDE extension): match the host
+  chrome that frames the change.
+- Use real names, data shapes and realistic values, never placeholder text or
+  "Item 1".
+- Before publishing, compare each frame with a capture at the same scale. Any
+  difference other than the proposed change is a defect.
+
+The spec's design tokens style the page. The product's own styles style the
+product frames inside it.
 
 ### Diagrams
 
@@ -260,12 +344,14 @@ Do not rig a demonstration to guarantee the author's preferred conclusion.
 
 Show a journey through the screen journey component, not tabs styled as one.
 Provide named states, a clear reset and links to the relevant contract.
-Keep exact requirements and acceptance outside interactive panels. A
-printable account must preserve all branches. State model simplifications
+Keep the one-sentence statement of each requirement and acceptance item
+visible outside interactive panels. A printable account must preserve all
+branches. State model simplifications
 where they affect the conclusion. Illustrative counters are not measured
 time, cost or performance.
 
-If timed playback is selected, it is finite and reader-started, with automatic
+Apart from the opening animation, timed playback is finite and
+reader-started, with automatic
 state highlighting, pause and reset. Switching scenarios stops the prior run.
 A static diagram is not timed playback. Verify the chosen component's
 completion and reduced-motion reading rather than silently replacing a
@@ -291,10 +377,14 @@ rule. Preserve usable static content when optional interaction is unavailable.
 
 Check the page as a reader would. There is exactly one contents list, on the
 right, with h2 entries only. No fact, requirement or rationale is stated twice.
-The opening carries the whole picture and nothing restates it. Each rendered
-diagram is legible with sufficient contrast in both appearances. Every
-component works by keyboard and prints expanded. Commenting works on the
-served build.
+The opening animation plays once, pauses, replays, holds its final frame and
+starts paused under reduced motion, and the opening carries the whole picture
+without restatement. No paragraph enumerates cases, options, steps, states or
+variants. Every product frame matches a real capture apart from the proposed
+change. Each rendered diagram is legible with sufficient contrast in both
+appearances. Every component works by keyboard and prints expanded.
+Commenting works on the served build, including component captions and
+states.
 
 Recheck hidden panels, theme-swapped figures and print content after any
 library or theme change. A build, a library name or a previous successful
