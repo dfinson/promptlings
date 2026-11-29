@@ -230,10 +230,13 @@ understand what is proposed before reading anything below the title.
 The opening animation is the only autoplay. Every other timed component is
 reader-started.
 
-### Make product UI true to form
+### Make product UI true to form and well crafted
 
 When a spec shows a product surface, the reader must recognize it as the
 product. A generic or approximate mockup is a defect, not a simplification.
+Faithful is not the same as plain: present every frame at its best, the way a
+product page or release note would show it. A bare default rendering, such as
+gray text on a black box, is as much a defect as an inaccurate one.
 
 - **Web or desktop UI:** build frames from the product's own stylesheets,
   tokens, fonts, icons and component markup, or from real captures of the
@@ -242,16 +245,32 @@ product. A generic or approximate mockup is a defect, not a simplification.
   real command names, flags, prompts, output layout, symbols, colors and
   spacing. Capture current output from the real tool, and derive proposed
   output from its existing formatters and messages. Animate typing and output
-  at realistic speed.
+  at realistic speed. Style the terminal deliberately: a curated theme checked
+  for contrast in both appearances, a coding font such as Cascadia Code or
+  JetBrains Mono at a readable size, generous padding, refined window chrome
+  with radius and shadow, and a prompt whose segments are visually distinct
+  from the command and its output. Use the tool's own colors and emphasis.
+  When the spec proposes new output, its colors and symbols are part of the
+  proposal: design them for scanning (status words, counts, the fix line) and
+  state the plain fallback for `NO_COLOR` and non-interactive output.
 - **Hosted surfaces** (editor, chat client, IDE extension): match the host
   chrome that frames the change.
 - Use real names, data shapes and realistic values, never placeholder text or
   "Item 1".
+- Frame every product surface with the same care: realistic content density,
+  hover, focus, selected and disabled states, and a frame that sits on the page
+  with consistent radius, shadow and spacing. When the product has no designed
+  look of its own, give it a deliberate one rather than a browser or library
+  default.
 - Before publishing, compare each frame with a capture at the same scale. Any
-  difference other than the proposed change is a defect.
+  difference other than the proposed change and its presentation polish is a
+  defect.
 
 The spec's design tokens style the page. The product's own styles style the
-product frames inside it.
+product frames inside it. The spec's own components (decision cards, stepped
+diagrams, switchers, checklists, controls) meet the same bar: consistent
+tokens, considered type scale and spacing, visible states and purposeful
+motion, never unstyled defaults.
 
 ### Diagrams
 
