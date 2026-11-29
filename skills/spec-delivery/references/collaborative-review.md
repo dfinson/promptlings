@@ -26,8 +26,9 @@ reviewed version, time, reviewer name and client ID, picks keyed by option
 group and the optional explanation. Notes keep the library's record with its
 quote, selector context, thread and resolution state. Question, option,
 option-group and screen IDs are descriptive slugs, as design-writing's
-coded-name rule requires; only library-generated note and reviewer IDs may be
-opaque.
+coded-name rule requires. Submission, client and reviewer IDs, and
+library-generated note IDs, may be opaque (for example UUIDs) because readers
+never navigate by them.
 
 ## Ingest feedback on a defined trigger
 
@@ -182,7 +183,7 @@ Use existing browser/tooling checks and harmless, identifiable sample feedback
 within the authorized scope. Inspect individual results and failure exits.
 Do not create test suites or verification scripts unless explicitly requested.
 The review server and watcher above are runtime tooling in the spec's external
-workspace, outside any repository, and are not covered by that rule. Preserve every
+workspace and are not covered by that rule. Preserve every
 real comment, answer, thread and identity when removing your sample data.
 
 Exercise the served URL (and the shared URL when one exists) as reviewer and

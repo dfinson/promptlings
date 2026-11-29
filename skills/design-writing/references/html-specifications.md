@@ -234,9 +234,10 @@ understand what is proposed before reading anything below the title.
   same content as the rest of the spec, not a video unless the subject is
   video. Scenes follow the selected change and use true-to-form product UI.
 - Play once automatically on first view, then hold the final frame. Provide
-  pause and play, replay, and a scrubber or scene dots, as
+  pause and play, which
   [WCAG pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
-  requires. Also stop autoplay on any interaction.
+  requires for motion over five seconds, plus replay and a scrubber or scene
+  dots. Also stop autoplay on any interaction.
 - Under `prefers-reduced-motion`, start paused on the final frame with scene
   controls. Print and no-JS show the final frame with the ordered scene
   captions.
