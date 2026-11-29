@@ -102,6 +102,11 @@ For writing-only work:
    Check that acceptance demonstrates the selected change rather than
    introducing a general framework to verify every opportunity. More visual
    polish or navigation cannot repair an oversized commitment.
+   When acceptance requires end-to-end behavior, load `acceptance-journeys`
+   and write each required journey in its record form: entry point, tool,
+   environment and cost, steps, expected result and failure cases. Leave
+   status empty, because the specification plans journeys and delivery or
+   review runs them.
 
 Use bounded, deterministic interactions when they clarify a consequential
 choice or assumption. Keep acceptance criteria fixed, expose differing

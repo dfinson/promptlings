@@ -311,6 +311,23 @@ acceptance checks. Combined validation can use a disposable checkout, not a
 local branch that accumulates every lane. Publication and merging respect your
 authorization, and final acceptance stays with you.
 
+Required end-to-end journeys are planned in the specification with the shared
+[acceptance-journeys](skills/acceptance-journeys/SKILL.md) skill and run at
+final integration under it.
+
+To run the whole flow, specification, review, implementation, sparring until
+green and an open pull request, ask for the
+[factory](skills/factory/SKILL.md) skill:
+
+```text
+Use the factory skill to take this change from spec to an open PR.
+```
+
+Spec Master writes the specification, Sparring Partner challenges it, Spec
+Master implements it under `spec-delivery`, Sparring Partner spars until green,
+and `pr-description-writing` shapes the pull request. You approve the
+specification before implementation starts, and it stops before merge.
+
 ### Review ensemble
 
 To combine the reviewers, ask your current coding agent:
@@ -346,6 +363,15 @@ priorities, routes questions to the required methods, and tracks coverage and
 candidate decisions. Investigation follows evidenced risk, with a final pass
 over coverage gaps and dismissed candidates. The substantive review still
 returns in conversation, and each ensemble first pass builds its own view.
+
+The map also lists the end-to-end journeys the change needs, in the
+`acceptance-journeys` record form with the tool for each (Playwright, a shell,
+HTTP requests or another available tool). Journeys are expensive, so it runs
+them only when the tooling is available and you want them: an explicit
+instruction wins, then a preference recorded in Basic Memory, and with no
+record it asks you once and records the answer. Each journey is reported as
+passed, failed, incomplete or not run, and only a passed journey counts as
+verified. In an ensemble the journeys run once, not once per worker.
 
 You can also select Sparring Partner directly for a standalone PR, branch diff,
 or local change review. For other reasoning questions it selects only the
