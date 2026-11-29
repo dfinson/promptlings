@@ -36,16 +36,27 @@ Promptlings checkout, take precedence in their own repository.
    reference). Present the revised specification to the user and wait for explicit
    approval of that revision. Approval of an earlier revision does not carry
    over to a materially changed one.
-3. **Implement.** Deliver the approved revision under `spec-delivery`, which
-   owns lanes, test-first evidence, checks and final integration. Run the
-   required journeys under `acceptance-journeys`; approval of a specification
-   that requires them, plus this delivery request, satisfies their consent
-   gate.
-4. **Spar until green.** Review the integrated change with Sparring Partner,
-   or `review-ensemble` for work the user marked risky. Its review map lists
-   the end-to-end journeys and runs those its gate allows. Repair each
+3. **Implement.** Spec Master delivers the approved revision under
+   `spec-delivery`, which owns test-first evidence, checks and final
+   integration. A bounded change stays one owner and one patch. When a large
+   feature has concrete independent outcomes, review or deployment risk, or
+   genuine dependencies, Spec Master splits it into lanes under that skill's
+   rules: an isolated child and branch per lane, briefed with
+   `references/lane-brief-template.md`, every ready independent lane started
+   concurrently, and real dependencies expressed as explicit stacks. Size
+   alone, or the number of available agents, is not a reason to split. Run
+   the required journeys under `acceptance-journeys`; approval of a
+   specification that requires them, plus this delivery request, satisfies
+   their consent gate.
+4. **Spar until green.** Review each lane's change, or the single change,
+   with Sparring Partner, or `review-ensemble` for work the user marked
+   risky. Spar lanes as they become ready rather than waiting for all of
+   them. Its review map lists the end-to-end journeys and runs those its gate
+   allows. Repair each
    substantiated finding, rerun the affected checks and journeys, and review
-   again. Green means all of these hold for the same revision:
+   again. Journeys that span lanes run against the stack or disposable
+   checkout `spec-delivery` names for combined testing. Green means all of
+   these hold for the same revision of each reviewed change:
    - no unresolved substantiated finding;
    - every acceptance criterion accounted for as verified, or explicitly left
      unverified by a user decision;
@@ -56,15 +67,17 @@ Promptlings checkout, take precedence in their own repository.
 
    When a finding survives about two repair rounds, or fixing it would change
    the approved scope, take it to the user instead of looping.
-5. **Open the pull request.** Load `pr-description-writing` before writing the
-   title or description. Push the branch, open the pull request, watch its
-   checks asynchronously (for example `gh pr checks <n> --watch --fail-fast`)
-   and repair failures. A material change after review returns to stage 4.
-   Stop with the pull request open and report it.
+5. **Open the pull requests.** Load `pr-description-writing` before writing
+   each title or description. Push each green branch and open its pull
+   request (one per lane, targeting the delivery branch or its real producer
+   in a stack), watch checks asynchronously (for example
+   `gh pr checks <n> --watch --fail-fast`) and repair failures. A material
+   change after review returns that change to stage 4. Stop with the pull
+   requests open and report them.
 
 ## Report
 
-Return the pull request link and head revision, the approved specification
+Return each pull request link and head revision, the approved specification
 revision, each acceptance criterion and journey with its status and evidence,
 the review rounds with their final disposition, and anything left unverified
 with the decision that left it so.
