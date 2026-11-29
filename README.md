@@ -91,6 +91,8 @@ For a batch job on a known target, go directly to [Docker on a remote machine](s
 [Kubernetes Job](skills/kubectl-batch-job/SKILL.md), [Azure Container Apps Job](skills/azure-container-apps-job/SKILL.md),
 [AWS Batch, ECS or Lambda](skills/aws-batch-execution/SKILL.md), or [Google Cloud Run Job](skills/gcloud-run-job/SKILL.md).
 Each follows the specific execution and checks the returned files, not just whether the launch command succeeded.
+When done, including failure or cancellation, stop the run and remove its temporary resources.
+Verify teardown, preserving shared infrastructure and required results.
 Promptlings installs these skills through its existing Rulesync publisher.
 
 ### Pull request and review text
@@ -336,6 +338,14 @@ The full `intent-alignment` method establishes the evidenced outcome and source
 authority before judging implementation conformance. These methods form one
 adaptive review, not separate reports. The invoking agent independently
 verifies the alignment claims and synthesizes the ensemble's results.
+
+Sparring Partner first orients itself and keeps a small review map in session
+scratch outside the source tree, or in conversation when scratch writes are
+unavailable. The map connects changed components and contracts, explains focus
+priorities, routes questions to the required methods, and tracks coverage and
+candidate decisions. Investigation follows evidenced risk, with a final pass
+over coverage gaps and dismissed candidates. The substantive review still
+returns in conversation, and each ensemble first pass builds its own view.
 
 You can also select Sparring Partner directly for a standalone PR, branch diff,
 or local change review. For other reasoning questions it selects only the
