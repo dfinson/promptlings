@@ -99,7 +99,12 @@ AC-4, T1 or "Option A" are banned as titles, tab labels, chip text and
 in-prose references, including ranges like "R1 to R10". People do not hold
 codes in their heads. Refer to an item by its name and link to it. An
 upstream tracker key such as a work item or issue number may appear as a
-link beside the descriptive name, never instead of it.
+link beside the descriptive name, never instead of it. The ban also covers
+what readers see in the address bar, hover text and data: element ids,
+anchors, URL fragments, badges, counters and the keys that link items, so
+use slugs such as `#keep-edited-files`, never `#req-R1`. Codes rendered
+through a data array still count. Check the built pages, not only the
+sources, for any visible or linked code.
 Structure must explain the content without a color legend.
 
 Each section answers one reader question. Place its figure beside a short
@@ -422,7 +427,9 @@ starts paused under reduced motion, and the opening carries the whole picture
 without restatement. No paragraph enumerates cases, options, steps, states or
 variants. Every product frame matches a real capture apart from the proposed
 change. Each rendered diagram is legible with sufficient contrast in both
-appearances. Every component works by keyboard and prints expanded.
+appearances. Every component works by keyboard and prints expanded. No
+title, chip, badge, id, anchor or URL fragment on the built page carries a
+coded label such as R1 or A10.
 Commenting works on the served build, including component captions and
 states. Every comment control and marker sits in the reserved rail, aligned
 to its block, and none overlaps or crowds text at desktop or narrow widths.
