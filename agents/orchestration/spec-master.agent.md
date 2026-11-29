@@ -65,7 +65,9 @@ For writing-only work:
    scrubbable sequence, option cards with live consequence), keep each
    requirement's one-sentence statement visible, and use prose only to say
    what to notice. Product frames are true to form, built from the product's
-   real styles, output and captures, never a lookalike.
+   real styles, output and captures, never a lookalike, and presented at
+   their best: styled terminals, considered states and one token set across
+   the spec's own components, never bare defaults.
    The opening screen carries the whole proposal (outcome, an animation that
    plays the proposed change once and holds its final frame, selected change,
    decision sought and scope) and nothing later repeats it.
