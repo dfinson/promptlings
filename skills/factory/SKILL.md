@@ -13,7 +13,8 @@ Each stage delegates to the agent or skill that already owns it. This skill
 only fixes the order, the hand-offs and the exit conditions. Where it and an
 owning artifact disagree, the owning artifact wins.
 
-Invoking this skill grants no approval, merge, release or install authority.
+Invoking this skill is a request to push the reviewed branches and open their
+pull requests. It grants no approval, merge, release or install authority.
 The user approves the specification, and merging stays with the user unless
 they explicitly authorize it. Stop before merge.
 
@@ -42,7 +43,7 @@ Promptlings checkout, take precedence in their own repository.
    feature has concrete independent outcomes, review or deployment risk, or
    genuine dependencies, Spec Master splits it into lanes under that skill's
    rules: an isolated child and branch per lane, briefed with
-   `references/lane-brief-template.md`, every ready independent lane started
+   `spec-delivery`'s `references/lane-brief-template.md`, every ready independent lane started
    concurrently, and real dependencies expressed as explicit stacks. Size
    alone, or the number of available agents, is not a reason to split. Run
    the required journeys under `acceptance-journeys`; approval of a
@@ -52,8 +53,7 @@ Promptlings checkout, take precedence in their own repository.
    with Sparring Partner, or `review-ensemble` for work the user marked
    risky. Spar lanes as they become ready rather than waiting for all of
    them. Its review map lists the end-to-end journeys and runs those its gate
-   allows. Repair each
-   substantiated finding, rerun the affected checks and journeys, and review
+   allows. Repair each substantiated finding, rerun the affected checks and journeys, and review
    again. Journeys that span lanes run against the stack or disposable
    checkout `spec-delivery` names for combined testing. Green means all of
    these hold for the same revision of each reviewed change:
@@ -65,7 +65,7 @@ Promptlings checkout, take precedence in their own repository.
    - the repository's checks pass without weakening a test, check or
      criterion.
 
-   When a finding survives about two repair rounds, or fixing it would change
+   When a finding survives two repair rounds, or fixing it would change
    the approved scope, take it to the user instead of looping.
 5. **Open the pull requests.** Load `pr-description-writing` before writing
    each title or description. Push each green branch and open its pull

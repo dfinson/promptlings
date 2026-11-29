@@ -51,9 +51,9 @@ Use tools that are already available. Install dependencies or download tools onl
 Journeys are expensive, so decide whether to run them before running any. Apply these checks in order:
 
 1. **Tooling.** If the required tool or environment is unavailable and cannot be prepared within authorization, mark the journey `not run: tooling unavailable` with the missing piece.
-2. **Current request.** An explicit instruction in the current conversation to run or skip journeys decides. An approved specification whose acceptance requires an end-to-end journey, together with delivery authorization, counts as an explicit request to run that journey.
+2. **Current request.** An explicit instruction in the current conversation to run or skip journeys decides. An approved specification whose acceptance requires an end-to-end journey, together with delivery authorization, counts as an explicit request to run that journey. It does not authorize billable cloud resources the specification did not name.
 3. **Recorded preference.** Otherwise search Basic Memory for a recorded preference about running end-to-end acceptance journeys: the shared environment project for user preferences and the current repository's project. Respect the recorded scope and treat it as dated context. If it says journeys are preferred, run them. If it says they are declined, list them and mark them `not run: declined by recorded preference`.
-4. **No record.** Ask the user once in plain prose before running, stating the number of journeys, the tools, the expected time and cost, and any cloud resources. Never present a menu or option form. Continue other work while waiting. Record the answer, and whether it applies to this repository or to all work, through `promptlings-memory-capture`. If memory is unavailable, say the preference was not saved.
+4. **No record.** Ask the user once in plain prose before running, stating the number of journeys, the tools, the expected time and cost, and any cloud resources. Never present a menu or option form. Continue other work while waiting. Record the answer with its scope through `promptlings-memory-capture`, passing the explicit project ID: an answer for all work goes in the shared environment project, where step 3 looks for user preferences, and an answer for this repository goes in its project. If Basic Memory or `promptlings-memory-capture` is unavailable or not installed, say the preference was not saved and continue.
 
 The gate decides whether journeys run, not whether they count. Declining a required end-to-end criterion leaves it unverified, never passed.
 
@@ -79,6 +79,6 @@ Only `passed` counts as verified. Report planned journeys as planned, never as r
 
 - **Specification authors** write the journeys in the Validation section in this record form, mark which ones are required end-to-end acceptance, and leave status empty.
 - **Delivery** runs the required journeys at final integration on the tested revision, repeats them after repairs and reports each status with its evidence.
-- **Reviewers** list the journeys the change needs in their review map, apply the gate, run what it allows within their review boundary and report every journey's status. A failed journey with a reproducible scenario is a confirmed defect. A journey that did not run is a coverage gap, not a pass.
+- **Reviewers** list the journeys the change needs in their review map, apply the gate, run what it allows within their review boundary and report every journey's status. A failed journey is a defect candidate: confirm it against the bound revision and source, ruling out environmental causes such as a stale build or missing service, before reporting it as a defect. A journey that did not run is a coverage gap, not a pass.
 
 Em dashes are banned from all output. Use commas, colons, semicolons, periods or parentheses instead.

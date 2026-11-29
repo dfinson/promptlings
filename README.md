@@ -316,9 +316,10 @@ green and an open pull request, ask for the
 Use the factory skill to take this change from spec to an open PR.
 ```
 
-It composes Spec Master, Sparring Partner, `spec-delivery` and
-`pr-description-writing` in that order. You approve the specification before
-implementation starts, and it stops before merge.
+Spec Master writes the specification, Sparring Partner challenges it, Spec
+Master implements it under `spec-delivery`, Sparring Partner spars until green,
+and `pr-description-writing` shapes the pull request. You approve the
+specification before implementation starts, and it stops before merge.
 
 ### Review ensemble
 
