@@ -102,7 +102,9 @@ upstream tracker key such as a work item or issue number may appear as a
 link beside the descriptive name, never instead of it. The ban also covers
 what readers see in the address bar, hover text and data: element ids,
 anchors, URL fragments, badges, counters and the keys that link items, so
-use slugs such as `#keep-edited-files`, never `#req-R1`. Codes rendered
+use slugs such as `#keep-edited-files`, never `#req-R1` or a numbered
+fragment such as `#step-3`. A visible ordinal in a sequence ("Step 3 of 5")
+is fine beside the step's name. Codes rendered
 through a data array still count. Check the built pages, not only the
 sources, for any visible or linked code.
 Structure must explain the content without a color legend.
@@ -328,7 +330,11 @@ maintained exporter, new app or repository-owned scripts.
   thread appears in the drawer or beside the block without shifting the
   reading column. Wide figures and product frames keep a rail position at
   their caption. On narrow screens the rail collapses into an in-flow control
-  under each block.
+  under each block. A table whose rows carry comment controls stacks or wraps
+  its cells on narrow screens rather than scrolling sideways, so no control
+  ends up offscreen. When a rail element sets its own `display`, also add
+  `[hidden]{display:none}` for it, because an author `display` rule overrides
+  the browser's `hidden` style and leaves empty badges visible.
 - [USWDS typography guidance](https://designsystem.digital.gov/components/typography/)
   recommends at least an effective 16px for body text, at least 1.5 line
   height for long passages and a good long-text target of 66 characters.

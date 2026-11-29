@@ -102,7 +102,12 @@ Comment button can select the block's text and hand it to the plugin's own
 Annotate control. Place it, and each block's note count, in the comment rail
 the layout reserves beside the prose column (see design-writing's
 `references/html-specifications.md`), never inline with or over the text.
-Preserve keyboard and touch access, not only a hover trigger.
+Preserve keyboard and touch access, not only a hover trigger. Count a block's
+notes from the stored note, not the request that created it: the annotations
+server accepts `target.exact` on create but stores the quote as
+`target.selector.exact`, so a count that reads `target.exact` stays at zero.
+Skip replies and resolved notes, and refresh after each save. Verify a count
+by creating a note, reloading and checking the badge, then deleting the note.
 Render images as figures with captions so they take comments. Interactive
 components keep each state, scene, option and step caption as DOM text that
 takes comments, and a note records which state was showing. In shared review,
