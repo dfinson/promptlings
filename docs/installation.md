@@ -159,7 +159,9 @@ is selected and memory is enabled. Sparring Partner's four core review methods
 (`technical-investigation`, `design-analysis`, `test-analysis`, and
 `evidence-verification`) are included, along with `static-signals` and the shared
 `design-forks-and-bets` skill that Sparring Partner, Nitcracker, and PR Walkthrough
-load. The default ensemble does not require
+load. The shared `acceptance-journeys` skill, which Spec Master, `spec-delivery`
+and Sparring Partner load for end-to-end journeys, and the `factory` skill are
+also included. The default ensemble does not require
 the host's built-in rubber-duck. The shared `intent-alignment` skill is also
 included; Sparring Partner applies it in every review, and every ensemble
 requires it. Ensemble readiness

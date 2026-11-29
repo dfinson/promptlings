@@ -141,6 +141,9 @@ and the important failure cases. Keep planned checks distinct from results.
 Use existing evidence mechanisms where sufficient. Do not let acceptance
 silently require a new coordination, metrics or evidence framework outside
 the selected change. Do not claim that a planned check has run.
+Write each required end-to-end journey in the acceptance-journeys record form
+(entry point, tool, environment and cost, steps, expected result, failure
+cases and evidence), with no status until it runs.
 
 ## Other opportunities (only when the request includes a catalogue)
 

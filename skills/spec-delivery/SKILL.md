@@ -189,7 +189,10 @@ while preserving the original test-first evidence and approval references.
 Do not reconstruct history as a substitute for that evidence.
 
 At final integration execute every automated criterion, including the actual
-required E2E journey. Repeat after repairs. Load intent-alignment to compare the
+required E2E journey. Repeat after repairs. Run, evidence, status and
+teardown of each journey follow acceptance-journeys; an approved required
+journey plus delivery authorization satisfies its consent gate, and a journey
+that did not run stays unverified. Load intent-alignment to compare the
 integrated behavior and evidence with the approved baseline and intended
 outcome, including proportional scope and the selected mechanism. Keep unresolved intent and unverified behavior explicit without
 inventing additional acceptance criteria. Use sparring-partner for integrated
