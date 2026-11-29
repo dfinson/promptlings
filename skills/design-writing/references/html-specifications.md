@@ -90,7 +90,7 @@ around visual explanations of the problem, mechanism, important states and
 consequential choices. Invoke `technical-illustration` for these figures.
 A proposed interface needs representative screens before implementation.
 Nonvisual work may benefit from sequences or comparisons. A genuinely brief
-change can stay brief.
+change can stay brief and still opens with its proposal animation.
 
 Name every requirement, decision, question, option, scenario, step, tab,
 card and section in words that say what it is, such as "Keep edited files"
@@ -152,7 +152,10 @@ plugin. Add purpose-built components where library components do not present
 the content well. Build them in the spec's external workspace, style them with
 the site's design tokens and reuse them across pages. They are designed parts
 of the page. Do not patch library output with ad hoc CSS overrides, rehype
-fixes or scripts that hide defects. Check the installed version's actual
+fixes or scripts that hide defects. Purpose-built integration with a
+documented library behavior, such as the annotation focus, Comment button and
+note-count handling in spec-delivery's collaborative review, is not a patch.
+Check the installed version's actual
 exports and behavior before selecting an integration, and inspect real keyboard
 behavior instead of treating a library's name as an accessibility guarantee.
 
@@ -231,9 +234,9 @@ understand what is proposed before reading anything below the title.
   same content as the rest of the spec, not a video unless the subject is
   video. Scenes follow the selected change and use true-to-form product UI.
 - Play once automatically on first view, then hold the final frame. Provide
-  pause and play, replay, and a scrubber or scene dots. Any interaction stops
-  autoplay, as [WCAG pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
-  requires.
+  pause and play, replay, and a scrubber or scene dots, as
+  [WCAG pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
+  requires. Also stop autoplay on any interaction.
 - Under `prefers-reduced-motion`, start paused on the final frame with scene
   controls. Print and no-JS show the final frame with the ordered scene
   captions.

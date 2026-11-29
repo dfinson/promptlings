@@ -75,7 +75,9 @@ For writing-only work:
    rather than restating it. Supply only the background this audience needs,
    use complete connected sentences and name every requirement, decision,
    question, option, step and tab in descriptive words. Alphanumeric codes
-   such as R1, D2, AC-3 or T1 are banned as names and in prose. Use one right-hand contents list of h2
+   such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
+   ids, anchors, URL fragments, badges, counters and data keys; use
+   descriptive slugs. Use one right-hand contents list of h2
    sections, no left-hand page outline and few headings; subtopics become
    cards or steps, not nested headings. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
@@ -122,7 +124,9 @@ rules.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
 an attached watcher wakes you, you revise, rebuild, reply on the note and
-re-arm, as that reference describes. With several reviewers or a shared round,
+re-arm, as that reference describes. If the host cannot wake on an attached
+process exit, or the user prefers to batch comments, read the store on prompt
+and on resume instead. With several reviewers or a shared round,
 read the store when the user asks and when resuming or revising the spec,
 reporting how many items arrived since the last read. Watching live is opt-in
 there, and you do not revise while the round is open unless the user asks.

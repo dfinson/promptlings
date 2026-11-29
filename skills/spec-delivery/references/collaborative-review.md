@@ -24,7 +24,10 @@ Answers use a stable, versioned record so they can be parsed without the site:
 a schema version and one entry per submission with its stable ID, question ID,
 reviewed version, time, reviewer name and client ID, picks keyed by option
 group and the optional explanation. Notes keep the library's record with its
-quote, selector context, thread and resolution state.
+quote, selector context, thread and resolution state. Question, option,
+option-group and screen IDs are descriptive slugs, as design-writing's
+coded-name rule requires; only library-generated note and reviewer IDs may be
+opaque.
 
 ## Ingest feedback on a defined trigger
 
@@ -38,7 +41,9 @@ async shell so its exit wakes the agent. On wake, read the full record and its
 passage, revise the source within scope, rebuild, reply on the note with the
 disposition through the annotations API, then re-arm the watcher. Your own reply
 also changes the store, so skip records you authored and IDs already handled.
-Stop the watcher when the user ends the review.
+Stop the watcher when the user ends the review. If the host cannot wake the
+agent when an attached process exits, or the user prefers to batch comments,
+read the store on prompt and on resume as for shared rounds.
 
 **Several reviewers, or any shared round.** Read the store when the user asks
 ("read the feedback", "incorporate comments", "what did people say") and at the
@@ -175,7 +180,9 @@ services when the review closes or the user requests it.
 
 Use existing browser/tooling checks and harmless, identifiable sample feedback
 within the authorized scope. Inspect individual results and failure exits.
-Do not create tests or scripts unless explicitly requested. Preserve every
+Do not create test suites or verification scripts unless explicitly requested.
+The review server and watcher above are runtime tooling in the spec's external
+workspace, outside any repository, and are not covered by that rule. Preserve every
 real comment, answer, thread and identity when removing your sample data.
 
 Exercise the served URL (and the shared URL when one exists) as reviewer and

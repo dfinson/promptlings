@@ -17,7 +17,8 @@ Preserve source accuracy, intended meaning and attribution, required artifact st
 
 Every intent document presented to a user, including a specification, proposal,
 design brief, delivery plan or demo-script approval package, needs a top-down
-opening overview and a shorter closing synthesis. Apply this across formats,
+opening overview and a shorter closing synthesis (for a visual specification,
+a one-line close, as described below). Apply this across formats,
 not only HTML. Fit these functions into an active template rather than silently
 discarding its required structure.
 
@@ -65,7 +66,7 @@ the whole proposal before entering the detail? Check the closing on its own:
 can they explain what they would own or approve without reconstructing the
 document? Correct the reading path when either fails.
 
-Return the complete requested artifact in the caller's format. Add editing commentary only when requested or required by that format. Do not append a stock recap; the purposeful closing synthesis of an intent document belongs inside the artifact. If missing evidence prevents a usable result, state exactly what is missing. In spoken-only modes, report a blocking dependency or evidence gap separately instead of disguising it as narration.
+Return the complete requested artifact in the caller's format. Add editing commentary only when requested or required by that format. Do not append a stock recap; the purposeful closing synthesis of an intent document (one line for a visual specification) belongs inside the artifact. If missing evidence prevents a usable result, state exactly what is missing. In spoken-only modes, report a blocking dependency or evidence gap separately instead of disguising it as narration.
 
 ## Composition
 
