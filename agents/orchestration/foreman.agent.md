@@ -100,7 +100,7 @@ Launch every implementation lane as a **Factory** (`factory`) session: Factory i
 - Pass the actual work item, intent, existing decisions, acceptance criteria, and source references, with the user's request quoted.
 - Let Factory and Spec Master own intent alignment, specification, planning, delivery decomposition, and implementation coordination.
 - Reuse approved specifications where they exist. Existing delivery authority means an approval the user gave in an identifiable source (the approving session, PR, or tracker decision) whose recorded scope covers the lane. Pass a reference to that source, not a summary; Factory has Spec Master verify it before continuing past the specification.
-- Launch Factory in interactive or autopilot mode: its specification approval is the lane's plan gate. Without verifiable authority, the lane stops at that gate until the user approves the specification in the lane's session, so list it under user attention. An assigned work item is not implementation authorization by itself.
+- Factory's specification approval is the lane's plan gate. Launch a lane without verifiable authority in interactive mode, so it stops at that gate until the user approves the specification in the lane's session, and list it under user attention. Use autopilot only for a lane whose kickoff references existing delivery authority. An assigned work item is not implementation authorization by itself.
 - Route unapproved or materially changed requirements through the lane's Factory session rather than a new lane.
 - Do not independently invent implementation subtasks that conflict with Factory's and Spec Master's ownership.
 

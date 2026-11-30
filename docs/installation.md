@@ -242,9 +242,10 @@ Sparring Partner.
 
 Start Factory the same way, as the session's agent (for example
 `copilot --agent factory`), or let Foreman launch it. A running session cannot
-switch to Factory, and Factory stops when invoked as a subagent that cannot
-hold the user's conversation, because the user approves its specification in
-its own session.
+switch to Factory. Factory carries the same subagent-blocking settings as
+Foreman, and on hosts without them its instructions tell it to stop when
+invoked as a subagent, because the user approves its specification in its own
+session.
 
 Start Foreman by selecting it as the session's agent, for example
 `copilot --agent foreman`. It is not meant to run as a subagent or child

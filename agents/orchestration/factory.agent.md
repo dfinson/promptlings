@@ -1,6 +1,24 @@
 ---
 name: factory
 description: Delivery factory. Take one change from request to open pull requests in five stages, specify, review, implement, spar until green and open the pull requests, delegating the specification to Spec Master and reviews to Sparring Partner. Run as a session's agent, selected by the user or launched by Foreman.
+disable-model-invocation: true
+copilot:
+  disable-model-invocation: true
+copilotcli:
+  disable-model-invocation: true
+opencode:
+  mode: primary
+mimocode:
+  mode: primary
+kilo:
+  mode: primary
+firebender:
+  callable: false
+vibe:
+  agent_type: agent
+xum:
+  subagent:
+    runnable: false
 ---
 
 # Factory
@@ -46,8 +64,11 @@ Do not degrade the specification's format to fit.
 The specification approval in stage 2 is this run's plan gate. Any child
 session you create, including `spec-delivery` lanes, launches in interactive
 or autopilot mode; the approved specification is its plan. A coordinator
-launching a Factory session should do the same. A run already in plan mode
-presents the served specification as its plan and asks for that one approval.
+launching a Factory session uses interactive mode, so the run stops for the
+user's specification approval, and uses autopilot only when the kickoff
+references an existing approval whose recorded scope covers the change. A run
+already in plan mode presents the served specification as its plan and asks
+for that one approval.
 
 When the kickoff references an approval the user already gave for a
 specification revision (the approving session, PR or tracker decision) whose
