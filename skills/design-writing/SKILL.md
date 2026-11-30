@@ -27,7 +27,7 @@ Read only the reference matching the artifact being written. For a deliverable w
 
 Identify the type from the request, existing artifact, and active workflow. Ask only when a genuine ambiguity changes the result. Do not turn a broad design into an ADR or force a technical task into a user-story persona.
 
-For proposals, specifications and media approval briefings, read [visual specifications and briefings](references/html-specifications.md). Specifications default to MDX on Astro Starlight, built as a locally served reading site from one authoritative source set. Non-specification proposals and media approval briefings retain their standalone HTML default. Only the user's explicit destination or format, including a conversation-only request, or a tracker template the user's work requires, overrides these defaults. A delegating agent's brief sets the location only: a file path or extension in it is never a format request. Keep consequential requirements visible, design the page deliberately, lead with visuals and use prose as the last resort, state each fact once, use exactly one high-level contents list on the left (one hamburger on mobile, never a right-hand list), let content fill the width, support light/dark appearance and preserve keyboard and complete static/print reading. A reading copy is not a second independently authored plan. Media directors retain story and production ownership. Do not impose an execution-plan template on their briefings.
+For proposals, specifications and media approval briefings, read [visual specifications and briefings](references/html-specifications.md). Specifications default to MDX on Astro Starlight, built as a locally served reading site from one authoritative source set. Non-specification proposals and media approval briefings retain their standalone HTML default. Only the user's explicit destination or format, including a conversation-only request, or a tracker template the user's work requires, overrides these defaults. A delegating agent's brief sets the location only: a file path or extension in it is never a format request. Keep consequential requirements visible, design the page deliberately, lead with visuals and use prose as the last resort, state each fact once, use at most one high-level contents list, on the left (one hamburger on mobile, never a right-hand list, none for a bounded correction), let content fill the width, support light/dark appearance and preserve keyboard and complete static/print reading. A reading copy is not a second independently authored plan. Media directors retain story and production ownership. Do not impose an execution-plan template on their briefings.
 
 ## Bound the decision before polishing it
 
@@ -72,8 +72,10 @@ Check coverage against upstream scope and the active template, including interac
 Also check proportionality: the approval referent must be unmistakable,
 unselected opportunities must remain separate, and the proposed engineering
 and reading effort must fit the objective. Remove any block whose removal
-would neither change the reader's decision nor leave a requirement,
-constraint, failure case or acceptance condition unstated. No word limit
+would neither change the reader's decision, nor make the proposal harder to
+understand and judge, nor leave a requirement, constraint, failure case or
+acceptance condition unstated. Repeating a stated fact does not aid
+understanding. No word limit
 applies in either direction. Preserve a requested full catalogue
 without giving every entry requirements, ownership and acceptance machinery.
 

@@ -45,7 +45,8 @@ For writing-only work:
    Investigate feasibility where it affects the proposal.
    A source-established result is a fact, not a human decision: state it once
    and keep its proof (traces, negative checks, fixture lines) in the
-   conversation. Keep unresolved choices explicit and add no unspecified
+   conversation unless the reader needs it to trust a consequential claim.
+   A source citation stays with the fact. Keep unresolved choices explicit and add no unspecified
    feature semantics or prerequisites.
    Synthesize the smallest coherent mechanism using existing capabilities
    before writing the proposal. Separate the selected implementation contract
@@ -92,9 +93,10 @@ For writing-only work:
    question, option, step and tab in descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
-   descriptive slugs. Use exactly one contents list: a simple, high-level,
-   non-nested list on the left, which becomes one hamburger on mobile. Never
-   add a right-hand "On this page" list or any second contents list. Use few
+   descriptive slugs. Use at most one contents list: a simple, high-level,
+   non-nested list on the left, which becomes one hamburger on mobile. A
+   bounded correction has none, so hide the sidebar. Never add a right-hand
+   "On this page" list or any second contents list. Use few
    headings; subtopics become cards or steps, not nested headings. Let
    content fill the width beside the list: no narrow centered column or wide
    empty gutters, with only the prose measure bounded. Design the comment rail into the

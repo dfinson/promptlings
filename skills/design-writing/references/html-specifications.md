@@ -56,12 +56,14 @@ and component by whether it shortens that path.
   items), convert it into the interaction that carries it, as described under
   [Use the medium](#use-the-medium). Prose says what to notice and why it
   matters. A wall of text is the last resort, not the first.
-- Use exactly one table of contents, on the left only. It is a simple,
+- Use at most one table of contents, on the left only. It is a simple,
   high-level list of pages (or of h2 sections on a single-page spec), never
   nested. On narrow screens it collapses into the single hamburger menu.
   There is never a right-hand "On this page" list: in Starlight set
   `tableOfContents: false`, which also removes the mobile "On this page"
-  dropdown, and keep the left sidebar as the only contents list.
+  dropdown, and keep the left sidebar as the only contents list. A bounded
+  correction has no contents list: also hide the left sidebar, for example
+  with route middleware that sets `starlightRoute.hasSidebar = false`.
 - Let content use the available width. Never leave a narrow centered column
   with wide empty gutters. Widen the content area to fill the space beside
   the left list with modest padding (in Starlight, override
@@ -336,8 +338,8 @@ maintained exporter, new app or repository-owned scripts.
 - Use descriptive, visually distinct headings and predictable grouping.
   [NN/g's heading-led scanning research](https://www.nngroup.com/articles/layer-cake-pattern-scanning/)
   supports a readable hierarchy, not a particular decorative theme.
-- Provide stable in-page links. The single left-hand contents list becomes
-  one hamburger menu on narrow screens.
+- Provide stable in-page links. The left-hand contents list, when present,
+  becomes one hamburger menu on narrow screens.
 - Design the comment space into the page grid from the first layout, not
   after the content is built. Reserve a narrow comment rail on the right of
   the bounded prose column, present even when a page has
@@ -448,14 +450,17 @@ desktop and narrow widths, including 320px, and inspect print output.
 For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
 
-Check the page as a reader would. There is exactly one contents list, on the
+Check the page as a reader would. There is at most one contents list, on the
 left, high-level and not nested, collapsing to one hamburger on narrow
-screens, with no right-hand or "On this page" list anywhere. Content fills
-the width beside it with no wide empty gutters. No fact, requirement or rationale is stated twice.
-The opening animation plays once, pauses, replays, holds its final frame and
-starts paused under reduced motion, and the opening carries the whole picture
-without restatement. No paragraph enumerates cases, options, steps, states or
-variants. Every product frame matches a real capture apart from the proposed
+screens, with no right-hand or "On this page" list anywhere, and a bounded
+correction has none. Content fills the width with no wide empty gutters. No
+fact, requirement or rationale is stated twice. The proposal animation plays
+once, pauses, replays, holds its final frame and starts paused under reduced
+motion. A full specification's opening carries the whole picture without
+restatement. A bounded correction opens with the problem, then the expected
+behavior with its animation. No paragraph enumerates more cases, options,
+steps, states or variants than one sentence holds. Every product frame
+matches a real capture apart from the proposed
 change. Each rendered diagram is legible with sufficient contrast in both
 appearances. Every component works by keyboard and prints expanded. No
 title, chip, badge, id, anchor or URL fragment on the built page carries a
