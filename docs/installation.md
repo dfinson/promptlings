@@ -206,7 +206,7 @@ installer-managed design-tool requirements.
 Specifications and media approval briefings use the
 [document guidance](../skills/design-writing/references/html-specifications.md).
 Specifications default to an MDX/Starlight reading site with deliberately
-designed components and one right-hand contents list. Other proposals and media briefings retain self-contained HTML. Selected libraries
+designed components, full-width content and at most one left-hand contents list (one hamburger on mobile, no right-hand list, none for a bounded correction). Other proposals and media briefings retain self-contained HTML. Selected libraries
 are version-pinned in the producing agent's authorized external workspace,
 not added as global installer dependencies. Readers need no package installation.
 An explicit offline copy needs a verified supported export.
@@ -248,10 +248,20 @@ switch, so Foreman's instructions tell it to refuse when another agent invokes
 it.
 
 When Foreman is selected, `install` and `publish` also install its dashboard
-unless `--no-dashboard` is given. The dashboard is a localhost page that shows,
-for every repository Foreman briefs, its lanes, pull requests, checks, work
-items, services, and worktrees, from a status file Foreman keeps current. The
-installer copies:
+unless `--no-dashboard` is given. The dashboard is a localhost cockpit that
+shows, for every repository Foreman briefs, your change requests and the
+reviews waiting on you, the tracker board for the current iteration,
+deployments, lanes with their running observations and previews, services,
+worktrees and events, from a status file Foreman keeps current. It works with
+whichever code host, tracker and deployment tools your session already has
+connected; nothing is read for a role until you choose its tool in the page's
+Setup panel, which saves a profile per repository under
+`~/.promptlings/foreman/profiles/`. The profile holds no credentials. While
+lanes are active or the page is open, Foreman's poll uses lightweight
+subagents to read each source and to observe each changed lane: what changed,
+the evidence for it, and, when you configure a preview command in Setup, a
+loopback preview with screenshots under `~/.promptlings/foreman/screenshots/`.
+The installer copies:
 
 - The page and its server to `~/.promptlings/foreman-dashboard/`, with the
   installed version in `version.json`. The page uses [Tabler](https://tabler.io)
@@ -264,7 +274,16 @@ installer copies:
   read-only.
 - `~/.promptlings/foreman/settings.json` with `{"pollMinutes": 5}`, only when
   that file does not exist. `pollMinutes` (1 to 120) sets how often Foreman
-  refreshes the status file while lanes are active.
+  refreshes the status file while lanes are active or the page is open. Each
+  source also keeps its own reading interval from Setup.
+
+The page's actions (Review, Fix, Merge when ready, Verify, Move to Accepting,
+Write my update and the lane actions) reach the Foreman session as requests;
+the page itself changes nothing. Foreman never approves or merges directly:
+Merge when ready turns on the code host's automatic merge, Verify runs
+acceptance journeys without moving the work item, Move to Accepting needs a
+separate confirmation in the session, and the daily update is a draft that is
+never sent.
 
 Foreman starts the server at the end of its briefing when nothing answers at
 its recorded address (`http://127.0.0.1:4747` by default) and reports the
@@ -316,6 +335,7 @@ Both forms take the same commands and options.
 | External skills | [`skills`](https://github.com/vercel-labs/skills) | Every harness it supports |
 | Memory read-side rule | `rulesync` rules | Harnesses with dedicated global rule files |
 | PR description rule | `rulesync` rules | Harnesses with dedicated global rule files |
+| Code review routing rule | `rulesync` rules | Harnesses with dedicated global rule files |
 | Basic Memory MCP | [`add-mcp`](https://github.com/neon-solutions/add-mcp) | Detected harnesses |
 
 Agent and skill publication includes harnesses that are not installed, so
@@ -339,6 +359,20 @@ rewrites it. Copilot's copy uses `applyTo: '**/*'`, which Copilot treats as
 always on. Claude Code's copy has no `paths` frontmatter, because Claude Code
 loads a path-scoped rule only after reading a matching file, and a PR edit can
 happen without one. Its source is [`rules/pr-description-writing.md`](../rules/pr-description-writing.md).
+
+The code review routing rule ships whenever `sparring-partner` is among the
+selected agents, independent of memory options. It routes every code review to
+Sparring Partner by default, including re-reviews and review lanes a
+coordinator delegates, unless the user names or selects another reviewer, asks
+for a security review, or asks for the review ensemble or an installed workflow
+routes risky work to it. A delegating coordinator must
+launch the reviewer as the `sparring-partner` agent rather than restating a
+review checklist in its kickoff. It lives in
+`~/.copilot/instructions/promptlings-code-review-routing.instructions.md`,
+`~/.claude/rules/promptlings-code-review-routing.md` and the matching file for
+other supported harnesses, with the same always-on Copilot scope and unscoped
+Claude Code copy as the PR description rule. Its source is
+[`rules/code-review-routing.md`](../rules/code-review-routing.md).
 
 ## Basic Memory setup
 

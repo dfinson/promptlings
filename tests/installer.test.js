@@ -746,7 +746,8 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
     APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"), COPILOT_HOME: "",
     HERMES_HOME: "", KIMI_CODE_HOME: "", DEEPAGENTS_HOME: "" });
   publish({ agents: [...reviewAgents, "experiment-director"], memory: false, readside: true, dashboard: false }, home);
-  assert.deepEqual(readdirSync(join(home, "rulesync", "rules")), ["promptlings-pr-description-writing.md"]);
+  assert.deepEqual(readdirSync(join(home, "rulesync", "rules")).sort(),
+    ["promptlings-code-review-routing.md", "promptlings-pr-description-writing.md"]);
   assert.ok(existsSync(join(home, ".claude", "agents", "sparring-partner.md")));
   assert.ok(existsSync(join(home, ".claude", "skills", "review-ensemble", "SKILL.md")));
   const alignment = join(home, ".claude", "skills", "intent-alignment", "SKILL.md");

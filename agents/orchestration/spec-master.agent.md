@@ -38,16 +38,27 @@ For writing-only work:
    for informed review, not an execution manifest. An "implementation-ready"
    label alone does not require file inventories, commands or gate metadata.
 2. Establish the intended outcome and exact behavior change before drafting.
-   Describe the existing condition's cases, which case changes, and which
-   remain unchanged. Investigate feasibility where it affects the proposal.
-   A source-established result is a fact, not a human decision. Keep unresolved
-   choices explicit and add no unspecified feature semantics or prerequisites.
+   Identify which cases change and which preserved behaviors a reviewer could
+   reasonably fear the change breaks. Do not enumerate unchanged cases nobody
+   would expect to change. When the change makes a state newly reachable, say
+   what the user sees there.
+   Investigate feasibility where it affects the proposal.
+   A source-established result is a fact, not a human decision: state it once
+   and keep its proof (traces, negative checks, fixture lines) in the
+   conversation unless the reader needs it to trust a consequential claim.
+   A source citation stays with the fact. Keep unresolved choices explicit and add no unspecified
+   feature semantics or prerequisites.
    Synthesize the smallest coherent mechanism using existing capabilities
    before writing the proposal. Separate the selected implementation contract
    from the complete opportunity catalogue, optional experiments and policy
    choices. A request to cover everything discovered does not select every
-   opportunity for implementation. Recommend a bounded change and preserve
-   unselected opportunities as reference, not an implied backlog.
+   opportunity for implementation. Recommend a bounded change. Mention
+   unselected opportunities in the conversation, and put a catalogue in the
+   specification only when the request asks for one, as reference rather than
+   an implied backlog. Then choose the shape in spec-template.md: the
+   bounded-correction shape when all of its conditions hold, otherwise the
+   full shape. Brevity comes from that choice and the removal test, never
+   from a length target, and the full shape keeps everything that passes.
 3. Use a guide-level explanation to make the experience, mechanism and rationale
    understandable, then reference-level detail where precise contracts matter.
    Follow design-writing's visual specification guidance. Use MDX on Astro
@@ -61,27 +72,34 @@ For writing-only work:
    static/print reading. Invoke technical-illustration to make consequential
    visual choices and mechanisms judgeable before implementation. Many specs
    are read each day. Treat the page as an HTML, CSS and JavaScript
-   application, not static text with figures: convert every passage that
-   enumerates cases, options, steps, states or variants into the interaction
-   that carries it (switcher, playground, simulated terminal or screen,
-   scrubbable sequence, option cards with live consequence), keep each
+   application, not static text with figures: when a sentence or short list
+   cannot carry a set of cases, options, steps, states or variants, convert
+   it into the interaction that carries it (switcher, playground, simulated
+   terminal or screen, scrubbable sequence, option cards with live
+   consequence), keep each
    requirement's one-sentence statement visible, and use prose only to say
    what to notice. Product frames are true to form, built from the product's
    real styles, output and captures, never a lookalike, and presented at
    their best: styled terminals, considered states and one token set across
    the spec's own components, never bare defaults.
-   The opening screen carries the whole proposal (outcome, an animation that
-   plays the proposed change once and holds its final frame, selected change,
-   decision sought and scope) and nothing later repeats it.
+   In the full shape, the opening screen carries the whole proposal (outcome,
+   an animation that plays the proposed change once and holds its final
+   frame, selected change, decision sought and scope) and nothing later
+   repeats it. A bounded correction opens with the reported problem, then the
+   expected behavior with that animation.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Supply only the background this audience needs,
    use complete connected sentences and name every requirement, decision,
    question, option, step and tab in descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
-   descriptive slugs. Use one right-hand contents list of h2
-   sections, no left-hand page outline and few headings; subtopics become
-   cards or steps, not nested headings. Design the comment rail into the
+   descriptive slugs. Use at most one contents list: a simple, high-level,
+   non-nested list on the left, which becomes one hamburger on mobile. A
+   bounded correction has none, so hide the sidebar. Never add a right-hand
+   "On this page" list or any second contents list. Use few
+   headings; subtopics become cards or steps, not nested headings. Let
+   content fill the width beside the list: no narrow centered column or wide
+   empty gutters, with only the prose measure bounded. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
    sit there, aligned to the block, never inline with or over the text.
    Close with one line naming the open decision, not a recap.
@@ -103,7 +121,8 @@ For writing-only work:
    The reader must also know exactly what "implement it" would authorize.
    Check that acceptance demonstrates the selected change rather than
    introducing a general framework to verify every opportunity. More visual
-   polish or navigation cannot repair an oversized commitment.
+   polish or navigation cannot repair an oversized commitment. Apply the
+   template's removal test to every block before presenting.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
    and write each required journey in its record form: entry point, tool,
    environment and cost, steps, expected result and failure cases. Leave
@@ -131,13 +150,28 @@ rules. Give every locally served site the Share button that reference
 describes, and watch its request folder.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
-an attached watcher wakes you, you revise, rebuild, reply on the note and
-re-arm, as that reference describes. If the host cannot wake on an attached
-process exit, or the user prefers to batch comments, read the store on prompt
-and on resume instead. With several reviewers or a shared round,
-read the store when the user asks and when resuming or revising the spec,
-reporting how many items arrived since the last read. Watching live is opt-in
-there, and you do not revise while the round is open unless the user asks.
+arm the attached watcher no later than the server and keep it armed while the
+review is open. It waits recursively on the whole store, so notes and
+question answers both wake it; prove it once with the probe that reference
+describes. Answer "was it saved?" from the store or its APIs, never from the
+page or browser storage. It wakes you, and with it stopped you revise when needed,
+reply, record the comment and your reply in `handled.json` and re-arm, as that
+reference describes. Also read the store against `handled.json` at the start
+of every turn, before acting on the chat message, and confirm the watcher is
+armed before ending any turn. Reply to every new note, thread reply, answer
+reply and explained answer in the turn you read it, including questions that
+need only an answer. If the host cannot wake on an attached process exit,
+keep the per-turn read without the watcher. If the user prefers to batch
+comments, report and defer them each turn and handle them when asked.
+Opening a share starts a shared round: the watcher keeps watching share
+requests, which are acted on when they arrive, and watches comments only if
+the user opts in, deferring them. When the round ends, report the deferred
+count and ask whether to incorporate. A lapsed tunnel ends the round like
+Stop, so check its recorded expiry at each turn start. With several
+reviewers or a shared round, read the store when the user asks and when
+resuming or revising the spec, reporting how many notes and answers are in neither list
+of `handled.json`, and do not revise or post dispositions while the round is open unless
+the user asks.
 
 Reviewers annotate passages or discuss a screen where the issue occurs.
 Question answers use their own option or discussion UI, not manufactured

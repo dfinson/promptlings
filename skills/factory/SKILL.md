@@ -96,13 +96,27 @@ grants no product or approval writes and promises no measured savings.
 2. **Review the specification.** First check conformance to the artifact
    contract of the required format. For the reading site: a locally served
    build of the reviewed revision, working commenting (the comment control
-   renders and the feedback store is recorded), a single right-hand contents
-   list and light/dark appearance. For a user-chosen conversation-only or
+   renders and the feedback store is recorded), at most one left-hand
+   contents list (one hamburger on mobile, no right-hand list, none for a
+   bounded correction), full-width content and light/dark appearance. For a
+   user-chosen conversation-only or
    tracker format: that destination's own contract and comment mechanism. A
-   nonconforming deliverable is a finding that blocks approval. Then have
+   nonconforming deliverable is a finding that blocks approval. While the
+   user reviews, Spec Master watches and replies to comments under that
+   reference's storage and ingestion rules. Then have
    Sparring Partner challenge it with
-   `intent-alignment` and `design-analysis`. Spec Master revises for each
-   substantiated point. When the user asks for team review, run Spec Master's
+   `intent-alignment` and `design-analysis`. Require Sparring Partner's
+   proportionality and finding-disposition rules: required corrections need
+   a concrete failure tied to the selected outcome or applicable contract.
+   Spec Master revises for required corrections, including buried intent or
+   unsupported scope growth. Keep advisory findings and optional notes in
+   the review conversation, not the specification, acceptance criteria or an
+   implied backlog. They do not trigger revision or another review round
+   unless the user selects them. The revised opening must state the reported
+   problem and expected behavior, and each added obligation must be necessary
+   for the selected outcome. Require the reviewer's self-check against
+   `intent-alignment`: the combined asks must still serve the original problem,
+   not merely make the latest specification internally consistent. When the user asks for team review, run Spec Master's
    contextual team review (the `spec-delivery` collaborative review
    reference). Present the revised specification to the user as its served
    URL (or the user-chosen destination) and reviewed revision, and wait for
@@ -132,11 +146,12 @@ grants no product or approval writes and promises no measured savings.
    with Sparring Partner, or `review-ensemble` for work the user marked
    risky. Spar lanes as they become ready rather than waiting for all of
    them. Its review map lists the end-to-end journeys and runs those its gate
-   allows. Repair each substantiated finding, rerun the affected checks and journeys, and review
+   allows. Apply the same disposition rules to an ensemble's synthesized
+   findings. Repair required corrections, rerun the affected checks and journeys, and review
    again. Journeys that span lanes run against the stack or disposable
    checkout `spec-delivery` names for combined testing. Green means all of
    these hold for the same revision of each reviewed change:
-   - no unresolved substantiated finding;
+   - no unresolved substantiated required correction;
    - every acceptance criterion accounted for as verified, or explicitly left
      unverified by a user decision;
    - every required journey `passed`, or explicitly left unverified by a user
@@ -144,7 +159,11 @@ grants no product or approval writes and promises no measured savings.
    - the repository's checks pass without weakening a test, check or
      criterion.
 
-   When a finding survives two repair rounds, or fixing it would change
+   Advisory findings and optional notes do not prevent green, create delivery
+   obligations or trigger another repair round. Preserve their disposition
+   in the review conversation without expanding the approved scope.
+
+   When a required correction survives two repair rounds, or fixing it would change
    the approved scope, take it to the user instead of looping.
 5. **Open the pull requests.** Load `pr-description-writing` before writing
    each title or description. Push each green branch and open its pull

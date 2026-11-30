@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Foreman dashboard server: shows ~/.promptlings/foreman/status/*.json on one local page.
 // Node built-ins only. Listens on 127.0.0.1, answers GET only, starts no child processes,
-// and connects out only to probe Foreman bridge ports on 127.0.0.1.
+// and connects out only to probe Foreman bridge ports on 127.0.0.1. Its only writes are dashboard.json
+// and the viewer heartbeat that tells Foreman a page is open.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -12,16 +13,22 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SERVICE = "promptlings-foreman-dashboard";
-const SCHEMA = 1;
+const SCHEMA = 2;
+const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
-const KEY = /^[a-z0-9.-]{1,200}$/;
+const MAX_SHOT = 5 * 1024 * 1024;
+const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
+const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
 const base = join(homedir(), ".promptlings", "foreman");
 const statusDir = join(base, "status");
 const talkDir = join(base, "talk");
+const profileDir = join(base, "profiles");
+const shotDir = join(base, "screenshots");
+const viewerFile = join(base, "viewer.json");
 const infoFile = join(base, "dashboard.json");
 const logFile = join(base, "dashboard.log");
 
@@ -88,10 +95,12 @@ function readStatus(name) {
   let stat;
   try { stat = statSync(path); } catch { return null; }
   if (!stat.isFile()) return null;
-  const signature = `${stat.mtimeMs}:${stat.size}`;
+  const profile = readProfile(key);
+  const signature = `${stat.mtimeMs}:${stat.size}:${profile.signature}`;
   const previous = repos.get(key);
   if (previous && previous.signature === signature) return previous;
   const entry = { key, signature };
+  if (profile.value) entry.profile = profile.value;
   if (stat.size > MAX_FILE) {
     entry.status = "error";
     entry.error = `The file is larger than 1 MB (${stat.size.toLocaleString("en-US")} bytes).`;
@@ -103,7 +112,7 @@ function readStatus(name) {
     if (Number.isInteger(file.schema) && file.schema > SCHEMA) {
       entry.status = "newer";
       entry.schema = file.schema;
-    } else if (file.schema !== SCHEMA) {
+    } else if (!SCHEMAS.has(file.schema)) {
       throw new Error(`The file has no supported schema (found ${JSON.stringify(file.schema ?? null)}).`);
     } else {
       entry.status = "ok";
@@ -114,6 +123,45 @@ function readStatus(name) {
     entry.error = error.message;
   }
   return entry;
+}
+
+// The Setup profile the bridge saved for this repository. An unreadable profile is treated as absent.
+function readProfile(key) {
+  const path = join(profileDir, `${key}.json`);
+  let stat;
+  try { stat = statSync(path); } catch { return { signature: "-" }; }
+  if (!stat.isFile() || stat.size > MAX_FILE) return { signature: "-" };
+  const signature = `${stat.mtimeMs}:${stat.size}`;
+  try {
+    const value = JSON.parse(readFileSync(path, "utf8"));
+    return { signature, value: value && typeof value === "object" && !Array.isArray(value) ? value : undefined };
+  } catch {
+    return { signature };
+  }
+}
+
+// While a page holds /events open, tell Foreman someone is watching so it keeps polling.
+function writeViewer() {
+  if (!clients.size) return;
+  const temporary = `${viewerFile}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify({ at: new Date().toISOString(), pid: process.pid })}\n`, { mode: 0o600 });
+    renameSync(temporary, viewerFile);
+  } catch {}
+}
+
+function screenshot(key, id) {
+  if (!KEY.test(key) || !SHOT_ID.test(id)) return null;
+  const folder = resolve(shotDir, key);
+  const path = resolve(folder, `${id}.png`);
+  if (dirname(folder) !== resolve(shotDir) || dirname(path) !== folder) return null;
+  try {
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > MAX_SHOT) return null;
+    return readFileSync(path);
+  } catch {
+    return null;
+  }
 }
 
 function scan() {
@@ -189,6 +237,7 @@ function summary() {
       const out = { key: entry.key, status: entry.status };
       if (entry.error) out.error = entry.error;
       if (entry.schema) out.schema = entry.schema;
+      if (entry.profile) out.profile = entry.profile;
       if (entry.file) out.file = { ...entry.file, lanes: Array.isArray(entry.file.lanes) ? entry.file.lanes.map(summarizeLane) : [] };
       return out;
     }),
@@ -320,10 +369,21 @@ const server = createServer((request, response) => {
     talkFor(key).then((talk) => send(response, 200, talk), () => send(response, 200, { connected: false }));
     return;
   }
+  if (path === "/api/screenshot") {
+    const image = screenshot(target.searchParams.get("repo") || "", target.searchParams.get("id") || "");
+    if (image) {
+      response.writeHead(200, headers("image/png"));
+      response.end(image);
+    } else {
+      send(response, 404, { error: "No such screenshot." });
+    }
+    return;
+  }
   if (path === "/events") {
     response.writeHead(200, { ...headers("text/event-stream; charset=utf-8"), Connection: "keep-alive" });
     response.write("retry: 5000\nevent: hello\ndata: {}\n\n");
     clients.add(response);
+    writeViewer();
     request.on("close", () => clients.delete(response));
     return;
   }
@@ -353,7 +413,10 @@ server.listen(port, "127.0.0.1", () => {
   writeInfo();
   scan();
   setInterval(scan, 1000);
-  setInterval(() => { for (const response of clients) response.write(": keep-alive\n\n"); }, 15000);
+  setInterval(() => {
+    for (const response of clients) response.write(": keep-alive\n\n");
+    writeViewer();
+  }, 15000);
   log(`Foreman dashboard ${version} listening at ${url}, reading ${statusDir}`);
 });
 

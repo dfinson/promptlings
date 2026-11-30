@@ -10,17 +10,36 @@ source tickets, or execution plan. Scale detail to consequential behavior and
 decisions, not a universal page limit.
 
 First synthesize the smallest coherent mechanism using existing capabilities.
-Keep the complete opportunity catalogue, selected implementation contract,
+Keep the complete opportunity catalogue (outside the specification unless
+requested), selected implementation contract,
 optional experiments and policy choices distinct. A request for comprehensive
 understanding does not select every discovered opportunity for delivery.
 The main reading path must make the referent of "implement it" unmistakable.
+State the reported problem and expected behavior in the opening, before
+design detail. Reviewer suggestions do not become
+requirements without evidence that the selected outcome needs them or an
+explicit user scope decision. Keep optional review advice in the review
+record, not this specification. Omit empty decision sections and a changelog
+for a new draft rather than inventing content to fill the template.
+
+Choose the shape before drafting. A bounded correction is a bug fix or small
+behavior change with a known cause, confined to one component or flow, that
+adds or changes no public interface, schema or contract that other components
+or consumers rely on beyond correcting the reported behavior, leaves no consequential design
+choice open and carries no data, migration or security risk. Use the
+[bounded-correction shape](#bounded-correction-shape) for it. When any
+condition fails, use the [full shape](#full-shape) and keep every block that
+passes the removal test under [Approval checks](#approval-checks). Investigate
+an uncertain condition rather than choosing the full shape to be safe.
 
 Use a visual-led MDX source set on Astro Starlight by default, following
 [the document guidance](../../design-writing/references/html-specifications.md),
 unless the user, or a tracker template the user's work requires, specifies
 another format. A delegating agent's brief sets the location only; a path or
 extension in it is never a format request. Build and serve
-the reading site locally with one right-hand h2 contents list, designed
+the reading site locally with at most one high-level left-hand contents list
+(one hamburger on mobile, never a right-hand list, none for a bounded
+correction), full-width content, designed
 components and complete static/print content. An explicitly required offline
 copy needs a verified supported export.
 The structure
@@ -50,9 +69,10 @@ accessible static/print equivalents and no implication of approval.
 Use no tables unless there is no other way to present necessary information.
 Being shorter, conventional, agent-parseable, or useful for tracking is not
 sufficient. This template needs no tables, and no disguised table of labelled
-fragments. Carry shaped content (cases, options, steps, states, variants) in
-the interactive components that design-writing's HTML specification guidance
-maps to each shape. Prose connects and explains them.
+fragments. When a sentence or short list cannot carry shaped content (cases,
+options, steps, states, variants), use the interactive component that
+design-writing's HTML specification guidance maps to that shape. Prose
+connects and explains them.
 
 Describe the selected mechanism under How. Present distinct necessary tasks as
 labeled steps, cards or short blocks within it. Give one its own h2 only when
@@ -75,6 +95,51 @@ observable acceptance, essential interfaces, failure behavior, exact business
 constraints, and decision rationale here. A narrative without those delivery
 contracts is not a sufficient specification. An unknown assignee or dependency
 stays unknown rather than being invented.
+
+### Bounded-correction shape
+
+Each section is a sentence or two unless a short list is clearer. A page this
+short has no contents list: keep `tableOfContents: false` as every
+specification does, and also hide the left sidebar (route middleware that sets
+`starlightRoute.hasSidebar = false`) instead of carrying the list the full
+shape requires.
+
+```markdown
+# <Meaningful outcome>
+
+<One-line header: status, version, owner, review round.>
+
+## Reported problem
+
+What the user sees, where, and how to reproduce it.
+
+## Expected behavior
+
+The intended behavior, with the proposal animation playing it in true-to-form
+product UI and holding its final frame.
+
+## Cause
+
+The responsible code location and the rule it breaks.
+
+## Fix
+
+The change, then "Nothing else changes." Name in one sentence only the
+existing behaviors a reviewer could fear the fix breaks, linked to their
+sources. When the fix makes a state newly reachable, say what the user sees
+there.
+
+## Acceptance
+
+A short numbered list of observable outcomes, including the original
+failure, and the check that proves each: an existing, rewritten or new focused
+test, or a bounded runtime observation.
+
+<Close in one line with the open decision or next action. Place a requested
+catalogue, changelog or journey record after Acceptance, before this line.>
+```
+
+### Full shape
 
 ```markdown
 # <Meaningful outcome>
@@ -100,8 +165,11 @@ cannot replace it.
 Show the intended experience and scope as a screen journey or simulated
 terminal the reader steps through, with a scenario switcher for the normal
 journey and consequential failure cases.
-State what changes and what remains unchanged, retaining exact business values
-and constraints. State the bounded implementation being recommended and why it
+State what changes and the preserved behavior a reviewer needs in order to
+trust it, retaining exact business values and constraints. Do not enumerate
+unchanged cases nobody would expect to change. When the change makes a state
+newly reachable, show what the user sees there. State the bounded
+implementation being recommended and why it
 is sufficient. Distinguish observed failures from proposals.
 
 ## Decisions
@@ -112,7 +180,8 @@ selecting it shows its concrete consequence in the shared frame. Explain the
 supported recommendation, alternatives that matter, and what depends on the
 answer.
 Keep recommendations distinct from agreements.
-If there are no open choices, say so in one line.
+A choice whose answer would not change the selected behavior is not a
+decision. Omit this section when there are no consequential choices to explain.
 
 ## How
 
@@ -154,15 +223,17 @@ cases and evidence), with no status until it runs.
 
 <Close in one line with the open decision or next action.>
 
-## Other opportunities (only when the request includes a catalogue)
+## Other opportunities (only when the request asks for a catalogue)
 
+Otherwise mention unselected opportunities, experiments and journeys in the
+conversation, not here.
 Retain the complete opportunity inventory as reference cards with concise
 evidence and selection status. Distinguish unselected opportunities,
 experiments and policy decisions.
 These entries are not implementation obligations or an implied backlog.
 Do not repeat full requirements, ownership and acceptance machinery for each.
 
-## Changelog
+## Changelog (only for post-approval changes)
 
 Record post-approval changes with their dates, reasons, and prior approved
 artifact version or content hash.
@@ -176,8 +247,17 @@ responsibilities and dependencies, observable acceptance, and human decisions.
 A writing or revision request produces this artifact, not an
 unsolicited execution brief.
 
-Assess coverage and comprehension separately. Also assess proportionality.
-Use one right-hand h2 contents list, few headings and meaningful section and
+Assess coverage and comprehension separately. Then assess proportionality
+with a removal test: remove any block, sentence or component whose removal
+would neither change the reviewer's decision, nor make the proposal harder to
+understand and judge, nor leave a requirement, constraint, failure case or
+acceptance condition unstated. Repeating a stated fact does not aid
+understanding. Investigation
+evidence, a list of unaffected cases, an unrequested catalogue and a recap
+usually fail it. There is no word limit in either direction: a large
+multi-component change keeps every block that passes.
+Use at most one high-level left-hand contents list (none for a bounded
+correction), few headings and meaningful section and
 question names. Each fact appears once. Supply the background this audience
 needs without repeating its product
 knowledge. Introduce relevant context before actions and use connected complete
@@ -196,9 +276,10 @@ The reader must be able to explain the problem, bounded proposal, reason, conseq
 constraints, task responsibilities and prerequisites, acceptance and open
 decisions. Reference-level detail must clarify that explanation, not introduce
 an undisclosed behavior or choice. Revise when decisions are buried, paragraphs
-mix independently assessable rules, a paragraph enumerates cases, options,
-steps, states or variants that an interaction should carry, the opening does
-not play the proposal, a product frame differs from the real product, or
+mix independently assessable rules, a paragraph enumerates more cases,
+options, steps, states or variants than a single sentence holds and an
+interaction should carry them, the proposal
+animation is missing or does not play the proposal, a product frame differs from the real product, or
 repeated qualifications hide the point.
 An executive summary above an unchanged dense body does not pass. Neither a
 coverage checklist nor fewer words proves comprehension. Restructure without

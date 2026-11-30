@@ -228,7 +228,9 @@ Only a conversation-only request or format from the user, or a tracker
 template the user's work requires, changes this; a delegating agent's brief
 sets the location only. The
 [document guidance](skills/design-writing/references/html-specifications.md)
-covers a single right-hand contents list, few headings, deliberately designed
+covers at most one left-hand contents list (one hamburger on mobile, no
+right-hand list, none for a bounded correction), full-width content, few
+headings, deliberately designed
 components with contrast-checked colors, legible diagrams, light/dark
 appearance, bundled assets, accessible reading and printing. Screens, stepped
 diagrams and cards lead the reader; prose is the last resort, each fact
@@ -240,9 +242,9 @@ Essential behavior and acceptance remain visible outside annotations.
 
 Every intent document begins with a clear top-down overview before its detail
 and closes with the reader's actual decision. A demo/script briefing closes with
-a shorter synthesis of the outcome, approach and commitment. A visual
-specification's opening screen already carries that picture, so it closes in
-one line. The framing helps the reader understand and own the proposal, without
+a shorter synthesis of the outcome, approach and commitment. A full visual
+specification's opening screen already carries that picture, and a bounded
+correction is short enough to need no synthesis, so both close in one line. The framing helps the reader understand and own the proposal, without
 changing verbatim narration or adding boilerplate to routine comments.
 
 Engineering synthesis comes first: select the smallest coherent mechanism
@@ -385,7 +387,10 @@ passed, failed, incomplete or not run, and only a passed journey counts as
 verified. In an ensemble the journeys run once, not once per worker.
 
 You can also select Sparring Partner directly for a standalone PR, branch diff,
-or local change review. For other reasoning questions it selects only the
+or local change review. When Sparring Partner is installed, a global rule makes
+it the default reviewer for every code review, including review lanes a
+coordinator delegates; the coordinator must launch it as the agent rather than
+restate a review checklist. For other reasoning questions it selects only the
 relevant methods. The historical ensemble with built-in rubber-duck remains
 available when explicitly requested, rather than as an automatic fallback.
 Every ensemble composition needs an assigned alignment
