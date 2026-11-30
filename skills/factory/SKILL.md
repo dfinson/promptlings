@@ -55,7 +55,9 @@ Promptlings checkout, take precedence in their own repository.
    list (one hamburger on mobile, no right-hand list), full-width content
    and light/dark appearance. For a user-chosen conversation-only or
    tracker format: that destination's own contract and comment mechanism. A
-   nonconforming deliverable is a finding that blocks approval. Then have
+   nonconforming deliverable is a finding that blocks approval. While the
+   user reviews, Spec Master watches and replies to comments under that
+   reference's ingestion rules. Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`. Require Sparring Partner's
    proportionality and finding-disposition rules: required corrections need

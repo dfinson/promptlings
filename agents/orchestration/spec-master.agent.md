@@ -135,7 +135,10 @@ describes, and watch its request folder.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
 arm the attached watcher no later than the server and keep it armed while the
-review is open. It wakes you, and with it stopped you revise when needed,
+review is open. It waits recursively on the whole store, so notes and
+question answers both wake it; prove it once with the probe that reference
+describes. Answer "was it saved?" from the store or its APIs, never from the
+page or browser storage. It wakes you, and with it stopped you revise when needed,
 reply, record the comment and your reply in `handled.json` and re-arm, as that
 reference describes. Also read the store against `handled.json` at the start
 of every turn, before acting on the chat message, and confirm the watcher is
@@ -147,9 +150,10 @@ comments, report and defer them each turn and handle them when asked.
 Opening a share starts a shared round: the watcher keeps watching share
 requests, which are acted on when they arrive, and watches comments only if
 the user opts in, deferring them. When the round ends, report the deferred
-count and ask whether to incorporate. With several
+count and ask whether to incorporate. A lapsed tunnel ends the round like
+Stop, so check its recorded expiry at each turn start. With several
 reviewers or a shared round, read the store when the user asks and when
-resuming or revising the spec, reporting how many records are in neither list
+resuming or revising the spec, reporting how many notes and answers are in neither list
 of `handled.json`, and do not revise or post dispositions while the round is open unless
 the user asks.
 

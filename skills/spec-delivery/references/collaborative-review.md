@@ -22,6 +22,14 @@ build output, the spec source tree or an expiring artifact directory such as `C:
 "How to comment" panel names the review round, and the agent can always find
 feedback from the recorded store path without asking the user.
 
+The store holds two record channels, and every read covers both. Notes and
+their threads are saved by the annotations library under `notes\` (one file
+per page) and read through `GET /_annotations/api/all`. Question answers are
+saved by the answer component's route under `answers\` and read through that
+route. Whether a comment or answer was saved is answered from the store or
+these APIs, never from the page's DOM or browser storage: with a server store,
+browser storage is always empty.
+
 Answers use a stable, versioned record so they can be parsed without the site:
 a schema version and one entry per submission with its stable ID, question ID,
 reviewed version, time, reviewer name and client ID, picks keyed by option
@@ -41,13 +49,16 @@ The trigger depends on who is reviewing.
 as it arrives. The review is open from the first time the site is served until
 the user ends it, and while it is open a watcher is always armed, started no
 later than the server. It is a finite watcher in the spec's workspace that
-waits on the store's `notes\`, `answers\` and `share\` folders with the
-platform's file-change notification (no polling or sleep loop), debounces
-briefly, prints each changed record and exits. It ignores
-`share\status.json`, which the agent writes itself. Run it as an attached
-async shell so its exit wakes the agent.
+makes one recursive wait on the store root with the platform's file-change
+notification (no polling, sleep loop or API poll), so `notes\`, `answers\`
+and `share\` are all covered. It debounces briefly, prints each changed record
+and exits. It ignores `handled.json` and `share\status.json`, which the agent
+writes itself. Run it as an attached async shell so its exit wakes the agent.
+Prove it once per review: after first arming, create and delete a probe file
+in `notes\`, confirm the watcher exits naming it, re-arm, do the same in
+`answers\`, and re-arm again. A watcher that misses a probe is not armed.
 
-`handled.json` at the store root, outside the watched folders, makes catching
+`handled.json` at the store root makes catching
 up possible. Record its path in the session record. Its `handled` list holds
 every record ID already dealt with, including the IDs of your own replies
 taken from each API response (under `staticAuth` your replies carry the
@@ -97,12 +108,16 @@ round. The watcher keeps watching `share\`, and watches `notes\` and
 as they arrive and adding them to `deferred`. Read the store when the user asks
 ("read the feedback", "incorporate comments", "what did people say") and at the
 start of any resumed session or revision of the spec. On resume, report how
-many records are in neither list before doing other spec work, then defer them.
+many notes and answers are in neither list before doing other spec work, then
+defer them.
 Do not revise or post dispositions while the round is open unless the user
 asks: reviewers are still responding and early picks are not consensus. When
 incorporating, reply to each deferred record with its disposition and move it
-and your reply IDs to `handled`. The round ends when the share stops or the
-user ends it. Then report how many records are still deferred and ask whether
+and your reply IDs to `handled`. The round ends when the share stops, its
+expiry passes or the user ends it. A detached tunnel's expiry wakes nobody, so
+while a round is open, each turn start and resume compares the recorded expiry
+and `devtunnel list`. A lapsed or missing tunnel is handled like Stop: write
+`stopped` and return to single-reviewer watching. When the round ends, report how many records are still deferred and ask whether
 to incorporate them now, so no reviewer comment from the round stays
 unanswered.
 
