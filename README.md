@@ -376,7 +376,10 @@ passed, failed, incomplete or not run, and only a passed journey counts as
 verified. In an ensemble the journeys run once, not once per worker.
 
 You can also select Sparring Partner directly for a standalone PR, branch diff,
-or local change review. For other reasoning questions it selects only the
+or local change review. When Sparring Partner is installed, a global rule makes
+it the default reviewer for every code review, including review lanes a
+coordinator delegates; the coordinator must launch it as the agent rather than
+restate a review checklist. For other reasoning questions it selects only the
 relevant methods. The historical ensemble with built-in rubber-duck remains
 available when explicitly requested, rather than as an automatic fallback.
 Every ensemble composition needs an assigned alignment

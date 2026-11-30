@@ -316,6 +316,7 @@ Both forms take the same commands and options.
 | External skills | [`skills`](https://github.com/vercel-labs/skills) | Every harness it supports |
 | Memory read-side rule | `rulesync` rules | Harnesses with dedicated global rule files |
 | PR description rule | `rulesync` rules | Harnesses with dedicated global rule files |
+| Code review routing rule | `rulesync` rules | Harnesses with dedicated global rule files |
 | Basic Memory MCP | [`add-mcp`](https://github.com/neon-solutions/add-mcp) | Detected harnesses |
 
 Agent and skill publication includes harnesses that are not installed, so
@@ -339,6 +340,20 @@ rewrites it. Copilot's copy uses `applyTo: '**/*'`, which Copilot treats as
 always on. Claude Code's copy has no `paths` frontmatter, because Claude Code
 loads a path-scoped rule only after reading a matching file, and a PR edit can
 happen without one. Its source is [`rules/pr-description-writing.md`](../rules/pr-description-writing.md).
+
+The code review routing rule ships whenever `sparring-partner` is among the
+selected agents, independent of memory options. It routes every code review to
+Sparring Partner by default, including re-reviews and review lanes a
+coordinator delegates, unless the user names or selects another reviewer, asks
+for a security review, or asks for the review ensemble or an installed workflow
+routes risky work to it. A delegating coordinator must
+launch the reviewer as the `sparring-partner` agent rather than restating a
+review checklist in its kickoff. It lives in
+`~/.copilot/instructions/promptlings-code-review-routing.instructions.md`,
+`~/.claude/rules/promptlings-code-review-routing.md` and the matching file for
+other supported harnesses, with the same always-on Copilot scope and unscoped
+Claude Code copy as the PR description rule. Its source is
+[`rules/code-review-routing.md`](../rules/code-review-routing.md).
 
 ## Basic Memory setup
 
