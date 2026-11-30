@@ -69,7 +69,10 @@ or answer reply is handled once you have replied with any disposition
 a revision happened. An answer with an explanation or Other gets your reply
 in that answer's replies, through the answer component's route. A pick alone
 needs no reply and is handled once its disposition is in the review record. A
-share request is handled once acted on.
+share request is handled once acted on. While it awaits the user's
+confirmation in chat, add it to `deferred`, and move it to `handled` once you
+act on the answer. Batch and shared-round deferral applies to notes and
+answers, never to share requests, which are always acted on when they arrive.
 
 The watcher is not the only check. At the start of every turn while the review
 is open, read the store against `handled.json` before acting on the user's
@@ -83,9 +86,10 @@ an attached process exits, keep the per-turn and resume reads without the
 watcher.
 
 If the user prefers to batch comments, the watcher watches only `share\`, and
-each turn starts by reporting how many records are in neither list and adding
-them to `deferred` instead of handling them. Handle deferred records when the user asks and on resume,
-moving each to `handled` as you reply.
+each turn starts by reporting how many notes and answers are in neither list
+and adding them to `deferred` instead of handling them. Handle deferred records
+when the user asks and on resume, moving each and your reply IDs to `handled`
+as you reply.
 
 **Several reviewers, or any shared round.** Opening a share starts a shared
 round. The watcher keeps watching `share\`, and watches `notes\` and
@@ -97,7 +101,10 @@ many records are in neither list before doing other spec work, then defer them.
 Do not revise or post dispositions while the round is open unless the user
 asks: reviewers are still responding and early picks are not consensus. When
 incorporating, reply to each deferred record with its disposition and move it
-to `handled`.
+and your reply IDs to `handled`. The round ends when the share stops or the
+user ends it. Then report how many records are still deferred and ask whether
+to incorporate them now, so no reviewer comment from the round stays
+unanswered.
 
 Each ingestion produces a digest grouped by page and question. It keeps each
 reviewer's latest pick per option group while preserving the history, quotes

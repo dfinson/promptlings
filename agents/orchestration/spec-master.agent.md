@@ -145,7 +145,9 @@ need only an answer. If the host cannot wake on an attached process exit,
 keep the per-turn read without the watcher. If the user prefers to batch
 comments, report and defer them each turn and handle them when asked.
 Opening a share starts a shared round: the watcher keeps watching share
-requests and watches comments only if the user opts in. With several
+requests, which are acted on when they arrive, and watches comments only if
+the user opts in, deferring them. When the round ends, report the deferred
+count and ask whether to incorporate. With several
 reviewers or a shared round, read the store when the user asks and when
 resuming or revising the spec, reporting how many records are in neither list
 of `handled.json`, and do not revise or post dispositions while the round is open unless
