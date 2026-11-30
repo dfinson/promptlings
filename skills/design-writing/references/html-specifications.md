@@ -2,8 +2,11 @@
 
 Use this reference for human-facing proposals, specifications and demo or
 presentation approval packages. The active
-method still owns their behavior, approval and delivery. Explicit user
-destinations, tracker templates and requested formats take precedence.
+method still owns their behavior, approval and delivery. Only the user's
+explicit destination or requested format, or a tracker template the user's
+work requires, takes precedence over the defaults below. A delegating agent's
+brief sets the location only: a file path or extension in it is never a
+format request.
 
 ## One proposal, two representations
 
@@ -18,7 +21,8 @@ served locally. Use bundled assets and installed, version-pinned libraries,
 not runtime CDNs. Static HTTP serving is not a feedback backend and root-relative
 site paths do not imply that the output opens through `file://`.
 
-Explicit formats and destinations win. Non-specification proposals and media
+Only the user-level overrides named at the top of this reference change these
+defaults. Non-specification proposals and media
 approval briefings retain their standalone HTML default: embed library styles, images/SVG and licensed fonts
 or use a system-font stack. That file must open from disk without a server,
 network connection or adjacent assets. An explicitly required offline spec

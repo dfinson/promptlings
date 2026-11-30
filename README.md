@@ -224,7 +224,9 @@ repair, installation or promotion.
 Human-facing specifications default to a visual-led MDX source set on Astro
 Starlight, built as a locally served reading site.
 Other proposals and media approval briefings retain standalone HTML.
-Explicit conversation-only requests and tracker formats still win. The
+Only a conversation-only request or format from the user, or a tracker
+template the user's work requires, changes this; a delegating agent's brief
+sets the location only. The
 [document guidance](skills/design-writing/references/html-specifications.md)
 covers a single right-hand contents list, few headings, deliberately designed
 components with contrast-checked colors, legible diagrams, light/dark

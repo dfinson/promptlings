@@ -18,8 +18,20 @@ pull requests. It grants no approval, merge, release or install authority.
 The user approves the specification, and merging stays with the user unless
 they explicitly authorize it. Stop before merge.
 
-If a required agent or skill is unavailable, stop at that stage and name what
-is missing. Do not substitute a weaker method or skip the stage.
+If a required agent, skill or capability is unavailable, stop at that stage
+and name what is missing. Do not substitute a weaker method or skip the stage.
+When the required format is the specification reading site (the default),
+building it and serving it locally are required capabilities. If a
+coordinator or resource constraint forbids them (for example "do not run any
+local node process"), stop at stage 1 and surface the conflict to the user.
+Do not degrade the specification's format to fit.
+
+The specification approval in stage 2 is this run's plan gate. Any child
+session this run creates, including `spec-delivery` lanes, launches in
+interactive or autopilot mode; the approved specification is its plan. A
+coordinator launching factory itself should do the same. A run already in
+plan mode presents the served specification as its plan and asks for that
+one approval.
 
 Repository-specific variants, such as `promptlings-delivery` in the
 Promptlings checkout, take precedence in their own repository.
@@ -27,16 +39,31 @@ Promptlings checkout, take precedence in their own repository.
 ## Stages
 
 1. **Specify.** Run Spec Master to write the specification with
-   `design-writing` and the `spec-delivery` specification template. Required
-   end-to-end behavior goes in as planned journeys in the `acceptance-journeys`
-   record form, with no status.
-2. **Review the specification.** Have Sparring Partner challenge it with
+   `design-writing` and the `spec-delivery` specification template. Brief it
+   with a spec workspace directory, not a file path: source in session
+   artifacts (or the user's chosen system), build dependencies and output
+   under the host's external artifact location. Require the Astro Starlight
+   site with
+   `spec-delivery`'s `references/collaborative-review.md` (commenting on).
+   Only the user, or a tracker template the user's work requires, can change
+   that format. Required end-to-end behavior goes in as planned journeys in
+   the `acceptance-journeys` record form, with no status.
+2. **Review the specification.** First check conformance to the artifact
+   contract of the required format. For the reading site: a locally served
+   build of the reviewed revision, working commenting (the comment control
+   renders and the feedback store is recorded), a single right-hand contents
+   list and light/dark appearance. For a user-chosen conversation-only or
+   tracker format: that destination's own contract and comment mechanism. A
+   nonconforming deliverable is a finding that blocks approval. Then have
+   Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`. Spec Master revises for each
    substantiated point. When the user asks for team review, run Spec Master's
    contextual team review (the `spec-delivery` collaborative review
-   reference). Present the revised specification to the user and wait for explicit
-   approval of that revision. Approval of an earlier revision does not carry
-   over to a materially changed one.
+   reference). Present the revised specification to the user as its served
+   URL (or the user-chosen destination) and reviewed revision, and wait for
+   explicit approval of that revision. An approval request that points at a Markdown file is invalid
+   for a specification unless the user chose that format. Approval of an
+   earlier revision does not carry over to a materially changed one.
 3. **Implement.** Spec Master delivers the approved revision under
    `spec-delivery`, which owns test-first evidence, checks and final
    integration. A bounded change stays one owner and one patch. When a large
@@ -78,8 +105,8 @@ Promptlings checkout, take precedence in their own repository.
 ## Report
 
 Return each pull request link and head revision, the approved specification
-revision, each acceptance criterion and journey with its status and evidence,
-the review rounds with their final disposition, and anything left unverified
+revision and its served URL, each acceptance criterion and journey with its
+status and evidence, the review rounds with their final disposition, and anything left unverified
 with the decision that left it so.
 
 Em dashes are banned from all output. Use commas, colons, semicolons, periods,
