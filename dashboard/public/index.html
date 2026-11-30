@@ -38,16 +38,18 @@
           </div>
           <div class="col-12 col-md-auto ms-md-auto d-flex flex-wrap align-items-center gap-3">
             <div id="freshness" class="small text-secondary text-md-end"></div>
-            <button type="button" class="btn d-print-none" id="refresh-all" data-key="req:refresh" hidden>Refresh all</button>
+            <button type="button" class="btn d-print-none" id="refresh-all" data-key="req:refresh" hidden>Refresh now</button>
           </div>
         </div>
         <div id="refresh-status" class="small text-danger text-md-end mt-1" role="status"></div>
+        <nav class="mt-3 d-print-none" aria-label="Views" hidden><ul id="views" class="nav nav-pills flex-nowrap overflow-auto"></ul></nav>
       </div>
     </div>
     <div class="page-body">
       <div class="container-xl">
         <div id="banners"></div>
         <div id="kpis" class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3" role="group" aria-label="Summary"></div>
+        <div id="sources" class="card mb-3" role="region" aria-label="Sources" hidden></div>
         <div id="askcard" class="card mb-3 d-print-none" hidden>
           <div class="card-body py-3">
             <form id="ask">
@@ -60,7 +62,7 @@
             </form>
           </div>
         </div>
-        <main id="main" class="row row-cards" role="tabpanel" aria-labelledby="tabs"></main>
+        <main id="main" class="row row-cards" role="tabpanel" aria-labelledby="tabs" tabindex="-1"></main>
         <p id="legend" class="small text-secondary d-flex flex-wrap gap-3 mt-4 mb-0"></p>
       </div>
     </div>
@@ -88,5 +90,21 @@
     </form>
   </div>
 </div>
+<div id="confirm" class="modal d-print-none" tabindex="-1" aria-labelledby="confirm-title" aria-describedby="confirm-body" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="confirm-title" class="modal-title h3">Confirm</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+      </div>
+      <div id="confirm-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirm-go">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toasts" class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none"></div>
 </body>
 </html>
