@@ -16,16 +16,17 @@ and never turns off commenting.
 Choose the feedback store before the first build and record it in the session
 record and project memory. Default to
 `%USERPROFILE%\Documents\spec-reviews\<spec-slug>\` (or the platform's
-documents folder), with `notes\` for annotations and threads and `answers\` for
-question answers. Never use the build output, the spec source tree or an
-expiring artifact directory such as `C:\agent-artifacts`. The reading site's
+documents folder), with `notes\` for annotations and threads, `answers\` for
+question answers and `share\` for share requests and status. Never use the
+build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`. The reading site's
 "How to comment" panel names the review round, and the agent can always find
 feedback from the recorded store path without asking the user.
 
 Answers use a stable, versioned record so they can be parsed without the site:
 a schema version and one entry per submission with its stable ID, question ID,
 reviewed version, time, reviewer name and client ID, picks keyed by option
-group and the optional explanation. Notes keep the library's record with its
+group, the optional explanation and its replies, each with a stable ID, author,
+time and text. Notes keep the library's record with its
 quote, selector context, thread and resolution state. Question, option,
 option-group and screen IDs are descriptive slugs, as design-writing's
 coded-name rule requires. Submission, client and reviewer IDs, and
@@ -42,51 +43,61 @@ the user ends it, and while it is open a watcher is always armed, started no
 later than the server. It is a finite watcher in the spec's workspace that
 waits on the store's `notes\`, `answers\` and `share\` folders with the
 platform's file-change notification (no polling or sleep loop), debounces
-briefly, prints each changed record and exits. Run it as an attached async
-shell so its exit wakes the agent.
+briefly, prints each changed record and exits. It ignores
+`share\status.json`, which the agent writes itself. Run it as an attached
+async shell so its exit wakes the agent.
 
-The handled set makes catching up possible. It is `handled.json` at the store
-root, outside the watched folders, listing every record ID already handled,
-including the IDs of your own replies taken from each API response (under
-`staticAuth` your replies carry the owner's name, so authorship cannot tell
-them apart). Record its path in the session record. On start the watcher
-compares the store with the handled set and exits at once when an unhandled
-record exists, so a comment saved while no watcher ran is never missed. When
-the store has records but no handled set (a resumed or pre-existing review),
-list those records in chat and ask whether to handle them or mark them
-handled, rather than replying to every old thread.
+`handled.json` at the store root, outside the watched folders, makes catching
+up possible. Record its path in the session record. Its `handled` list holds
+every record ID already dealt with, including the IDs of your own replies
+taken from each API response (under `staticAuth` your replies carry the
+owner's name, so authorship cannot tell them apart). Its `deferred` list holds
+IDs already reported but deliberately left for later. On start the watcher
+compares the records in the folders it watches with both lists and exits at
+once when a record is in neither, so a comment saved while no watcher ran is
+never missed. When the store has records but no `handled.json` (a resumed or
+pre-existing review), add their IDs to `deferred`, list them in chat and ask
+whether to handle them or mark them handled, rather than replying to every old
+thread.
 
-On wake, read the full record and its passage, decide its disposition, revise
-the source within scope and rebuild when the disposition calls for it, reply,
-add the record and your reply to the handled set, then re-arm the watcher. A
-record is handled once it has a reply with any disposition (incorporated,
-awaiting clarification, declined or answered), whether or not a revision
-happened.
+Handle records with the watcher stopped, so your own writes do not wake it:
+read the full record and its passage, decide its disposition, revise the
+source within scope and rebuild when the disposition calls for it, reply, move
+the record and your reply IDs to `handled`, then re-arm. A note, thread reply
+or answer reply is handled once you have replied with any disposition
+(incorporated, awaiting clarification, declined or answered), whether or not
+a revision happened. An answer with an explanation or Other gets your reply
+in that answer's replies, through the answer component's route. A pick alone
+needs no reply and is handled once its disposition is in the review record. A
+share request is handled once acted on.
 
 The watcher is not the only check. At the start of every turn while the review
-is open, read the store against the handled set before acting on the user's
-message, and handle unhandled items first. Before ending any turn, confirm the
-watcher is running and re-arm it if it exited. Every new note and thread reply
-gets a reply on its note's thread through the annotations API in the turn it
-is read: the disposition and resulting revision, or a direct answer when the
-reviewer asks a question that needs no revision. An answer with an
-explanation or Other gets its reply through the answer component's reply
-control. A pick alone needs no reply; record its disposition in the review
-record. Never leave a reviewer's comment silent while replying in chat
-instead. Stop the watcher when the user ends the review. Opening a share makes
-the review a shared round: keep the watcher for `share\` requests and report
-new items, but follow the shared-round rules below for revision. If the host
-cannot wake the agent when an attached process exits, keep the per-turn and
-resume reads without the watcher. If the user prefers to batch comments,
-handle them when the user asks and on resume.
+is open, read the store against `handled.json` before acting on the user's
+message, and handle new records first. Before ending any turn, confirm the
+watcher is armed. Reply on the note's thread, or in the answer's replies, in
+the turn you read the record: the disposition and resulting revision, or a
+direct answer when the reviewer asks a question that needs no revision. Never
+leave a reviewer's comment silent while replying in chat instead. Stop the
+watcher when the user ends the review. If the host cannot wake the agent when
+an attached process exits, keep the per-turn and resume reads without the
+watcher.
 
-**Several reviewers, or any shared round.** Read the store when the user asks
+If the user prefers to batch comments, the watcher watches only `share\`, and
+each turn starts by reporting how many records are in neither list and adding
+them to `deferred` instead of handling them. Handle deferred records when the user asks and on resume,
+moving each to `handled` as you reply.
+
+**Several reviewers, or any shared round.** Opening a share starts a shared
+round. The watcher keeps watching `share\`, and watches `notes\` and
+`answers\` only when the user opts into live watching, reporting new records
+as they arrive and adding them to `deferred`. Read the store when the user asks
 ("read the feedback", "incorporate comments", "what did people say") and at the
-start of any resumed session or revision of the spec. On resume, report how many
-items arrived since the last read before doing other spec work. Do not
-revise while the round is open unless the user asks: reviewers are still
-responding and early picks are not consensus. Watching live is opt-in; when
-enabled, report new items as they arrive and still revise only on request.
+start of any resumed session or revision of the spec. On resume, report how
+many records are in neither list before doing other spec work, then defer them.
+Do not revise or post dispositions while the round is open unless the user
+asks: reviewers are still responding and early picks are not consensus. When
+incorporating, reply to each deferred record with its disposition and move it
+to `handled`.
 
 Each ingestion produces a digest grouped by page and question. It keeps each
 reviewer's latest pick per option group while preserving the history, quotes
@@ -194,7 +205,8 @@ If either check fails, show the button disabled with the reason, for example
 
 - **Share** opens a small dialog with two fields: the audience (the user's
   tenant by default) and an expiry in hours. Confirming writes a request file
-  to `share\` in the feedback store, and the agent's watcher wakes the agent.
+  with a stable ID to `share\` in the feedback store, and the agent's watcher
+  wakes the agent.
   Before the agent opens an anonymous link, it confirms that with the user in
   conversation.
 - **Opening the tunnel**: the agent restarts the server with per-reviewer

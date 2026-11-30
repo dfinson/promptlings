@@ -135,19 +135,21 @@ describes, and watch its request folder.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
 arm the attached watcher no later than the server and keep it armed while the
-review is open. It wakes you, and you revise when needed, reply, add the
-comment and your reply to the handled set and re-arm, as that reference
-describes. Also read the store against the handled set at the start of every
-turn, before acting on the chat message, and confirm the watcher is armed
-before ending any turn. Reply to every new note, thread reply and explained
-answer in the turn you read it, including questions that need only an
-answer. Opening a share switches to the shared-round rules. If the host
-cannot wake on an attached process exit, keep the per-turn read without the
-watcher. If the user prefers to batch comments, handle them when asked.
-With several reviewers or a shared round,
-read the store when the user asks and when resuming or revising the spec,
-reporting how many items arrived since the last read. Watching live is opt-in
-there, and you do not revise while the round is open unless the user asks.
+review is open. It wakes you, and with it stopped you revise when needed,
+reply, record the comment and your reply in `handled.json` and re-arm, as that
+reference describes. Also read the store against `handled.json` at the start
+of every turn, before acting on the chat message, and confirm the watcher is
+armed before ending any turn. Reply to every new note, thread reply, answer
+reply and explained answer in the turn you read it, including questions that
+need only an answer. If the host cannot wake on an attached process exit,
+keep the per-turn read without the watcher. If the user prefers to batch
+comments, report and defer them each turn and handle them when asked.
+Opening a share starts a shared round: the watcher keeps watching share
+requests and watches comments only if the user opts in. With several
+reviewers or a shared round, read the store when the user asks and when
+resuming or revising the spec, reporting how many records are in neither list
+of `handled.json`, and do not revise or post dispositions while the round is open unless
+the user asks.
 
 Reviewers annotate passages or discuss a screen where the issue occurs.
 Question answers use their own option or discussion UI, not manufactured
