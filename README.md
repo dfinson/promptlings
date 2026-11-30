@@ -287,7 +287,7 @@ intended experience and proposed behavior in product terms, settles choices the
 request does not leave open with stated defaults, and asks you only about real
 forks. A small change is the product context, the change, a few one-line rules
 and acceptance as one live journey plus unit tests. A visible change also shows
-the screen today beside the proposed screen, including any state the change
+the screen today beside the proposed screen, including each state the change
 makes newly reachable. Trimming never removes the product context or those
 screens. File-by-file detail stays out of the page. The whole specification
 must be understandable, not just its summary.
