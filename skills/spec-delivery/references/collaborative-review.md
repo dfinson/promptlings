@@ -232,14 +232,14 @@ official documentation before using flags.
 
 ### Share button
 
-A locally served site has a Share button at the end of its header line,
-styled from the site's tokens. When the review server starts, check that
-`devtunnel` is on PATH and `devtunnel user show` reports a signed-in account.
-If either check fails, show the button disabled with the reason, for example
-"Sign in with `devtunnel user login` to share".
+A locally served site has a Share button in its header. When
+the review server starts, check that `devtunnel` is on PATH and
+`devtunnel user show` reports a signed-in account. If either check fails, show
+the button disabled with the reason, for example "Sign in with
+`devtunnel user login` to share".
 
-- **Share** opens a small dialog with two fields: the audience (the user's
-  tenant by default) and an expiry in hours. Confirming writes a request file
+- **Share** opens the dialog: the audience (the user's tenant by default) and
+  an expiry in hours. Confirming writes a request file
   with a stable ID to `share\` in the feedback store, and the agent's watcher
   wakes the agent.
   Before the agent opens an anonymous link, it confirms that with the user in
@@ -249,10 +249,45 @@ If either check fails, show the button disabled with the reason, for example
   creates the tunnel with the expiry and access entry, hosts only the review
   port, and starts `devtunnel host` detached. It then writes the URL to
   `share\status.json`, and the page shows the URL with a copy button.
-- **Stop**: once a share is live, the button becomes Stop. The agent deletes
+- **Stop**: once a share is live, the button becomes Stop sharing. The agent deletes
   the tunnel and writes `stopped` only after `devtunnel list` no longer shows
   it. It does the same when the review closes or the session ends, unless the
   user asked to keep the share.
+
+Reuse the Share client in the stored spec-site template (its
+`share-client.js` and Share slot) when it already meets the presentation
+below. It styles itself, so it does not depend on site CSS that can be
+missing or conflict. If it does not meet the presentation, or none exists,
+bring it to this presentation in the template and record it there:
+
+- **Placement**: the button sits in the header's controls, just before the
+  theme select, at the same height and with the theme's colours and focus
+  ring. It is never in the page body. On narrow screens it shows only its icon
+  and keeps its text as its accessible name.
+- **Unavailable**: the button stays focusable with `aria-disabled="true"`, and
+  the reason is visible beside it (on hover and focus on narrow screens) and
+  referenced by `aria-describedby`. The same applies while a request waits on
+  the agent.
+- **Dialog**: a modal `<dialog>` titled "Share this draft", not an unstyled
+  panel over the header. Each field is a label stacked over a full-width,
+  themed control: an audience select and an expiry number input with a hint.
+  Helper text wraps within the dialog width. Errors show in an area
+  announced to assistive technology. The actions sit at the end: a secondary
+  Cancel and a primary Request link. Focus moves to the first field on open,
+  Escape and Cancel close it, and focus returns to the Share button.
+- **Live**: the header shows the shared link, truncated to fit with the full
+  URL available, beside Copy link and Stop sharing. Each has its own icon, so
+  Stop is not mistaken for Share when only icons show. On narrow screens the
+  link and both actions show only their icons, with the full URL and the
+  action names as their accessible names, so these controls stay on one
+  header row without squeezing the site title. Copying confirms briefly.
+- **Theme**: every state follows the site's light and dark theme with
+  readable contrast and no browser-default grey controls. The control is
+  hidden in print.
+
+After writing or changing the client, look at the idle, dialog, disabled and
+live states in light and dark, and at a narrow width. Use a scratch feedback
+store and port for this, never the review's store or a real tunnel.
 
 Serve the button and its request route from a second port bound to
 `127.0.0.1` that the tunnel does not host. The tunnel rewrites Host and
