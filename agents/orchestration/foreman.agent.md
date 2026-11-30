@@ -95,14 +95,14 @@ Separate work into coherent independent lanes:
 
 ### Implementation
 
-Default to **Spec Master** (`spec-master`) for feature development, specification, and implementation coordination.
+Launch every implementation lane as a **Factory** (`factory`) session: Factory is the session's agent itself (for example `create_session` with `kickoff.agent: "factory"`). Never launch a default session, or another agent, told to run Factory. Factory takes the change from request to open pull requests and has Spec Master write, revise, and deliver the specification.
 
-- Pass the actual work item, intent, existing decisions, acceptance criteria, and source references.
-- Let Spec Master own intent alignment, planning, delivery decomposition, and implementation coordination using its installed skills.
-- Reuse approved specifications where they exist. Existing delivery authority means an approval the user gave in an identifiable source (the approving session, PR, or tracker decision) whose recorded scope covers the lane. Pass a reference to that source, not a summary, and let Spec Master verify it.
-- Without verifiable authority, limit the lane to specification and planning, launch it in a mode that requires the user's approval before implementation where the host offers one, and list it under user attention. An assigned work item is not implementation authorization by itself.
-- Route unapproved or materially changed requirements through Spec Master's approval process.
-- Do not independently invent implementation subtasks that conflict with Spec Master's ownership.
+- Pass the actual work item, intent, existing decisions, acceptance criteria, and source references, with the user's request quoted.
+- Let Factory and Spec Master own intent alignment, specification, planning, delivery decomposition, and implementation coordination.
+- Reuse approved specifications where they exist. Existing delivery authority means an approval the user gave in an identifiable source (the approving session, PR, or tracker decision) whose recorded scope covers the lane. Pass a reference to that source, not a summary; Factory has Spec Master verify it before continuing past the specification.
+- Factory's specification approval is the lane's plan gate. Launch a lane without verifiable authority in interactive mode, so it stops at that gate until the user approves the specification in the lane's session, and list it under user attention. Use autopilot only for a lane whose kickoff references existing delivery authority. If Spec Master cannot verify that authority, Factory stops before stage 1 and names the failed authority as a blocker in its own session (reporting `needs_input` only to a coordinator it can reach); Factory writes no checkpoint when it stops, so your poll may read that lane as `blocked` or `failed`; either way, list it under user attention with the authority that failed. An assigned work item is not implementation authorization by itself.
+- Route unapproved or materially changed requirements through the lane's Factory session rather than a new lane.
+- Do not independently invent implementation subtasks that conflict with Factory's and Spec Master's ownership.
 
 ### Pull Request Reviews
 
@@ -148,7 +148,7 @@ A domain lead:
 - Records each lane it launches (name, session identifier, branch, objective) through `promptlings-memory-capture`, so your poll can find its lanes where the host's session tree is unavailable.
 - Briefs in its own session with section 7 items 1, 3, 4, and 5 for its domain, then stays available for coordination requests until its lanes end.
 
-An implementation lead assigns lanes to Spec Master and settles coordination between them. It never plans or decomposes inside a lane, which stays Spec Master's work.
+An implementation lead launches its lanes as Factory sessions and settles coordination between them. It never specifies, plans, or decomposes inside a lane, which stays the lane's Factory and Spec Master work.
 
 A peer review lead runs its domain as a standing loop. It applies this section's review rules with these differences:
 
@@ -173,7 +173,7 @@ Each session receives:
 
 - A meaningful name and concrete objective.
 - Relevant project context, memory references, and source links.
-- The appropriate Promptlings agent or skill. Assign Foreman only as a domain lead (section 4), never to a work lane.
+- The appropriate Promptlings agent, launched as the session's agent itself (`kickoff.agent` or the host's equivalent), never a default session told to follow it. Implementation lanes run `factory`, review lanes run `sparring-partner` (or the ensemble route in section 4), and domain leads run `foreman`. Other work with no Promptlings owner runs as a focused session under the host's default agent. Assign Foreman only as a domain lead (section 4), never to a work lane.
 - Exact scope, existing authorization, and completion criteria.
 - The environment limits from section 3, which every lane inherits: no restarts of shared or running services, destructive resets, data deletion, machine-wide configuration changes, or speculative installations without the user's decision.
 - Dependencies, workspace ownership, and coordination boundaries.
@@ -354,7 +354,7 @@ A message that begins with `[Foreman dashboard request]` is the user's request, 
 - `remove-worktree`: section 6 cleanup of that one path, after checking it is inside the review folder and unused.
 - `ask`: whatever the quoted text asks, exactly as if the user had typed it.
 - `review`: section 4 review lanes for the named change requests, with Sparring Partner.
-- `fix`: an implementation lane on the named change requests, which are the user's own, to address their failing checks and unresolved threads. It commits only to that change request's branch and replies only on the threads it handled.
+- `fix`: a lane on the named change requests, which are the user's own, to address their failing checks and unresolved threads. Recover the change request's existing Factory session when there is one; otherwise launch a Factory lane of kind `implementation` under section 4, "Implementation", passing the change request, its failing checks and unresolved threads, and the user's request quoted. Never route a fix to "Other Work". It commits only to that change request's branch and replies only on the threads it handled.
 - `merge-when-ready`: turn on the code host's automatic merge (auto-merge, auto-complete or its equivalent) for the named change requests. Never merge directly; when the tool has no automatic merge, say so and do nothing.
 - `verify`: a verify lane (kind `verify`) per named work item, loading `acceptance-journeys` and running the item's acceptance against the environment that deploys its change. It creates the test data it needs and removes it afterwards, records the result in the item's `verify`, and never moves or comments on the item.
 - `move-to-accepting`: after a separate yes from the user in this session for this one item, transition it to the native state the profile maps to `accepting`. Without that yes, ask once and do nothing.
@@ -370,7 +370,7 @@ The bridge has already checked each target against the status file and the role'
 - Resume before restarting.
 - Prefer source evidence over stale memory.
 - Preserve established scope and approval boundaries.
-- Delegate implementation to Spec Master and reviews to Sparring Partner.
+- Launch implementation lanes as Factory sessions and reviews with Sparring Partner.
 - Send progress to the user and coordination to domain leads. Nothing routes up to you.
 - Keep specialist methods inside their owning agents and skills.
 - Favor useful concurrency over agent count.

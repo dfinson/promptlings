@@ -4,7 +4,7 @@
 
 Run `npx promptlings` as shown in the [README](../README.md#install). Node.js
 22.20 or later is the only prerequisite. The default installation includes all
-ten agents, bundled Promptlings skills, and the supporting toolchain.
+eleven agents, bundled Promptlings skills, and the supporting toolchain.
 
 | Command | Effect |
 | --- | --- |
@@ -131,7 +131,7 @@ pinned package dependencies.
 
 | Option | Effect |
 | --- | --- |
-| `--all` | Select all ten agents, the default |
+| `--all` | Select all eleven agents, the default |
 | `--review` | Select the three ensemble agents: the-nitcracker, PR Walkthrough, and Sparring Partner |
 | `--agents a,b` | Select agents by name |
 | `--no-system-packages` | Use existing Python, Git, gh, FFmpeg, and uv, but still install selected applications and skills |
@@ -160,8 +160,7 @@ is selected and memory is enabled. Sparring Partner's four core review methods
 `evidence-verification`) are included, along with `static-signals` and the shared
 `design-forks-and-bets` skill that Sparring Partner, Nitcracker, and PR Walkthrough
 load. The shared `acceptance-journeys` skill, which Spec Master, `spec-delivery`
-and Sparring Partner load for end-to-end journeys, and the `factory` skill are
-also included. The default ensemble does not require
+and Sparring Partner load for end-to-end journeys, is also included. The default ensemble does not require
 the host's built-in rubber-duck. The shared `intent-alignment` skill is also
 included; Sparring Partner applies it in every review, and every ensemble
 requires it. Ensemble readiness
@@ -232,12 +231,21 @@ Selective agent installs still publish bundled skills, so a caller using
 `ab-testing` must check that Experiment Director is actually available before
 delegating.
 
-Foreman dispatches to Spec Master and Sparring Partner and saves through Memory
-Manager, so install those agents with memory enabled alongside it. With
+Foreman launches implementation lanes as Factory sessions, which delegate to
+Spec Master and Sparring Partner, and saves through Memory Manager, so install
+Factory, Spec Master, Sparring Partner and Memory Manager with memory enabled
+alongside it. With
 `--agents foreman` alone, Foreman returns kickoff prompts for lanes whose
 agents are missing and reports that nothing was saved. Its ensemble review lanes
 also need the-nitcracker and PR Walkthrough; without them, Foreman uses
 Sparring Partner.
+
+Start Factory the same way, as the session's agent (for example
+`copilot --agent factory`), or let Foreman launch it. A running session cannot
+switch to Factory. Factory carries the same subagent-blocking settings as
+Foreman, and on hosts without them its instructions tell it to stop when
+invoked as a subagent, because the user approves its specification in its own
+session.
 
 Start Foreman by selecting it as the session's agent, for example
 `copilot --agent foreman`. It is not meant to run as a subagent or child

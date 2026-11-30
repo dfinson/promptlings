@@ -30,6 +30,7 @@ assistant, including GitHub Copilot CLI and Claude Code.
 | [Technical Demo](agents/media/technical-demo.agent.md) | Produces technical videos, including explainers and recorded demonstrations, from story and script approval through production and final review. |
 | [Interactive Presentation](agents/media/interactive-presentation.agent.md) | Builds a locally served interactive experience (a guided storyline of working mini-app stops, embedded demo videos and workshop data capture) and a presenter script for a human to deliver live, verified for the stage. |
 | [Spec Master](agents/orchestration/spec-master.agent.md) | Develops reviewable specifications, integrates contextual team feedback, and coordinates separately approved delivery while preserving intent and consequential design. |
+| [Factory](agents/orchestration/factory.agent.md) | Takes one change from request to open pull requests: Spec Master writes the specification, Sparring Partner challenges it, you approve it, Spec Master implements it, and Sparring Partner spars until green. |
 | [Experiment Director](agents/orchestration/experiment-director.agent.md) | Designs and conducts controlled comparisons of prompts, skills, agents and workflows, separating measured outcomes from preferences, cost and uncertainty. |
 | [Foreman](agents/orchestration/foreman.agent.md) | Gets your engineering day underway: picks up where yesterday left off, readies the environment, and puts the day's implementation and reviews in motion as independent sessions you can follow directly. |
 
@@ -325,11 +326,13 @@ Required end-to-end journeys are planned in the specification with the shared
 final integration under it.
 
 To run the whole flow, specification, review, implementation, sparring until
-green and an open pull request, ask for the
-[factory](skills/factory/SKILL.md) skill:
+green and an open pull request, start a session with the
+[Factory](agents/orchestration/factory.agent.md) agent, or let Foreman launch
+one for an implementation lane. Factory is the session's agent from the start;
+a running session cannot switch to it.
 
-```text
-Use the factory skill to take this change from spec to an open PR.
+```bash
+copilot --agent factory
 ```
 
 Before Spec Master, Factory conditionally invokes
