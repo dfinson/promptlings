@@ -17,7 +17,7 @@ const SCHEMA = 2;
 const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
 const MAX_SHOT = 5 * 1024 * 1024;
-const KEY = /^[a-z0-9.-]{1,200}$/;
+const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
 const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
@@ -154,7 +154,7 @@ function screenshot(key, id) {
   if (!KEY.test(key) || !SHOT_ID.test(id)) return null;
   const folder = resolve(shotDir, key);
   const path = resolve(folder, `${id}.png`);
-  if (dirname(path) !== folder) return null;
+  if (dirname(folder) !== resolve(shotDir) || dirname(path) !== folder) return null;
   try {
     const stat = statSync(path);
     if (!stat.isFile() || stat.size > MAX_SHOT) return null;

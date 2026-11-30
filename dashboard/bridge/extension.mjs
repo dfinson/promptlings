@@ -16,7 +16,7 @@ const profileDir = join(base, "profiles");
 const settingsFile = join(base, "settings.json");
 const infoFile = join(base, "dashboard.json");
 
-const KEY = /^[a-z0-9.-]{1,200}$/;
+const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
 const MAX_BODY = 4096;
 const MAX_TEXT = 1000;
@@ -253,7 +253,7 @@ function validateTargets(body, spec, status) {
   }
   const sources = Array.isArray(status.sources) ? status.sources : [];
   for (const id of targetList(body)) {
-    if (typeof id !== "string" || id.length < 1 || id.length > 120) return "A target id is not valid.";
+    if (typeof id !== "string" || id.length < 1 || id.length > 120 || /[\u0000-\u001f\u007f]/.test(id)) return "A target id is not valid.";
     const record = spec.find(status, id);
     if (!record) return `The status file has no record ${id}.`;
     const eligible = spec.eligible(record);
@@ -279,11 +279,18 @@ function validateSetup(body, status) {
   for (const key of Object.keys(profile)) if (!allowed.has(key)) return `The profile has an unknown field ${key}.`;
   if (!plainObject(profile.roles)) return "The profile needs roles.";
   const tools = Array.isArray(status.setup?.tools) ? status.setup.tools : [];
+  // A mapped tool that is temporarily disconnected keeps its mapping; only new choices must be connected now.
+  let savedRoles = {};
+  try {
+    const saved = JSON.parse(readFileSync(join(profileDir, `${body.repo}.json`), "utf8"));
+    if (plainObject(saved?.roles)) savedRoles = saved.roles;
+  } catch {}
   for (const [role, choice] of Object.entries(profile.roles)) {
     if (!ROLES.includes(role)) return `Unknown role ${role}.`;
     if (!plainObject(choice)) return `The ${role} role is not valid.`;
     if (typeof choice.tool !== "string") return `The ${role} role needs a tool, or an empty one.`;
-    if (choice.tool) {
+    const kept = plainObject(savedRoles[role]) && savedRoles[role].tool === choice.tool;
+    if (choice.tool && !kept) {
       const tool = tools.find((entry) => entry && entry.id === choice.tool);
       if (!tool || !Array.isArray(tool.roles) || !tool.roles.includes(role)) return `${choice.tool} is not a connected tool that can fill ${role}.`;
     }
@@ -435,7 +442,8 @@ async function handle(request, response) {
   } catch (error) {
     recent.delete(key);
     if (body.request === "refresh") refreshed.delete(body.repo);
-    reply(response, 502, { error: error?.message || "Could not send to the Foreman session." }, corsOrigin);
+    const reason = error?.message || "Could not send to the Foreman session.";
+    reply(response, 502, { error: REQUESTS[body.request].setup ? `Setup was saved, but the Foreman session was not told: ${reason}` : reason }, corsOrigin);
   } finally {
     clearTimeout(timer);
   }

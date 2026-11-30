@@ -413,8 +413,9 @@
     const talk = S.talk[body.repo];
     const key = reqKey(body);
     if (!talk || !talk.connected || reqState(body)?.until) return false;
-    const hold = body.request === "refresh" ? 20000 : 15000;
-    S.req[key] = { kind: "sending", text: "Sending to Foreman", until: Date.now() + hold };
+    // Setup is not held after it is sent, so a corrected Setup can be saved straight away.
+    const hold = body.request === "refresh" ? 20000 : body.request === "setup" ? 0 : 15000;
+    S.req[key] = { kind: "sending", text: "Sending to Foreman", until: Date.now() + (hold || 15000) };
     render();
     let response = null, json = {};
     try {
@@ -433,10 +434,10 @@
       loadTalk(body.repo);
     } else if (response.status === 200) {
       const at = parse(json.at) ?? Date.now();
-      S.req[key] = { kind: "sent", text: `Sent to Foreman ${hm(new Date(at))}`, until: Date.now() + hold };
+      S.req[key] = { kind: "sent", text: `Sent to Foreman ${hm(new Date(at))}`, until: hold ? Date.now() + hold : 0 };
       ok = true;
     } else if (response.status === 202) {
-      S.req[key] = { kind: "waiting", text: "Waiting for Foreman to finish its current step", until: Date.now() + hold };
+      S.req[key] = { kind: "waiting", text: "Waiting for Foreman to finish its current step", until: hold ? Date.now() + hold : 0 };
       ok = true;
     } else if (response.status === 409) {
       S.req[key] = { kind: "error", text: "The Foreman session for this repository is no longer running Foreman" };
@@ -1325,7 +1326,10 @@
     const pv = obj(p.preview) || {};
     const columns = {};
     for (const [k, v] of Object.entries(obj(p.columns) || {})) if (typeof v === "string") columns[k] = v;
-    const f = { roles: {}, columns, preview: {}, autoOpen: p.autoOpen === true, poll: String(num(obj(obj(file.refresh)?.polling)?.everyMin) ?? 5) };
+    // The status file reports the interval only while polling, so an unknown interval stays empty and is not sent unless edited.
+    const every = num(obj(obj(file.refresh)?.polling)?.everyMin);
+    const poll = every !== null ? String(every) : "";
+    const f = { roles: {}, columns, preview: {}, autoOpen: p.autoOpen === true, poll, pollFrom: poll };
     for (const r of SETUP_ROLES) {
       const x = obj(roles[r]) || {};
       f.roles[r] = { tool: str(x.tool), scope: str(x.scope), everyMin: num(x.everyMin) !== null ? String(x.everyMin) : "" };
@@ -1369,7 +1373,7 @@
     if (Object.keys(preview).length) profile.preview = preview;
     profile.autoOpen = !!f.autoOpen;
     const body = { request: "setup", repo, profile };
-    const poll = int(f.poll, 1, 120, "Poll every");
+    const poll = String(f.poll).trim() !== f.pollFrom ? int(f.poll, 1, 120, "Poll every") : undefined;
     if (poll !== undefined) body.pollMinutes = poll;
     if (JSON.stringify(body).length > 4000) errs.push("This setup is too long to send. Shorten the commands or scopes.");
     return { body, errs };
@@ -1433,7 +1437,7 @@
         field("pv-pages", "Pages to capture, one path per line (at most 10)",
           h("textarea", { class: "form-control form-control-sm font-monospace", id: id("pv-pages"), "data-key": id("pv-pages"), rows: "3", oninput: (e) => { f.preview.pages = e.target.value; } }, f.preview.pages)),
         h("h3", { class: "mb-1 mt-3" }, "Polling"),
-        h("div", { class: "setup-narrow" }, field("poll", "Poll every (minutes)", text("poll", f.poll, (v) => { f.poll = v; }, { type: "number", min: "1", max: "120", maxlength: null }))),
+        h("div", { class: "setup-narrow" }, field("poll", "Poll every (minutes)", text("poll", f.poll, (v) => { f.poll = v; }, { type: "number", min: "1", max: "120", maxlength: null, placeholder: f.pollFrom ? null : "Unchanged" }))),
         h("label", { class: "form-check mt-2" },
           h("input", { type: "checkbox", class: "form-check-input", "data-key": id("auto"), checked: f.autoOpen, onchange: (e) => { f.autoOpen = e.target.checked; } }),
           h("span", { class: "form-check-label" }, "Open this page on the first Foreman session of the day")),
