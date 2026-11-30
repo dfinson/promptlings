@@ -56,13 +56,18 @@ and component by whether it shortens that path.
   interaction that carries it, as described under
   [Use the medium](#use-the-medium). Prose says what to notice and why it
   matters. A wall of text is the last resort, not the first.
-- Use one table of contents, on the right only. In Starlight, limit the
-  in-page contents to h2 with
-  `tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 2 }`. Hide the
-  left sidebar on a single-page spec, for example with route middleware that
-  sets `starlightRoute.hasSidebar = false`. A multi-page spec may keep a left
-  list of page links only, without heading sublists. Never show a nested
-  outline, and never show the same headings on both sides.
+- Use exactly one table of contents, on the left only. It is a simple,
+  high-level list of pages (or of h2 sections on a single-page spec), never
+  nested. On narrow screens it collapses into the single hamburger menu.
+  There is never a right-hand "On this page" list: in Starlight set
+  `tableOfContents: false`, which also removes the mobile "On this page"
+  dropdown, and keep the left sidebar as the only contents list.
+- Let content use the available width. Never leave a narrow centered column
+  with wide empty gutters. Widen the content area to fill the space beside
+  the left list with modest padding (in Starlight, override
+  `--sl-content-width` and the `.sl-container` margins in `customCss`), and
+  bound only the prose measure so figures, prototypes and product frames span
+  the full width. Inspect at about 1800px wide as well as at 320px.
 - Use few headings. An h2 marks a reader question worth jumping to. Most
   content needs no h3, and h4 is never used to subdivide. An option, rule,
   screen or appendix entry does not get its own heading: use a card, a
@@ -323,11 +328,11 @@ maintained exporter, new app or repository-owned scripts.
 - Use descriptive, visually distinct headings and predictable grouping.
   [NN/g's heading-led scanning research](https://www.nngroup.com/articles/layer-cake-pattern-scanning/)
   supports a readable hierarchy, not a particular decorative theme.
-- Provide stable in-page links. The single right-hand h2 contents list can
-  become an in-flow list on narrow screens.
+- Provide stable in-page links. The single left-hand contents list becomes
+  one hamburger menu on narrow screens.
 - Design the comment space into the page grid from the first layout, not
-  after the content is built. Reserve a narrow comment rail between the
-  prose column and the right-hand contents list, present even when a page has
+  after the content is built. Reserve a narrow comment rail on the right of
+  the bounded prose column, present even when a page has
   no notes, so adding a comment never reflows or covers content. Each
   commentable block (paragraph, list item, caption, component state) aligns
   its affordance and its note marker, such as a count badge, to its own first
@@ -350,7 +355,8 @@ maintained exporter, new app or repository-owned scripts.
   These starting values are not universal conformance thresholds.
 - Use a bounded prose column within a responsive layout, as described in
   [GOV.UK's layout guidance](https://design-system.service.gov.uk/styles/layout/).
-  Figures may extend beyond it. Keep captions and their images together.
+  Bound the prose, not the page: figures and interactive frames extend to the
+  full content width. Keep captions and their images together.
 - Use deliberate type roles, spacing, surfaces and semantic emphasis. Let
   them fit the subject rather than enforcing one house palette. Pair color
   with labels or shape. Avoid decorative card grids and oversized openings.
@@ -435,7 +441,9 @@ For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
 
 Check the page as a reader would. There is exactly one contents list, on the
-right, with h2 entries only. No fact, requirement or rationale is stated twice.
+left, high-level and not nested, collapsing to one hamburger on narrow
+screens, with no right-hand or "On this page" list anywhere. Content fills
+the width beside it with no wide empty gutters. No fact, requirement or rationale is stated twice.
 The opening animation plays once, pauses, replays, holds its final frame and
 starts paused under reduced motion, and the opening carries the whole picture
 without restatement. No paragraph enumerates cases, options, steps, states or

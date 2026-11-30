@@ -12,16 +12,27 @@ import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync
 const base = join(homedir(), ".promptlings", "foreman");
 const talkDir = join(base, "talk");
 const statusDir = join(base, "status");
+const profileDir = join(base, "profiles");
+const settingsFile = join(base, "settings.json");
 const infoFile = join(base, "dashboard.json");
 
-const KEY = /^[a-z0-9.-]{1,200}$/;
+const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
 const MAX_BODY = 4096;
 const MAX_TEXT = 1000;
+const MAX_TARGETS = 5;
 const REPEAT_MS = 15000;
+const REFRESH_MS = 20000;
 const SEND_WAIT_MS = 5000;
 const REMOVABLE = new Set(["superseded head", "PR merged, removable", "PR closed, removable"]);
+const ROLES = ["code-host", "tracker", "deployments", "identity"];
+const COLUMNS = new Set(["todo", "doing", "testing", "accepting", "done", "blocked"]);
 
+const open = (record) => record.state === "open";
+const changeRequest = (status, id) => (Array.isArray(status.changeRequests) ? status.changeRequests : []).find((record) => record && String(record.id) === id);
+const workItem = (status, id) => (Array.isArray(status.workItems) ? status.workItems : []).find((record) => record && String(record.id) === id);
+
+// Each write request names the source role it acts through, how it finds its records and which records qualify.
 const REQUESTS = {
   "refresh": { label: "Refresh all", display: () => "Dashboard: refresh all" },
   "refresh-lane": { label: "Refresh this lane", lane: true, display: (r) => `Dashboard: refresh lane ${r.lane}` },
@@ -31,6 +42,36 @@ const REQUESTS = {
   "recheck-environment": { label: "Recheck environment", display: () => "Dashboard: recheck the environment" },
   "remove-worktree": { label: "Remove worktree", path: true, display: (r) => `Dashboard: remove worktree ${r.path}` },
   "ask": { label: "Ask Foreman", display: (r) => `Dashboard: ${r.text}` },
+  "review": {
+    label: "Review", targets: true, role: "code-host", find: changeRequest,
+    eligible: (record) => open(record) && !record.mine || "it is not an open change request by someone else",
+    display: (r) => `Dashboard: review ${r.targets.join(", ")}`,
+  },
+  "fix": {
+    label: "Fix", targets: true, role: "code-host", find: changeRequest,
+    eligible: (record) => open(record) && record.mine === true || "it is not one of your open change requests",
+    display: (r) => `Dashboard: fix ${r.targets.join(", ")}`,
+  },
+  "merge-when-ready": {
+    label: "Merge when ready", targets: true, role: "code-host", find: changeRequest,
+    eligible: (record) => open(record) && record.mine === true && !record.draft && !record.autoMerge
+      || "it is not one of your open, non-draft change requests without automatic merge",
+    display: (r) => `Dashboard: merge when ready ${r.targets.join(", ")}`,
+  },
+  "verify": {
+    label: "Verify", targets: true, role: "tracker", find: workItem,
+    eligible: (record) => record.column === "testing" && record.verify && typeof record.verify === "object" && record.verify.passed !== true && !record.verify.off
+      || "it is not a work item in Testing that is ready to verify",
+    display: (r) => `Dashboard: verify ${r.targets.join(", ")}`,
+  },
+  "move-to-accepting": {
+    label: "Move to Accepting", target: true, role: "tracker", find: workItem,
+    eligible: (record) => record.column === "testing" && record.verify && record.verify.passed === true
+      || "it is not a work item in Testing whose verification passed",
+    display: (r) => `Dashboard: move ${r.target} to Accepting`,
+  },
+  "daily-update": { label: "Write my update", display: () => "Dashboard: write my daily update" },
+  "setup": { label: "Save setup", setup: true, display: (r) => `Dashboard: save setup for ${r.repo}` },
 };
 
 const session = await joinSession();
@@ -43,6 +84,7 @@ let token = "";
 let startedAt = "";
 let switching = Promise.resolve();
 const recent = new Map();
+const refreshed = new Map();
 
 function note(message) {
   try { Promise.resolve(session.log(`Foreman bridge: ${message}`, { level: "warning", ephemeral: true })).catch(() => {}); } catch {}
@@ -186,7 +228,111 @@ function validate(body) {
   } else if (body.text !== undefined) {
     return `${body.request} takes no text.`;
   }
+  const problem = validateTargets(body, spec, status);
+  if (problem) return problem;
+  if (spec.setup) return validateSetup(body, status);
+  if (body.profile !== undefined || body.pollMinutes !== undefined) return `${body.request} takes no setup.`;
   return "";
+}
+
+function targetList(body) {
+  return body.target !== undefined ? [body.target] : body.targets;
+}
+
+function validateTargets(body, spec, status) {
+  if (!spec.targets && !spec.target) {
+    return body.targets !== undefined || body.target !== undefined ? `${body.request} takes no targets.` : "";
+  }
+  if (spec.target) {
+    if (body.targets !== undefined) return `${spec.label} takes exactly one target.`;
+    if (typeof body.target !== "string") return `${spec.label} needs one target.`;
+  } else {
+    if (body.target !== undefined) return `${spec.label} takes a list of targets.`;
+    if (!Array.isArray(body.targets) || body.targets.length < 1 || body.targets.length > MAX_TARGETS) return `${spec.label} takes 1 to ${MAX_TARGETS} targets.`;
+    if (new Set(body.targets).size !== body.targets.length) return "The targets repeat.";
+  }
+  const sources = Array.isArray(status.sources) ? status.sources : [];
+  for (const id of targetList(body)) {
+    if (typeof id !== "string" || id.length < 1 || id.length > 120 || /[\u0000-\u001f\u007f]/.test(id)) return "A target id is not valid.";
+    const record = spec.find(status, id);
+    if (!record) return `The status file has no record ${id}.`;
+    const eligible = spec.eligible(record);
+    if (eligible !== true) return `${spec.label} cannot act on ${id}: ${eligible}.`;
+    const source = sources.find((entry) => entry && entry.id === record.source);
+    if (!source || source.role !== spec.role) return `${id} does not come from a ${spec.role} source.`;
+    if (source.state !== "available") return `The ${spec.role} source for ${id} is ${source.state || "unknown"}${source.reason ? `: ${source.reason}` : ""}.`;
+    const unsupported = source.unsupported && typeof source.unsupported === "object" ? source.unsupported[body.request] : undefined;
+    if (unsupported) return `${source.tool || source.id} cannot ${spec.label.toLowerCase()}: ${unsupported}.`;
+  }
+  return "";
+}
+
+const plainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const shortText = (value, max = 500) => typeof value === "string" && value.length <= max;
+const minutes = (value) => Number.isInteger(value) && value >= 1 && value <= 120;
+
+// Setup is the only request the bridge writes for, and it writes only the profile and pollMinutes.
+function validateSetup(body, status) {
+  const profile = body.profile;
+  if (!plainObject(profile)) return "Setup needs a profile.";
+  const allowed = new Set(["roles", "columns", "preview", "autoOpen"]);
+  for (const key of Object.keys(profile)) if (!allowed.has(key)) return `The profile has an unknown field ${key}.`;
+  if (!plainObject(profile.roles)) return "The profile needs roles.";
+  const tools = Array.isArray(status.setup?.tools) ? status.setup.tools : [];
+  // A mapped tool that is temporarily disconnected keeps its mapping; only new choices must be connected now.
+  let savedRoles = {};
+  try {
+    const saved = JSON.parse(readFileSync(join(profileDir, `${body.repo}.json`), "utf8"));
+    if (plainObject(saved?.roles)) savedRoles = saved.roles;
+  } catch {}
+  for (const [role, choice] of Object.entries(profile.roles)) {
+    if (!ROLES.includes(role)) return `Unknown role ${role}.`;
+    if (!plainObject(choice)) return `The ${role} role is not valid.`;
+    if (typeof choice.tool !== "string") return `The ${role} role needs a tool, or an empty one.`;
+    const kept = plainObject(savedRoles[role]) && savedRoles[role].tool === choice.tool;
+    if (choice.tool && !kept) {
+      const tool = tools.find((entry) => entry && entry.id === choice.tool);
+      if (!tool || !Array.isArray(tool.roles) || !tool.roles.includes(role)) return `${choice.tool} is not a connected tool that can fill ${role}.`;
+    }
+    if (choice.scope !== undefined && !shortText(choice.scope)) return `The ${role} scope is not valid.`;
+    if (choice.everyMin !== undefined && !minutes(choice.everyMin)) return `The ${role} interval must be 1 to 120 minutes.`;
+  }
+  if (profile.columns !== undefined) {
+    if (!plainObject(profile.columns)) return "The column mapping is not valid.";
+    for (const [state, column] of Object.entries(profile.columns)) {
+      if (state.length > 120 || !COLUMNS.has(column)) return `The column for ${state.slice(0, 120)} is not valid.`;
+    }
+  }
+  if (profile.preview !== undefined) {
+    const preview = profile.preview;
+    if (!plainObject(preview)) return "The preview settings are not valid.";
+    for (const key of ["install", "start", "cwd", "portVar", "ready"]) {
+      if (preview[key] !== undefined && !shortText(preview[key])) return `The preview ${key} is not valid.`;
+    }
+    if (preview.timeoutSec !== undefined && !(Number.isInteger(preview.timeoutSec) && preview.timeoutSec >= 5 && preview.timeoutSec <= 600)) return "The preview timeout must be 5 to 600 seconds.";
+    if (preview.pages !== undefined && !(Array.isArray(preview.pages) && preview.pages.length <= 10 && preview.pages.every((page) => shortText(page, 200)))) return "The preview pages are not valid.";
+  }
+  if (profile.autoOpen !== undefined && typeof profile.autoOpen !== "boolean") return "Auto-open must be on or off.";
+  if (body.pollMinutes !== undefined && !minutes(body.pollMinutes)) return "The polling interval must be 1 to 120 minutes.";
+  return "";
+}
+
+function writeJson(path, value) {
+  mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  renameSync(temporary, path);
+}
+
+function saveSetup(body) {
+  writeJson(join(profileDir, `${body.repo}.json`), { schema: 1, savedAt: new Date().toISOString(), ...body.profile });
+  if (body.pollMinutes === undefined) return;
+  let settings = {};
+  try {
+    const current = JSON.parse(readFileSync(settingsFile, "utf8"));
+    if (plainObject(current)) settings = current;
+  } catch {}
+  writeJson(settingsFile, { ...settings, pollMinutes: body.pollMinutes });
 }
 
 function compose(body) {
@@ -194,9 +340,13 @@ function compose(body) {
   const lines = ["[Foreman dashboard request]", `request: ${body.request}`, `repo: ${body.repo}`];
   if (body.lane) lines.push(`lane: ${body.lane}`);
   if (body.path) lines.push(`path: ${body.path}`);
+  if (spec.targets || spec.target) lines.push(`targets: ${targetList(body).join(", ")}`);
   if (body.request === "ask") {
     lines.push("The user wrote this in the Foreman dashboard's Ask Foreman box:");
     for (const line of body.text.trim().split(/\r?\n/)) lines.push(`> ${line}`);
+  } else if (spec.setup) {
+    lines.push(`The user saved Setup in the Foreman dashboard. The profile is at ${join(profileDir, `${body.repo}.json`)}.`);
+    if (body.pollMinutes !== undefined) lines.push(`pollMinutes is now ${body.pollMinutes} in ${settingsFile}.`);
   } else {
     lines.push(`The user pressed "${spec.label}" in the Foreman dashboard.`);
   }
@@ -258,12 +408,31 @@ async function handle(request, response) {
   }
   const now = Date.now();
   for (const [key, at] of recent) if (now - at > REPEAT_MS) recent.delete(key);
-  const key = [body.request, body.repo, body.lane || "", body.path || "", body.text || ""].join("\u0000");
-  if (recent.has(key)) {
+  if (body.request === "refresh") {
+    const last = refreshed.get(body.repo) || 0;
+    if (now - last < REFRESH_MS) {
+      reply(response, 429, { error: "Foreman refreshed this repository moments ago.", retryAt: new Date(last + REFRESH_MS).toISOString() }, corsOrigin);
+      return;
+    }
+  }
+  const extra = body.target ?? body.targets ?? (body.profile ? [body.profile, body.pollMinutes] : "");
+  const key = [body.request, body.repo, body.lane || "", body.path || "", body.text || "", JSON.stringify(extra)].join("\u0000");
+  const setup = Boolean(REQUESTS[body.request].setup);
+  // Setup saves are idempotent and must always land, so an A, B, A sequence is never dropped as a repeat.
+  if (!setup && recent.has(key)) {
     reply(response, 200, { sent: true, repeated: true, at: new Date(recent.get(key)).toISOString() }, corsOrigin);
     return;
   }
-  recent.set(key, now);
+  if (setup) {
+    try {
+      saveSetup(body);
+    } catch (error) {
+      reply(response, 500, { error: `Could not save Setup: ${error?.message || error}` }, corsOrigin);
+      return;
+    }
+  }
+  if (!setup) recent.set(key, now);
+  if (body.request === "refresh") refreshed.set(body.repo, now);
   const message = compose(body);
   const sending = session.send({ prompt: message.prompt, displayPrompt: message.displayPrompt, mode: "immediate" });
   let timer;
@@ -274,7 +443,9 @@ async function handle(request, response) {
     else reply(response, 202, { sent: false, waiting: true }, corsOrigin);
   } catch (error) {
     recent.delete(key);
-    reply(response, 502, { error: error?.message || "Could not send to the Foreman session." }, corsOrigin);
+    if (body.request === "refresh") refreshed.delete(body.repo);
+    const reason = error?.message || "Could not send to the Foreman session.";
+    reply(response, 502, { error: REQUESTS[body.request].setup ? `Setup was saved, but the Foreman session was not told: ${reason}` : reason }, corsOrigin);
   } finally {
     clearTimeout(timer);
   }
@@ -307,6 +478,7 @@ async function deactivate() {
   port = 0;
   token = "";
   recent.clear();
+  refreshed.clear();
   if (closing) await new Promise((resolveClose) => closing.close(() => resolveClose()));
 }
 

@@ -79,9 +79,12 @@ For writing-only work:
    question, option, step and tab in descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
-   descriptive slugs. Use one right-hand contents list of h2
-   sections, no left-hand page outline and few headings; subtopics become
-   cards or steps, not nested headings. Design the comment rail into the
+   descriptive slugs. Use exactly one contents list: a simple, high-level,
+   non-nested list on the left, which becomes one hamburger on mobile. Never
+   add a right-hand "On this page" list or any second contents list. Use few
+   headings; subtopics become cards or steps, not nested headings. Let
+   content fill the width beside the list: no narrow centered column or wide
+   empty gutters, with only the prose measure bounded. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
    sit there, aligned to the block, never inline with or over the text.
    Close with one line naming the open decision, not a recap.
@@ -131,13 +134,28 @@ rules. Give every locally served site the Share button that reference
 describes, and watch its request folder.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
-an attached watcher wakes you, you revise, rebuild, reply on the note and
-re-arm, as that reference describes. If the host cannot wake on an attached
-process exit, or the user prefers to batch comments, read the store on prompt
-and on resume instead. With several reviewers or a shared round,
-read the store when the user asks and when resuming or revising the spec,
-reporting how many items arrived since the last read. Watching live is opt-in
-there, and you do not revise while the round is open unless the user asks.
+arm the attached watcher no later than the server and keep it armed while the
+review is open. It waits recursively on the whole store, so notes and
+question answers both wake it; prove it once with the probe that reference
+describes. Answer "was it saved?" from the store or its APIs, never from the
+page or browser storage. It wakes you, and with it stopped you revise when needed,
+reply, record the comment and your reply in `handled.json` and re-arm, as that
+reference describes. Also read the store against `handled.json` at the start
+of every turn, before acting on the chat message, and confirm the watcher is
+armed before ending any turn. Reply to every new note, thread reply, answer
+reply and explained answer in the turn you read it, including questions that
+need only an answer. If the host cannot wake on an attached process exit,
+keep the per-turn read without the watcher. If the user prefers to batch
+comments, report and defer them each turn and handle them when asked.
+Opening a share starts a shared round: the watcher keeps watching share
+requests, which are acted on when they arrive, and watches comments only if
+the user opts in, deferring them. When the round ends, report the deferred
+count and ask whether to incorporate. A lapsed tunnel ends the round like
+Stop, so check its recorded expiry at each turn start. With several
+reviewers or a shared round, read the store when the user asks and when
+resuming or revising the spec, reporting how many notes and answers are in neither list
+of `handled.json`, and do not revise or post dispositions while the round is open unless
+the user asks.
 
 Reviewers annotate passages or discuss a screen where the issue occurs.
 Question answers use their own option or discussion UI, not manufactured
