@@ -42,8 +42,8 @@ Promptlings checkout, take precedence in their own repository.
    `design-writing` and the `spec-delivery` specification template. Brief it
    with a spec workspace directory, not a file path: source in session
    artifacts (or the user's chosen system), build dependencies and output
-   under the host's external artifact location. Require the Astro Starlight
-   site with
+   under the host's external artifact location. Require the Hugo spec site
+   with
    `spec-delivery`'s `references/collaborative-review.md` (commenting on).
    Only the user, or a tracker template the user's work requires, can change
    that format. Required end-to-end behavior goes in as planned journeys in

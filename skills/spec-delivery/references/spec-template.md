@@ -37,7 +37,8 @@ condition fails, use the [full shape](#full-shape) and keep every block that
 passes the removal test under [Approval checks](#approval-checks). Investigate
 an uncertain condition rather than choosing the full shape to be safe.
 
-Use a visual-led MDX source set on Astro Starlight by default, following
+Use a visual-led Markdown source set with Hugo shortcodes, built by Hugo with
+Starlight's look carried over, by default, following
 [the document guidance](../../design-writing/references/html-specifications.md),
 unless the user, or a tracker template the user's work requires, specifies
 another format. A delegating agent's brief sets the location only; a path or
@@ -104,10 +105,10 @@ stays unknown rather than being invented.
 ### Bounded-correction shape
 
 Each section is a sentence or two unless a short list is clearer. A page this
-short has no contents list: keep `tableOfContents: false` as every
-specification does, and also hide the left sidebar (route middleware that sets
-`starlightRoute.hasSidebar = false`) instead of carrying the list the full
-shape requires.
+short has no contents list: leave the right-hand list off as every
+specification does (no `toc: true`), and also hide the left sidebar
+(`sidebar: { hide: true }` in the page's front matter) instead of carrying the
+list the full shape requires.
 
 ```markdown
 # <Meaningful outcome>

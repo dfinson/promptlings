@@ -13,7 +13,9 @@ and any requested review cycle. Load `references/collaborative-review.md` for
 every human specification site: commenting is always on, and sharing or
 feedback incorporation follows its contract.
 Before reviewing a specification's content or requesting its approval, check
-its artifact contract. The required format is MDX on Astro Starlight unless
+its artifact contract. The required format is a Markdown source set with Hugo
+shortcodes, built by Hugo with Starlight's look carried over, as design-writing's
+visual specification guidance describes, unless
 the user, or a tracker template the user's work requires, chose another. For
 the reading site, check a locally served build of the reviewed revision,
 working commenting (the comment control renders and the feedback store is
@@ -24,6 +26,12 @@ user-chosen conversation-only or tracker format, check that destination's own
 contract and comment mechanism. A nonconforming deliverable is a finding that
 blocks approval. A path chosen by a delegating agent never changes the
 required format.
+Never gate a spec-site build on local free memory. When the host's environment
+memory records an approved remote build runner, the site may be built there:
+copy the static output back, serve it locally with commenting unchanged, then
+tear the remote resource down and confirm with the provider's list command that
+it is gone. Otherwise build locally. Runner specifics stay in environment
+memory, not in this skill.
 Collaboration is specification work, not product implementation authority.
 This applies even when this delivery skill was loaded by a caller. Do not turn
 "before implementation" or "implementation-ready" into a request for an execution
