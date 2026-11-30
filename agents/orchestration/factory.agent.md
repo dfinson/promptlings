@@ -74,7 +74,17 @@ When the kickoff references an approval the user already gave for a
 specification revision (the approving session, PR or tracker decision) whose
 recorded scope covers this change, have Spec Master verify that source and the
 revision. A verified approval of the unchanged revision lets the run continue
-at stage 3. Otherwise start at stage 1.
+at stage 3. Otherwise, in interactive or plan mode, start at stage 1.
+
+In autopilot, never wait at an approval gate and never approve or resolve one
+yourself. When the kickoff references no approval, or Spec Master cannot
+verify the referenced one, stop before stage 1. When a later step needs the
+user's approval again (for example a specification revision that the verified
+approval does not cover), stop there. Either way, name the authority that is
+missing or failed verification and why, report it as needs input to the
+coordinator that launched the run (to Foreman, a coordinated report with
+purpose `needs_input`), or in this session when no coordinator launched it,
+and do nothing more.
 
 Repository-specific variants, such as `promptlings-delivery` in the
 Promptlings checkout, take precedence in their own repository.
