@@ -140,25 +140,34 @@ Record the source-to-build mapping and review-round identifier. Schema versions,
 build times and a mutable URL are not reviewed-version identities.
 
 Use existing collaboration integrations in the spec's external workspace. For
-Starlight, starlight-annotations provides quote-anchored notes, replies, an
-overview and server-backed storage, served by a small local server for the site
-and its feedback routes. Verify the installed version and its storage and auth
-adapter. Do not invent exports, assume browser-local storage is shared, or copy
-a task-specific server into Promptlings. Question answers and screen
-discussions may use purpose-built components that write to the same store.
+the Hugo spec site, starlight-annotations provides quote-anchored notes,
+replies, an overview and server-backed storage, served by a small local server
+for the site and its feedback routes. Its browser client is plain DOM
+JavaScript and its server has no framework dependency, so it runs without
+Astro. Verify the installed version and its storage and auth adapter. Do not
+invent exports, assume browser-local storage is shared, or copy a task-specific
+server into Promptlings. Question answers and screen discussions may use
+purpose-built components that write to the same store.
 
-A verified local setup (starlight-annotations 0.5.1, Starlight 0.43): one
-`node:http` server passes requests to `createAnnotationsHandler` with
-`fsStorage` pointed at the recorded store (through `toNodeMiddleware`), and
-everything it does not handle falls through to a static server for the build
-output. A single local reviewer uses `staticAuth` with the owner's name, so
-there is no sign-in. Notes are one JSON file per page, keyed by the URL path
+A verified local setup (starlight-annotations 0.5.1, Hugo 0.170 extended):
+copy the package's client source under the site's `assets` and replace its
+`virtual:starlight-annotations/config` import with a small `config.js` shim
+(API backend at `/_annotations`, the `.sl-markdown-content` content selector,
+an exclude list for page chrome, English labels). A head partial bundles the
+client with Hugo's `js.Build`, and the All comments page also loads the
+overview script. The client imports `micromark`, so run `npm ci` before Hugo,
+with real `node_modules` rather than a directory junction, which `js.Build`
+does not resolve through. One `node:http` server passes requests to
+`createAnnotationsHandler` with `fsStorage` pointed at the recorded store
+(through `toNodeMiddleware`), and everything it does not handle falls through
+to a static server for Hugo's `public` output. A single local reviewer uses
+`staticAuth` with the owner's name, so there is no sign-in. Notes are one JSON file per page, keyed by the URL path
 without its trailing slash (the home page is `index`). The API lives under
 `/_annotations`; threads are flat, so a reply targets the root note ID. Writes
 must come from the served origin, so bind and browse on `127.0.0.1`
 consistently rather than mixing in `localhost`. Serve only through this
-server: a leftover `astro preview` on the same port answers instead and looks
-like a broken site. Stop it by its owned process ID.
+server: a leftover preview or static server on the same port answers instead
+and looks like a broken site. Stop it by its owned process ID.
 
 Snapshot each distinct build's pages, keyed by a hash of their contents, beside
 the store (not in the build output), so every note can be read against the

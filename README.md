@@ -221,8 +221,8 @@ repair, installation or promotion.
 
 ### Specifications and delivery
 
-Human-facing specifications default to a visual-led MDX source set on Astro
-Starlight, built as a locally served reading site.
+Human-facing specifications default to a visual-led Markdown source set built
+by Hugo with Starlight's look carried over, as a locally served reading site.
 Other proposals and media approval briefings retain standalone HTML.
 Only a conversation-only request or format from the user, or a tracker
 template the user's work requires, changes this; a delegating agent's brief

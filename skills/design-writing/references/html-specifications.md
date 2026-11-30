@@ -16,10 +16,21 @@ or exact-byte hashes. Regenerate after changes rather than independently
 editing two proposals. Approval identifies the version actually reviewed.
 The reading copy is not a second plan or an execution manifest.
 
-Specifications default to MDX on Astro Starlight, built as a static site and
-served locally. Use bundled assets and installed, version-pinned libraries,
-not runtime CDNs. Static HTTP serving is not a feedback backend and root-relative
-site paths do not imply that the output opens through `file://`.
+Specifications default to a Markdown source set with Hugo shortcodes, built as
+a static site by Hugo and served locally. Hugo is pinned per site through the
+npm `hugo-extended` package. Starlight's look (header, sidebar, tabs, asides,
+code frames, fonts and widths) is carried over as Hugo templates, CSS and fonts
+under Starlight's MIT license, with no Hugo theme underneath. Reuse the stored
+Hugo spec-site template at the durable location the host's environment memory
+records. When none exists, derive one once: take the plain CSS from the pinned
+`@astrojs/starlight` package's `dist/style`, take the compiled component CSS
+and markup fragments from a one-time build of a minimal Starlight page, keep
+Starlight's license notice, then record the template's location in environment
+memory. Interactive components are Hugo shortcodes plus plain JavaScript
+bundled with Hugo's `js.Build`. Use bundled assets and installed,
+version-pinned libraries, not runtime CDNs. Static HTTP serving is not a
+feedback backend and root-relative site paths do not imply that the output
+opens through `file://`.
 
 Only the user-level overrides named at the top of this reference change these
 defaults. Non-specification proposals and media
@@ -59,15 +70,16 @@ and component by whether it shortens that path.
 - Use at most one table of contents, on the left only. It is a simple,
   high-level list of pages (or of h2 sections on a single-page spec), never
   nested. On narrow screens it collapses into the single hamburger menu.
-  There is never a right-hand "On this page" list: in Starlight set
-  `tableOfContents: false`, which also removes the mobile "On this page"
-  dropdown, and keep the left sidebar as the only contents list. A bounded
-  correction has no contents list: also hide the left sidebar, for example
-  with route middleware that sets `starlightRoute.hasSidebar = false`.
+  There is never a right-hand "On this page" list: the stored template shows
+  it only when a page sets `toc: true` in front matter, and a specification
+  never does, so the mobile "On this page" dropdown is gone too. Keep the left
+  sidebar as the only contents list. A bounded correction has no contents
+  list: also hide the left sidebar with `sidebar: { hide: true }` in the
+  page's front matter.
 - Let content use the available width. Never leave a narrow centered column
   with wide empty gutters. Widen the content area to fill the space beside
-  the left list with modest padding (in Starlight, override
-  `--sl-content-width` and the `.sl-container` margins in `customCss`), and
+  the left list with modest padding (in the site CSS, override the carried-over
+  `--sl-content-width` and the `.sl-container` margins), and
   bound only the prose measure so figures, prototypes and product frames span
   the full width. Inspect at about 1800px wide as well as at 320px.
 - Use few headings. An h2 marks a reader question worth jumping to. Most
@@ -170,8 +182,11 @@ A spec is a product people use, not a word-processor document rendered to
 HTML. Decide how the reader will absorb each part, then choose the element
 that serves it.
 
-Start from Starlight, its documented configuration and a coherent theme
-plugin. Add purpose-built components where library components do not present
+Start from the stored Hugo spec-site template, its carried-over Starlight
+components (asides through Markdown alerts, tabs, code frames) and its design
+tokens. Write asides as alerts such as `> [!NOTE]`, `> [!TIP]`,
+`> [!WARNING]` (Starlight's caution) or `> [!CAUTION]` (Starlight's danger);
+Starlight's `:::note` syntax renders as literal text in Hugo. Add purpose-built shortcodes where those components do not present
 the content well. Build them in the spec's external workspace, style them with
 the site's design tokens and reuse them across pages. They are designed parts
 of the page. Do not patch library output with ad hoc CSS overrides, rehype
@@ -200,8 +215,8 @@ by the shape of the content, not by formula:
   by clicking the highlighted control on the screen, with arrow keys or through
   a thumbnail filmstrip. Show the position and allow zoom. Never auto-advance.
 - **Image set** for unordered views: a manual gallery with captions, visible
-  position, keyboard arrows, thumbnails and zoom (for example
-  `starlight-image-zoom`).
+  position, keyboard arrows, thumbnails and zoom (a purpose-built shortcode
+  or a version-pinned library).
 - **Scenario switcher** for cases, scenarios and failure modes: a segmented
   control or tabs that swap one shared frame between cases, each with a
   one-line outcome. Never a paragraph per case.

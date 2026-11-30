@@ -81,8 +81,8 @@ grants no product or approval writes and promises no measured savings.
    with exact intake, the scout's working brief and evidence-index locator when
    available, plus a spec workspace directory, not a file path: source in session
    artifacts (or the user's chosen system), build dependencies and output
-   under the host's external artifact location. Require the Astro Starlight
-   site with
+   under the host's external artifact location. Require the Hugo spec site
+   with
    `spec-delivery`'s `references/collaborative-review.md` (commenting on).
    Only the user, or a tracker template the user's work requires, can change
    that format. Required end-to-end behavior goes in as planned journeys in

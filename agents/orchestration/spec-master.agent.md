@@ -61,9 +61,9 @@ For writing-only work:
    from a length target, and the full shape keeps everything that passes.
 3. Use a guide-level explanation to make the experience, mechanism and rationale
    understandable, then reference-level detail where precise contracts matter.
-   Follow design-writing's visual specification guidance. Use MDX on Astro
-   Starlight by default, built as a locally served reading site from one
-   authoritative source set. Only the user, or a tracker template the user's
+   Follow design-writing's visual specification guidance. Use Markdown with
+   Hugo shortcodes by default, built by Hugo with Starlight's look carried
+   over as a locally served reading site from one authoritative source set. Only the user, or a tracker template the user's
    work requires, can change that format. A delegating brief sets the
    location only; a file path or extension in it is not a format request.
    Design the page deliberately with purpose-built components, contrast-checked tokens
