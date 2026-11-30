@@ -38,16 +38,27 @@ For writing-only work:
    for informed review, not an execution manifest. An "implementation-ready"
    label alone does not require file inventories, commands or gate metadata.
 2. Establish the intended outcome and exact behavior change before drafting.
-   Describe the existing condition's cases, which case changes, and which
-   remain unchanged. Investigate feasibility where it affects the proposal.
-   A source-established result is a fact, not a human decision. Keep unresolved
-   choices explicit and add no unspecified feature semantics or prerequisites.
+   Identify which cases change and which preserved behaviors a reviewer could
+   reasonably fear the change breaks. Do not enumerate unchanged cases nobody
+   would expect to change. When the change makes a state newly reachable, say
+   what the user sees there.
+   Investigate feasibility where it affects the proposal.
+   A source-established result is a fact, not a human decision: state it once
+   and keep its proof (traces, negative checks, fixture lines) in the
+   conversation unless the reader needs it to trust a consequential claim.
+   A source citation stays with the fact. Keep unresolved choices explicit and add no unspecified
+   feature semantics or prerequisites.
    Synthesize the smallest coherent mechanism using existing capabilities
    before writing the proposal. Separate the selected implementation contract
    from the complete opportunity catalogue, optional experiments and policy
    choices. A request to cover everything discovered does not select every
-   opportunity for implementation. Recommend a bounded change and preserve
-   unselected opportunities as reference, not an implied backlog.
+   opportunity for implementation. Recommend a bounded change. Mention
+   unselected opportunities in the conversation, and put a catalogue in the
+   specification only when the request asks for one, as reference rather than
+   an implied backlog. Then choose the shape in spec-template.md: the
+   bounded-correction shape when all of its conditions hold, otherwise the
+   full shape. Brevity comes from that choice and the removal test, never
+   from a length target, and the full shape keeps everything that passes.
 3. Use a guide-level explanation to make the experience, mechanism and rationale
    understandable, then reference-level detail where precise contracts matter.
    Follow design-writing's visual specification guidance. Use MDX on Astro
@@ -61,27 +72,31 @@ For writing-only work:
    static/print reading. Invoke technical-illustration to make consequential
    visual choices and mechanisms judgeable before implementation. Many specs
    are read each day. Treat the page as an HTML, CSS and JavaScript
-   application, not static text with figures: convert every passage that
-   enumerates cases, options, steps, states or variants into the interaction
-   that carries it (switcher, playground, simulated terminal or screen,
-   scrubbable sequence, option cards with live consequence), keep each
+   application, not static text with figures: when a sentence or short list
+   cannot carry a set of cases, options, steps, states or variants, convert
+   it into the interaction that carries it (switcher, playground, simulated
+   terminal or screen, scrubbable sequence, option cards with live
+   consequence), keep each
    requirement's one-sentence statement visible, and use prose only to say
    what to notice. Product frames are true to form, built from the product's
    real styles, output and captures, never a lookalike, and presented at
    their best: styled terminals, considered states and one token set across
    the spec's own components, never bare defaults.
-   The opening screen carries the whole proposal (outcome, an animation that
-   plays the proposed change once and holds its final frame, selected change,
-   decision sought and scope) and nothing later repeats it.
+   In the full shape, the opening screen carries the whole proposal (outcome,
+   an animation that plays the proposed change once and holds its final
+   frame, selected change, decision sought and scope) and nothing later
+   repeats it. A bounded correction opens with the reported problem, then the
+   expected behavior with that animation.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Supply only the background this audience needs,
    use complete connected sentences and name every requirement, decision,
    question, option, step and tab in descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
-   descriptive slugs. Use exactly one contents list: a simple, high-level,
-   non-nested list on the left, which becomes one hamburger on mobile. Never
-   add a right-hand "On this page" list or any second contents list. Use few
+   descriptive slugs. Use at most one contents list: a simple, high-level,
+   non-nested list on the left, which becomes one hamburger on mobile. A
+   bounded correction has none, so hide the sidebar. Never add a right-hand
+   "On this page" list or any second contents list. Use few
    headings; subtopics become cards or steps, not nested headings. Let
    content fill the width beside the list: no narrow centered column or wide
    empty gutters, with only the prose measure bounded. Design the comment rail into the
@@ -106,7 +121,8 @@ For writing-only work:
    The reader must also know exactly what "implement it" would authorize.
    Check that acceptance demonstrates the selected change rather than
    introducing a general framework to verify every opportunity. More visual
-   polish or navigation cannot repair an oversized commitment.
+   polish or navigation cannot repair an oversized commitment. Apply the
+   template's removal test to every block before presenting.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
    and write each required journey in its record form: entry point, tool,
    environment and cost, steps, expected result and failure cases. Leave

@@ -51,17 +51,19 @@ and component by whether it shortens that path.
   bookkeeping and padding. It never removes a required constraint, decision,
   failure case or acceptance condition.
 - Show before telling. The page is an HTML, CSS and JavaScript application,
-  not static text with figures. Convert every passage that has a shape
-  (cases, options, flags, steps, states, variants, sorted items) into the
-  interaction that carries it, as described under
+  not static text with figures. When a sentence or short list cannot carry
+  shaped content (cases, options, flags, steps, states, variants, sorted
+  items), convert it into the interaction that carries it, as described under
   [Use the medium](#use-the-medium). Prose says what to notice and why it
   matters. A wall of text is the last resort, not the first.
-- Use exactly one table of contents, on the left only. It is a simple,
+- Use at most one table of contents, on the left only. It is a simple,
   high-level list of pages (or of h2 sections on a single-page spec), never
   nested. On narrow screens it collapses into the single hamburger menu.
   There is never a right-hand "On this page" list: in Starlight set
   `tableOfContents: false`, which also removes the mobile "On this page"
-  dropdown, and keep the left sidebar as the only contents list.
+  dropdown, and keep the left sidebar as the only contents list. A bounded
+  correction has no contents list: also hide the left sidebar, for example
+  with route middleware that sets `starlightRoute.hasSidebar = false`.
 - Let content use the available width. Never leave a narrow centered column
   with wide empty gutters. Widen the content area to fill the space beside
   the left list with modest padding (in Starlight, override
@@ -75,11 +77,16 @@ and component by whether it shortens that path.
 - Put status, version, owner and review round in a one-line header, not a
   metadata block, badge row or color legend.
 
-The opening screen carries the whole picture: a title, a one-sentence outcome,
+For a full specification, the opening screen carries the whole picture: a
+title, a one-sentence outcome,
 an animated key visual that plays the proposed change (see
 [Open with the proposal in motion](#open-with-the-proposal-in-motion)), the
 selected change in three steps or fewer, the decision sought, and a compact
-in-scope and out-of-scope pair. Nothing later repeats it. The animation is a
+in-scope and out-of-scope pair. Nothing later repeats it. A bounded
+correction, as spec-delivery's
+[template](../../spec-delivery/references/spec-template.md#bounded-correction-shape)
+defines it, instead opens with the reported problem and the expected behavior
+with its animation. The animation is a
 framed component, not an oversized hero banner. Avoid decorative card grids
 and marketing copy.
 
@@ -90,16 +97,18 @@ cards or disclosures.
 Lead with the selected outcome and actual decision sought. Omit redundant
 "not implemented or approved" disclaimers and internal investigation labels.
 Engineering
-synthesis comes before presentation: preserve the complete opportunity
-catalogue as reference without making it the implementation contract.
+synthesis comes before presentation: when the request asks for the complete
+opportunity catalogue, preserve it as reference without making it the
+implementation contract. Otherwise unselected opportunities belong in the
+conversation, not the specification.
 The main path explains the smallest sufficient mechanism, preserved behavior
 and acceptance. Layout, figures and interactions do not justify larger scope.
 Build substantial proposals
 around visual explanations of the problem, mechanism, important states and
 consequential choices. Invoke `technical-illustration` for these figures.
 A proposed interface needs representative screens before implementation.
-Nonvisual work may benefit from sequences or comparisons. A genuinely brief
-change can stay brief and still opens with its proposal animation.
+Nonvisual work may benefit from sequences or comparisons. A bounded
+correction stays brief and still shows its proposal animation.
 
 Name every requirement, decision, question, option, scenario, step, tab,
 card and section in words that say what it is, such as "Keep edited files"
@@ -223,8 +232,9 @@ reduced-motion mode. Print and no-JS rendering show every step, branch, screen,
 state and option expanded.
 
 Keep prose next to a component to two sentences on what to notice. A paragraph
-over about four lines on screen, or any paragraph that enumerates cases,
-options, steps, states or variants, is a defect to convert. A narrative user
+over about four lines on screen, or one enumerating more cases, options,
+steps, states or variants than a single sentence holds, is a defect to
+convert. A narrative user
 journey becomes the opening animation or a screen journey.
 
 Condensing never hides the contract. The one-sentence statement of every
@@ -328,8 +338,8 @@ maintained exporter, new app or repository-owned scripts.
 - Use descriptive, visually distinct headings and predictable grouping.
   [NN/g's heading-led scanning research](https://www.nngroup.com/articles/layer-cake-pattern-scanning/)
   supports a readable hierarchy, not a particular decorative theme.
-- Provide stable in-page links. The single left-hand contents list becomes
-  one hamburger menu on narrow screens.
+- Provide stable in-page links. The left-hand contents list, when present,
+  becomes one hamburger menu on narrow screens.
 - Design the comment space into the page grid from the first layout, not
   after the content is built. Reserve a narrow comment rail on the right of
   the bounded prose column, present even when a page has
@@ -440,14 +450,17 @@ desktop and narrow widths, including 320px, and inspect print output.
 For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
 
-Check the page as a reader would. There is exactly one contents list, on the
+Check the page as a reader would. There is at most one contents list, on the
 left, high-level and not nested, collapsing to one hamburger on narrow
-screens, with no right-hand or "On this page" list anywhere. Content fills
-the width beside it with no wide empty gutters. No fact, requirement or rationale is stated twice.
-The opening animation plays once, pauses, replays, holds its final frame and
-starts paused under reduced motion, and the opening carries the whole picture
-without restatement. No paragraph enumerates cases, options, steps, states or
-variants. Every product frame matches a real capture apart from the proposed
+screens, with no right-hand or "On this page" list anywhere, and a bounded
+correction has none. Content fills the width with no wide empty gutters. No
+fact, requirement or rationale is stated twice. The proposal animation plays
+once, pauses, replays, holds its final frame and starts paused under reduced
+motion. A full specification's opening carries the whole picture without
+restatement. A bounded correction opens with the problem, then the expected
+behavior with its animation. No paragraph enumerates more cases, options,
+steps, states or variants than one sentence holds. Every product frame
+matches a real capture apart from the proposed
 change. Each rendered diagram is legible with sufficient contrast in both
 appearances. Every component works by keyboard and prints expanded. No
 title, chip, badge, id, anchor or URL fragment on the built page carries a
