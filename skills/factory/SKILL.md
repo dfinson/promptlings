@@ -112,8 +112,9 @@ grants no product or approval writes and promises no measured savings.
    unsupported scope growth. Keep advisory findings and optional notes in
    the review conversation, not the specification, acceptance criteria or an
    implied backlog. They do not trigger revision or another review round
-   unless the user selects them. The revised opening must state the reported
-   problem and expected behavior, and each added obligation must be necessary
+   unless the user selects them. The revised opening must give the product
+   context, then state the reported problem and expected behavior, and each
+   added obligation must be necessary
    for the selected outcome. Require the reviewer's self-check against
    `intent-alignment`: the combined asks must still serve the original problem,
    not merely make the latest specification internally consistent. When the user asks for team review, run Spec Master's

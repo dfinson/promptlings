@@ -77,7 +77,12 @@ and component by whether it shortens that path.
 - Put status, version, owner and review round in a one-line header, not a
   metadata block, badge row or color legend.
 
-For a full specification, the opening screen carries the whole picture: a
+Every specification starts, under the one-line header, with the product
+context spec-delivery's
+[template](../../spec-delivery/references/spec-template.md) requires: two to
+four plain sentences on the product, its users, what the change means for
+them and the business reason, before any cause, code or mechanism. For a
+full specification, the opening screen then carries the whole picture: a
 title, a one-sentence outcome,
 an animated key visual that plays the proposed change (see
 [Open with the proposal in motion](#open-with-the-proposal-in-motion)), the
@@ -85,8 +90,8 @@ selected change in three steps or fewer, the decision sought, and a compact
 in-scope and out-of-scope pair. Nothing later repeats it. A bounded
 correction, as spec-delivery's
 [template](../../spec-delivery/references/spec-template.md#bounded-correction-shape)
-defines it, instead opens with the reported problem and the expected behavior
-with its animation. The animation is a
+defines it, instead follows the product context with the reported problem and
+the expected behavior with its animation. The animation is a
 framed component, not an oversized hero banner. Avoid decorative card grids
 and marketing copy.
 
@@ -456,10 +461,13 @@ screens, with no right-hand or "On this page" list anywhere, and a bounded
 correction has none. Content fills the width with no wide empty gutters. No
 fact, requirement or rationale is stated twice. The proposal animation plays
 once, pauses, replays, holds its final frame and starts paused under reduced
-motion. A full specification's opening carries the whole picture without
-restatement. A bounded correction opens with the problem, then the expected
-behavior with its animation. No paragraph enumerates more cases, options,
-steps, states or variants than one sentence holds. Every product frame
+motion. Every specification opens with the product context (product, users,
+what the change means for them, business reason) before any cause, code or
+mechanism. A full specification's opening carries the whole picture without
+restatement. A bounded correction follows the product context with the
+problem, then the expected behavior with its animation. No paragraph
+enumerates more cases, options, steps, states or variants than one sentence
+holds. Every product frame
 matches a real capture apart from the proposed
 change. Each rendered diagram is legible with sufficient contrast in both
 appearances. Every component works by keyboard and prints expanded. No
