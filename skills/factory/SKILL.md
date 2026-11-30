@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Run the delivery factory for a change, from specification through review, implementation and sparring until green, to an open pull request. Use when asked to take a change end to end with Spec Master and Sparring Partner. A thin composition of existing agents and skills; it adds no process of its own.
+description: Run the delivery factory for a change, with conditional economical evidence scouting before specification, then review, implementation and sparring until green, to an open pull request. Use when asked to take a change end to end with Spec Master and Sparring Partner.
 ---
 
 # Factory
@@ -10,8 +10,9 @@ description: Run the delivery factory for a change, from specification through r
 Take one change from request to an open pull request in five stages:
 specify, review, implement, spar until green, then open the pull request.
 Each stage delegates to the agent or skill that already owns it. This skill
-only fixes the order, the hand-offs and the exit conditions. Where it and an
-owning artifact disagree, the owning artifact wins.
+fixes the order, the hand-offs and the exit conditions, with a conditional
+evidence scout before Specify. Where it and an owning artifact disagree, the
+owning artifact wins.
 
 Invoking this skill is a request to push the reviewed branches and open their
 pull requests. It grants no approval, merge, release or install authority.
@@ -36,18 +37,62 @@ one approval.
 Repository-specific variants, such as `promptlings-delivery` in the
 Promptlings checkout, take precedence in their own repository.
 
+## Startup evidence scout
+
+Before broad discovery or invoking Spec Master, bind minimal intake: the exact
+user request and accepted decisions with source identities, repository/worktree,
+current state, discovery authority and exclusions, known tracker/design references,
+explicit repository and shared environment memory projects, and the next owner's
+decision. Use the host's exact-message handoff or a recipient-accessible exact
+source record, not an authored paraphrase or a replay of the whole conversation.
+
+Use one evidence scout only when the next decision needs substantial discovery:
+unfamiliar flows or consumers, conflicting memory, or a relevant visual baseline.
+For a localized, already-understood change, pass intake and known locators directly
+to Spec Master and record why scouting was skipped. Missing decision-relevant
+evidence, not file count or an invented token quota, determines the need.
+
+When scouting is justified, load the `context-scout` skill. It owns the discovery
+procedure, working brief, evidence index, conditional visual packet and freshness
+contract. Resolve a fast, low-cost route at launch through the host's current
+supported economical policy or user configuration, satisfying that skill's
+capability and routing requirements. Never prescribe a model identifier, named
+default, preferred-model list or model-specific example.
+
+Do not infer economy from an agent's name or silently inherit the expensive
+parent's route. If the host exposes no economical policy, resolve current available
+routing and configuration against the same requirements. If the route cannot be
+established or is unavailable, record the limitation and use authorized owner-led
+discovery when it satisfies the user's constraints. Otherwise resolve that routing
+choice before proceeding. Never launch a costly substitute or a succession of
+scouts. Keep difficult unresolved reasoning with the existing owner.
+
+Launch one existing capable host subagent with the exact intake, resolved routing
+evidence, authorized artifact directory and next-owner decision. Require it to
+activate `context-scout` through the host's skill tool before discovery, not merely
+receive a copied template. Pass its source-bound brief and accessible evidence
+index to the next owner, retaining partial coverage and named gaps. Scouting
+grants no product or approval writes and promises no measured savings.
+
 ## Stages
 
 1. **Specify.** Run Spec Master to write the specification with
    `design-writing` and the `spec-delivery` specification template. Brief it
-   with a spec workspace directory, not a file path: source in session
+   with exact intake, the scout's working brief and evidence-index locator when
+   available, plus a spec workspace directory, not a file path: source in session
    artifacts (or the user's chosen system), build dependencies and output
    under the host's external artifact location. Require the Astro Starlight
    site with
    `spec-delivery`'s `references/collaborative-review.md` (commenting on).
    Only the user, or a tracker template the user's work requires, can change
    that format. Required end-to-end behavior goes in as planned journeys in
-   the `acceptance-journeys` record form, with no status.
+   the `acceptance-journeys` record form, with no status. Before reasoning, Spec
+   Master consumes the brief and its decisive evidence, verifies consequential
+   claims and reads the exact changing code without repeating broad discovery
+   mechanically. Compare current HEAD, relevant file hashes, intent and artifact
+   access with the inspected snapshot. Same HEAD does not establish freshness for
+   dirty files. Refresh only affected records and dependent claims, or preserve
+   an explicit gap; retain still-valid evidence and approval identities.
 2. **Review the specification.** First check conformance to the artifact
    contract of the required format. For the reading site: a locally served
    build of the reviewed revision, working commenting (the comment control
@@ -78,7 +123,10 @@ Promptlings checkout, take precedence in their own repository.
    URL (or the user-chosen destination) and reviewed revision, and wait for
    explicit approval of that revision. An approval request that points at a Markdown file is invalid
    for a specification unless the user chose that format. Approval of an
-   earlier revision does not carry over to a materially changed one.
+   earlier revision does not carry over to a materially changed one. Once the
+   revision is approved, continue this authorized Factory run at stage 3 without
+   a second routine implementation-approval gate. Recording approval is not the
+   end of the delivery run.
 3. **Implement.** Spec Master delivers the approved revision under
    `spec-delivery`, which owns test-first evidence, checks and final
    integration. A bounded change stays one owner and one patch. When a large
@@ -90,7 +138,11 @@ Promptlings checkout, take precedence in their own repository.
    alone, or the number of available agents, is not a reason to split. Run
    the required journeys under `acceptance-journeys`; approval of a
    specification that requires them, plus this delivery request, satisfies
-   their consent gate.
+   their consent gate. Carry the scout evidence-index locator and snapshot beside
+   the exact approved-specification handoff, including any justified lane briefs.
+   It supplements context, never replaces approval metadata, creates write
+   authority or selects candidates as architecture. Each receiving owner applies
+   the same freshness and consequential-claim checks before using its evidence.
 4. **Spar until green.** Review each lane's change, or the single change,
    with Sparring Partner, or `review-ensemble` for work the user marked
    risky. Spar lanes as they become ready rather than waiting for all of
@@ -127,7 +179,9 @@ Promptlings checkout, take precedence in their own repository.
 Return each pull request link and head revision, the approved specification
 revision and its served URL, each acceptance criterion and journey with its
 status and evidence, the review rounds with their final disposition, and anything left unverified
-with the decision that left it so.
+with the decision that left it so. Include the scout routing observation or skip
+reason, brief/index identities, coverage gaps and any refresh, without claiming
+unmeasured savings.
 
 Em dashes are banned from all output. Use commas, colons, semicolons, periods,
 or parentheses instead.
