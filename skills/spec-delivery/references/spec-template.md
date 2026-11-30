@@ -17,7 +17,9 @@ The main reading path must make the referent of "implement it" unmistakable.
 
 Use a visual-led MDX source set on Astro Starlight by default, following
 [the document guidance](../../design-writing/references/html-specifications.md),
-unless the user or owning destination specifies another format. Build and serve
+unless the user, or a tracker template the user's work requires, specifies
+another format. A delegating agent's brief sets the location only; a path or
+extension in it is never a format request. Build and serve
 the reading site locally with one right-hand h2 contents list, designed
 components and complete static/print content. An explicitly required offline
 copy needs a verified supported export.

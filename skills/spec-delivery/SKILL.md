@@ -13,12 +13,15 @@ and any requested review cycle. Load `references/collaborative-review.md` for
 every human specification site: commenting is always on, and sharing or
 feedback incorporation follows its contract.
 Before reviewing a specification's content or requesting its approval, check
-its artifact contract: the format design-writing requires (MDX on Astro
-Starlight unless the user, or a tracker template the user's work requires,
-chose another), a locally served build of the reviewed revision, working
-commenting, a single right-hand contents list and light/dark appearance. A
-nonconforming deliverable is a finding that blocks approval. A path chosen by
-a delegating agent never changes the required format.
+its artifact contract. The required format is MDX on Astro Starlight unless
+the user, or a tracker template the user's work requires, chose another. For
+the reading site, check a locally served build of the reviewed revision,
+working commenting (the comment control renders and the feedback store is
+recorded), a single right-hand contents list and light/dark appearance. For a
+user-chosen conversation-only or tracker format, check that destination's own
+contract and comment mechanism. A nonconforming deliverable is a finding that
+blocks approval. A path chosen by a delegating agent never changes the
+required format.
 Collaboration is specification work, not product implementation authority.
 This applies even when this delivery skill was loaded by a caller. Do not turn
 "before implementation" or "implementation-ready" into a request for an execution
@@ -104,6 +107,8 @@ child and branch. Record the lane base before tests or product edits. Supply
 verbatim approved behavior, immutable approval references, recorded base, exact
 paths, interfaces, commands, exclusions, PR target, runnable helper and accessible
 artifact and scratch locations. Use `references/lane-brief-template.md`.
+Launch each lane in interactive or autopilot mode: the approved specification
+is its plan, so a host plan approval must not stack a second gate.
 
 Carry the selected mechanism, overall size/complexity constraint and exclusions
 into each assignment. Ask for the minimum sufficient change, not fresh
