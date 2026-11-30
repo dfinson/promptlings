@@ -29,7 +29,9 @@
     waiting: ["Waiting on you", 0], blocked: ["Blocked", 1], failed: ["Failed", 2],
     running: ["Running", 3], prepared: ["Prepared", 4], done: ["Done", 5],
   };
-  const LANE_KINDS = { implementation: "Implementation", review: "Review", "review-stack": "Review stack", other: "Other" };
+  const LANE_KINDS = { implementation: "Implementation", review: "Review", "review-stack": "Review stack", "domain-lead": "Domain lead", other: "Other" };
+  const leadOf = (file, lane) => (lane.lead ? arr(file.lanes).find((l) => str(l.id) === str(lane.lead)) || null : null);
+  const leadName = (file, lane) => { const l = leadOf(file, lane); return l ? str(l.title) || str(l.id) : str(lane.lead); };
   const SOURCES = {
     git: "git", github: "GitHub", azuredevops: "Azure DevOps", jira: "Jira", memory: "Basic Memory",
     sessions: "Host session status", health: "Health check",
@@ -489,7 +491,7 @@
     const lane = item.lane ? laneById(file, item.lane) : null;
     const key = needKey(repo, item);
     let action = null;
-    if (!all && lane) {
+    if (!all && lane && !lane.lead) {
       if (item.kind === "decision" && lane.state === "prepared") action = reqButton("Launch this lane", { request: "launch-lane", repo, lane: lane.id });
       else if (item.kind === "re-review") action = reqButton("Review the new head", { request: "review-new-head", repo, lane: lane.id });
       else if (item.kind === "lane-failed") action = reqButton("Recover this lane", { request: "recover-lane", repo, lane: lane.id });
@@ -543,7 +545,7 @@
     const session = obj(lane.session) || {};
     const wi = obj(lane.workItem);
     const wiItem = wi ? arr(file.workItems).find((w) => str(w.id) === str(wi.id)) : null;
-    const meta = [LANE_KINDS[lane.kind] || human(lane.kind) || "Lane", str(lane.agent),
+    const meta = [LANE_KINDS[lane.kind] || human(lane.kind) || "Lane", str(lane.domain), lane.lead ? `under ${leadName(file, lane)}` : null, str(lane.agent),
       session.name || session.url ? link(session.url, str(session.name) || "session") : null,
       wi ? (wiItem && wiItem.url ? link(wiItem.url, str(wi.id)) : str(wi.id)) : null,
       lane.launchedAt ? `launched ${when(lane.launchedAt)}` : null].filter(Boolean);
@@ -816,15 +818,22 @@
     const prs = arr(lane.prs);
     const moved = prs.some((pr) => headMoved(lane, pr));
     const acts = [reqButton("Refresh this lane", { request: "refresh-lane", repo, lane: lane.id })];
-    if (lane.state === "failed" || lane.state === "blocked") acts.push(reqButton("Recover this lane", { request: "recover-lane", repo, lane: lane.id }));
-    if (lane.state === "prepared") acts.push(reqButton("Launch this lane", { request: "launch-lane", repo, lane: lane.id }));
-    if (moved) acts.push(reqButton("Review the new head", { request: "review-new-head", repo, lane: lane.id }));
+    // A lead's lanes are steered from the lead's session, so only refresh is offered here.
+    if (!lane.lead) {
+      if (lane.state === "failed" || lane.state === "blocked") acts.push(reqButton("Recover this lane", { request: "recover-lane", repo, lane: lane.id }));
+      if (lane.state === "prepared") acts.push(reqButton("Launch this lane", { request: "launch-lane", repo, lane: lane.id }));
+      if (moved) acts.push(reqButton("Review the new head", { request: "review-new-head", repo, lane: lane.id }));
+    }
+    const lead = leadOf(file, lane);
+    const leadSession = lead ? obj(lead.session) || {} : {};
 
     const out = [];
     out.push(part("Summary", marker(file, "recorded", lane.at),
       kv([
         ["Recorded", [str(lane.note), lane.at ? h("span", { class: "text-secondary" }, ` ${when(lane.at)}`) : null]],
         ["Agent", str(lane.agent)],
+        ["Domain", str(lane.domain)],
+        ["Lead", lane.lead ? (leadSession.url ? link(leadSession.url, leadName(file, lane)) : leadName(file, lane)) : null],
         ["Session", session.name || session.url ? [link(session.url, str(session.name) || "session"), obj(session.activity) ? h("span", { class: "text-secondary" }, `, ${activityText(session.activity)}`) : null] : null],
         ["Work item", wi ? [wiItem && wiItem.url ? link(wiItem.url, str(wi.id)) : str(wi.id), wiItem && wiItem.title ? ` ${str(wiItem.title)}` : ""] : null],
         ["Launched", lane.launchedAt ? `${when(lane.launchedAt)}${hostPhrase(obj(file.briefing)?.host)}` : null],
