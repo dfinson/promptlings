@@ -417,11 +417,13 @@ async function handle(request, response) {
   }
   const extra = body.target ?? body.targets ?? (body.profile ? [body.profile, body.pollMinutes] : "");
   const key = [body.request, body.repo, body.lane || "", body.path || "", body.text || "", JSON.stringify(extra)].join("\u0000");
-  if (recent.has(key)) {
+  const setup = Boolean(REQUESTS[body.request].setup);
+  // Setup saves are idempotent and must always land, so an A, B, A sequence is never dropped as a repeat.
+  if (!setup && recent.has(key)) {
     reply(response, 200, { sent: true, repeated: true, at: new Date(recent.get(key)).toISOString() }, corsOrigin);
     return;
   }
-  if (REQUESTS[body.request].setup) {
+  if (setup) {
     try {
       saveSetup(body);
     } catch (error) {
@@ -429,7 +431,7 @@ async function handle(request, response) {
       return;
     }
   }
-  recent.set(key, now);
+  if (!setup) recent.set(key, now);
   if (body.request === "refresh") refreshed.set(body.repo, now);
   const message = compose(body);
   const sending = session.send({ prompt: message.prompt, displayPrompt: message.displayPrompt, mode: "immediate" });
