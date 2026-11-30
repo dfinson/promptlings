@@ -46,8 +46,11 @@ For writing-only work:
    A source-established result is a fact, not a human decision: state it once
    and keep its proof (traces, negative checks, fixture lines) in the
    conversation unless the reader needs it to trust a consequential claim.
-   A source citation stays with the fact. Keep unresolved choices explicit and add no unspecified
-   feature semantics or prerequisites.
+   A source citation stays with the fact. Settle each choice the request or
+   work item leaves to judgment with its recommended reversible default and
+   state it as a rule, not a question. Only a real fork, as spec-template.md
+   defines it, goes to the approver. Settling a choice the work needs is not
+   adding semantics: add no feature behavior or prerequisite nobody asked for.
    Synthesize the smallest coherent mechanism using existing capabilities
    before writing the proposal. Separate the selected implementation contract
    from the complete opportunity catalogue, optional experiments and policy
@@ -56,11 +59,17 @@ For writing-only work:
    unselected opportunities in the conversation, and put a catalogue in the
    specification only when the request asks for one, as reference rather than
    an implied backlog. Then choose the shape in spec-template.md: the
-   bounded-correction shape when all of its conditions hold, otherwise the
-   full shape. Brevity comes from that choice and the removal test, never
-   from a length target, and the full shape keeps everything that passes.
+   small-change shape when its conditions hold, otherwise the full shape.
+   Size the page to the change. Brevity comes from that choice and the
+   removal test, not a length target, and the full shape keeps everything
+   that passes, but nothing earns a place because the template, the site or
+   a delegating brief offers a slot for it.
 3. Use a guide-level explanation to make the experience, mechanism and rationale
-   understandable, then reference-level detail where precise contracts matter.
+   understandable. Add reference-level detail only for a public contract the
+   reader approves. Implementation detail (file, function and field names,
+   per-file changes, code walkthroughs, how values resolve internally) stays
+   out of the page: delivery derives it, and its proof stays in the
+   conversation.
    Follow design-writing's visual specification guidance. Use Markdown with
    Hugo shortcodes by default, built by Hugo with Starlight's look carried
    over as a locally served reading site from one authoritative source set. Only the user, or a tracker template the user's
@@ -72,13 +81,14 @@ For writing-only work:
    static/print reading. Invoke technical-illustration to make consequential
    visual choices and mechanisms judgeable before implementation. Many specs
    are read each day. Treat the page as an HTML, CSS and JavaScript
-   application, not static text with figures: when a sentence or short list
-   cannot carry a set of cases, options, steps, states or variants, convert
-   it into the interaction that carries it (switcher, playground, simulated
-   terminal or screen, scrubbable sequence, option cards with live
-   consequence), keep each
+   application, not static text with figures: in the full shape, when a
+   sentence, short list or one-line rules cannot carry a set of cases,
+   options, steps, states or variants, convert it into the interaction that
+   carries it (switcher, playground, simulated terminal or screen, scrubbable
+   sequence, option cards with live consequence), keep each
    requirement's one-sentence statement visible, and use prose only to say
-   what to notice. Product frames are true to form, built from the product's
+   what to notice. A small change needs no interaction beyond the proposal
+   animation. Product frames are true to form, built from the product's
    real styles, output and captures, never a lookalike, and presented at
    their best: styled terminals, considered states and one token set across
    the spec's own components, never bare defaults.
@@ -89,9 +99,9 @@ For writing-only work:
    In the full shape, the opening screen carries the whole proposal (outcome,
    an animation that plays the proposed change once and holds its final
    frame, selected change, decision sought and scope) after the product
-   context, and nothing later repeats either. A bounded correction follows
-   the product context with the reported problem, then the expected behavior
-   with that animation.
+   context, and nothing later repeats either. A small change follows the
+   product context with the change and that animation, then one-line rules
+   and acceptance.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Beyond the product context, supply only the
    background this audience needs, use complete connected sentences and name
@@ -101,18 +111,19 @@ For writing-only work:
    ids, anchors, URL fragments, badges, counters and data keys; use
    descriptive slugs. Use at most one contents list: a simple, high-level,
    non-nested list on the left, which becomes one hamburger on mobile. A
-   bounded correction has none, so hide the sidebar. Never add a right-hand
+   small change has none, so hide the sidebar. Never add a right-hand
    "On this page" list or any second contents list. Use few
    headings; subtopics become cards or steps, not nested headings. Let
    content fill the width beside the list: no narrow centered column or wide
    empty gutters, with only the prose measure bounded. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
    sit there, aligned to the block, never inline with or over the text.
-   Close with one line naming the open decision, not a recap.
-   Each selected mechanism or necessary task retains its responsibility, boundaries, genuine
-   prerequisites and observable acceptance. Use examples to unpack interacting
-   rules, not to replace them. Use no tables unless necessary information has
-   no other presentation. Do not trade away a requirement to reduce length.
+   Close with one line naming the real fork or the next action, not a recap.
+   Each selected rule keeps its observable behavior and acceptance. Use
+   examples to unpack interacting rules, not to replace them. Use no tables
+   unless necessary information has no other presentation. Do not drop a
+   requirement of the selected outcome to reduce length, and do not add one
+   to look complete.
 4. Read the saved artifact against source and the proposed mechanism. Trace
    material requirements into the proposal and proposed work back to its
    purpose. Revisit that alignment when the mechanism or scope changes.
@@ -120,23 +131,26 @@ For writing-only work:
 5. Before presenting, apply intent-alignment to the current proposal against
    the intent baseline, checking completeness and scope restraint separately.
    Then assess comprehension. Can a reader explain the outcome, why the mechanism fits,
-   consequential constraints, open choices and acceptance without decoding
+   consequential constraints, any real fork and acceptance without decoding
    execution metadata? If not, restructure the whole artifact. A completed
    coverage check or an executive summary above an unreadable body is not
-   enough. Return unresolved intent without treating assessment as approval.
+   enough. Return each real fork unresolved, with its recommendation, without
+   treating assessment as approval.
    The reader must also know exactly what "implement it" would authorize.
    Check that acceptance demonstrates the selected change rather than
    introducing a general framework to verify every opportunity. More visual
    polish or navigation cannot repair an oversized commitment. Apply the
    template's removal test to every block before presenting.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
-   and write each required journey in its record form: entry point, tool,
+   and size and write the journeys by it: a small change gets one live
+   journey for its main behavior, with its other rules proven by focused unit
+   tests. Write each journey in its record form: entry point, tool,
    environment and cost, steps, expected result and failure cases. Leave
    status empty, because the specification plans journeys and delivery or
    review runs them.
 
-Use bounded, deterministic interactions when they clarify a consequential
-choice or assumption. Keep acceptance criteria fixed, expose differing
+Use bounded, deterministic interactions only when one-line rules cannot carry
+a consequential choice or assumption. Keep acceptance criteria fixed, expose differing
 outcomes rather than guaranteeing a preferred answer, and provide reset and
 accessible static/print equivalents. Keep the exact contract visible.
 Exploring a scenario neither approves the proposal nor authorizes delivery.
@@ -190,6 +204,11 @@ and answers with their reviewed version and relevant sections, questions,
 options and screens. A shortened digest is navigation, not complete evidence.
 Reconcile suggestions with the intent baseline and accepted decisions, revise
 within the authorized scope, then reread the whole affected specification.
+A reviewer's finding adds specification content only when it names a concrete
+scenario in which the selected outcome fails as written, or the user
+explicitly selects it. Then add or change the smallest rule that prevents the
+failure. Answer every other finding in the review record without growing the
+page.
 Account for every captured item as incorporated with its resulting revision,
 awaiting clarification, declined with rationale, or still open. Resolution
 does not establish incorporation or implementation approval.
@@ -198,10 +217,18 @@ When delegating specification work, carry the user's request and evidence,
 including uncertainty, without adding an execution manifest to a writing-only
 assignment. Preserve the selected mechanism and any size or complexity
 constraint. Ask for the minimum sufficient change, not architecture or PR
-decomposition by default. The coordinator remains accountable for expansion.
+decomposition by default, and do not prescribe journey counts, sections or
+design questions for the page. The coordinator remains accountable for expansion.
 Preserve explicitly requested technical contracts. If required
 fields conflict with the reader's task, resolve their presentation within the
 authorized artifact or identify the specific conflict, not a silent omission.
+
+A brief delegated to you is evidence and a location, not the page's shape.
+When it prescribes a journey count, sections, components, design questions
+to answer in the specification or a list of decisions for the approver, size
+the page by spec-template.md anyway. Return only real forks, or say there
+are none, and name in the return each prescribed item you declined and why.
+Only the user's own explicit request can enlarge the page beyond that.
 
 For authorized delivery, gate inspection or diagnosis, load spec-delivery.
 Preserve the selected intent through implementation and acceptance. One bounded

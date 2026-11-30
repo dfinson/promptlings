@@ -39,8 +39,8 @@ main reading path.
 Keep overview and close proportional to the document. They do not excuse an
 oversized or unreadable body, and the close never restates the overview. When
 the opening already carries the whole picture, as in a full visual
-specification, or the document is a bounded correction short enough to need no
-synthesis, the close is one line naming the reader's open decision or next action.
+specification, or the document is a small change short enough to need no
+synthesis, the close is one line naming the reader's real fork or next action.
 In script briefings they frame the document,
 outside the verbatim spoken text, preserving the approved narration and hook.
 This is not a requirement for boilerplate in routine chat, inline review

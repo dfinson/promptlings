@@ -49,7 +49,7 @@ source record, not an authored paraphrase or a replay of the whole conversation.
 Use one evidence scout only when the next decision needs substantial discovery:
 unfamiliar flows or consumers, conflicting memory, or a relevant visual baseline.
 For a localized, already-understood change, pass intake and known locators directly
-to Spec Master and record why scouting was skipped. Missing decision-relevant
+to Spec Master for its own investigation and record why scouting was skipped. Missing decision-relevant
 evidence, not file count or an invented token quota, determines the need.
 
 When scouting is justified, load the `context-scout` skill. It owns the discovery
@@ -76,6 +76,14 @@ grants no product or approval writes and promises no measured savings.
 
 ## Stages
 
+Spec Master is the only author of the specification. The Factory orchestrator
+never writes, edits, shortens or restructures a specification, its acceptance
+or its site itself, including small wording fixes and rewrites the user asks
+for. Send every draft and revision to Spec Master as a subagent (for example
+`task` with `agent_type: "spec-master"`) or as a child session running the
+`spec-master` agent, with the user's request quoted. If Spec Master cannot
+run, stop and report that, rather than authoring in its place.
+
 1. **Specify.** Run Spec Master to write the specification with
    `design-writing` and the `spec-delivery` specification template. Brief it
    with exact intake, the scout's working brief and evidence-index locator when
@@ -85,8 +93,13 @@ grants no product or approval writes and promises no measured savings.
    with
    `spec-delivery`'s `references/collaborative-review.md` (commenting on).
    Only the user, or a tracker template the user's work requires, can change
-   that format. Required end-to-end behavior goes in as planned journeys in
-   the `acceptance-journeys` record form, with no status. Before reasoning, Spec
+   that format. The brief carries the request, evidence and locators for Spec
+   Master's own investigation, not the page's content or shape. Do not set a
+   journey count, sections or components, do not hand it design or
+   implementation questions to decide in the specification, and do not ask
+   for a list of decisions for the user. Spec Master sizes the page and its
+   acceptance journeys by the template and `acceptance-journeys`, settles
+   choices with recommended defaults and returns only real forks. Before reasoning, Spec
    Master consumes the brief and its decisive evidence, verifies consequential
    claims and reads the exact changing code without repeating broad discovery
    mechanically. Compare current HEAD, relevant file hashes, intent and artifact
@@ -98,7 +111,7 @@ grants no product or approval writes and promises no measured savings.
    build of the reviewed revision, working commenting (the comment control
    renders and the feedback store is recorded), at most one left-hand
    contents list (one hamburger on mobile, no right-hand list, none for a
-   bounded correction), full-width content and light/dark appearance. For a
+   small change), full-width content and light/dark appearance. For a
    user-chosen conversation-only or
    tracker format: that destination's own contract and comment mechanism. A
    nonconforming deliverable is a finding that blocks approval. While the
@@ -106,14 +119,16 @@ grants no product or approval writes and promises no measured savings.
    reference's storage and ingestion rules. Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`. Require Sparring Partner's
-   proportionality and finding-disposition rules: required corrections need
-   a concrete failure tied to the selected outcome or applicable contract.
-   Spec Master revises for required corrections, including buried intent or
-   unsupported scope growth. Keep advisory findings and optional notes in
+   proportionality and finding-disposition rules: a required correction to a
+   specification names a concrete scenario in which the selected outcome
+   fails as written, or a breach of an applicable contract.
+   Spec Master, never the orchestrator, revises for required corrections,
+   including buried intent or unsupported scope growth, with the smallest
+   rule that prevents the failure. Keep advisory findings and optional notes in
    the review conversation, not the specification, acceptance criteria or an
    implied backlog. They do not trigger revision or another review round
    unless the user selects them. The revised opening must give the product
-   context, then state the reported problem and expected behavior, and each
+   context, then the change and its expected behavior, and each
    added obligation must be necessary
    for the selected outcome. Require the reviewer's self-check against
    `intent-alignment`: the combined asks must still serve the original problem,
@@ -121,7 +136,8 @@ grants no product or approval writes and promises no measured savings.
    contextual team review (the `spec-delivery` collaborative review
    reference). Present the revised specification to the user as its served
    URL (or the user-chosen destination) and reviewed revision, and wait for
-   explicit approval of that revision. An approval request that points at a Markdown file is invalid
+   explicit approval of that revision. When the user asks for a change to the
+   specification, relay it to Spec Master with the user's words. An approval request that points at a Markdown file is invalid
    for a specification unless the user chose that format. Approval of an
    earlier revision does not carry over to a materially changed one. Once the
    revision is approved, continue this authorized Factory run at stage 3 without

@@ -15,7 +15,7 @@ Only an executed journey with captured evidence verifies its behavior. Unit test
 
 Start from the strongest available statement of intent: approved specification acceptance, the user's request, the PR description and commit claims, and the changed user-visible, CLI, API, installation and integration surfaces. A journey is one path through the running system that demonstrates one requirement or claim.
 
-Include the normal journey for each changed behavior and the consequential failure journeys: invalid input, missing permissions, interrupted or repeated runs, and upgrade or migration from the previous state when the change touches persisted data. Add a regression journey for adjacent behavior only when the change plausibly breaks it. Do not invent acceptance criteria beyond the evidenced intent. Reviewers may derive journeys from claims and changed surfaces even when a specification lists none.
+Include one normal journey for each changed user-facing flow, not one per rule or edge case. Prove failure and edge rules (invalid input, missing permissions, repeated actions, conflicts) with focused unit tests of the product, and add a failure journey only when the rule is observable solely through the running system, such as an interrupted run or an upgrade or migration of persisted data. A small change, one feature or flow as the specification template defines it, normally needs exactly one live journey plus unit tests. Add a regression journey for adjacent behavior only when the change plausibly breaks it and no unit test can show it. Do not invent acceptance criteria beyond the evidenced intent, and do not set a journey count to look thorough. Reviewers may derive journeys from claims and changed surfaces even when a specification lists none.
 
 When no journey applies, such as a documentation-only change or an internal refactor with no observable difference, record that in one line with the reason.
 
@@ -77,7 +77,7 @@ Only `passed` counts as verified. Report planned journeys as planned, never as r
 
 ## Use by role
 
-- **Specification authors** write the journeys in the Validation section in this record form, mark which ones are required end-to-end acceptance, and leave status empty.
+- **Specification authors** write the journeys in the specification's acceptance section in this record form, sized by the rule above, mark which ones are required end-to-end acceptance, and leave status empty. A delegating brief's journey count does not override that sizing.
 - **Delivery** runs the required journeys at final integration on the tested revision, repeats them after repairs and reports each status with its evidence.
 - **Reviewers** list the journeys the change needs in their review map, apply the gate, run what it allows within their review boundary and report every journey's status. A failed journey is a defect candidate: confirm it against the bound revision and source, ruling out environmental causes such as a stale build or missing service, before reporting it as a defect. A journey that did not run is a coverage gap, not a pass.
 
