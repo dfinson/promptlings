@@ -14,6 +14,13 @@ Keep the complete opportunity catalogue, selected implementation contract,
 optional experiments and policy choices distinct. A request for comprehensive
 understanding does not select every discovered opportunity for delivery.
 The main reading path must make the referent of "implement it" unmistakable.
+State the reported problem and expected behavior in the opening, before
+design detail. For a bounded correction, keep the proposal focused on that
+behavior and its necessary failure cases. Reviewer suggestions do not become
+requirements without evidence that the selected outcome needs them or an
+explicit user scope decision. Keep optional review advice in the review
+record, not this specification. Omit empty decision sections and a changelog
+for a new draft rather than inventing content to fill the template.
 
 Use a visual-led MDX source set on Astro Starlight by default, following
 [the document guidance](../../design-writing/references/html-specifications.md),
@@ -112,7 +119,7 @@ selecting it shows its concrete consequence in the shared frame. Explain the
 supported recommendation, alternatives that matter, and what depends on the
 answer.
 Keep recommendations distinct from agreements.
-If there are no open choices, say so in one line.
+Omit this section when there are no consequential choices to explain.
 
 ## How
 
@@ -162,7 +169,7 @@ experiments and policy decisions.
 These entries are not implementation obligations or an implied backlog.
 Do not repeat full requirements, ownership and acceptance machinery for each.
 
-## Changelog
+## Changelog (only for post-approval changes)
 
 Record post-approval changes with their dates, reasons, and prior approved
 artifact version or content hash.

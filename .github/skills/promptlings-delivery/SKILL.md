@@ -17,7 +17,7 @@ Implement the smallest coherent change in the current worktree. Preserve unrelat
 
 Invoke `sparring-partner` with the original requirement, actual target branch, full change scope and relevant evidence. Require actionable findings and their supporting scenarios, not approval by confidence alone.
 
-Resolve each finding through evidence. Correct substantiated defects, explain rejected findings, and return material revisions to the same reviewer for a focused follow-up. Green means no unresolved substantiated finding and all acceptance criteria accounted for. Do not weaken checks or silently discard feedback to reach green.
+Apply Sparring Partner's proportionality and finding-disposition rules. Resolve each finding through evidence, distinguishing required corrections from advisory findings and optional notes. Correct substantiated required corrections, explain rejected findings, and return material revisions to the same reviewer for a focused follow-up. Green means no unresolved substantiated required correction and all acceptance criteria accounted for. Advisory items do not trigger repairs, specification expansion or another review round unless the user selects them. Preserve their disposition in conversation. Do not weaken checks or silently reclassify required corrections to reach green.
 
 ## PR and CI
 
