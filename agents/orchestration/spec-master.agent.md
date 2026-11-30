@@ -52,8 +52,10 @@ For writing-only work:
    understandable, then reference-level detail where precise contracts matter.
    Follow design-writing's visual specification guidance. Use MDX on Astro
    Starlight by default, built as a locally served reading site from one
-   authoritative source set. Explicit destinations and formats win. Design the
-   page deliberately with purpose-built components, contrast-checked tokens
+   authoritative source set. Only the user, or a tracker template the user's
+   work requires, can change that format. A delegating brief sets the
+   location only; a file path or extension in it is not a format request.
+   Design the page deliberately with purpose-built components, contrast-checked tokens
    and legible diagrams as that guidance describes, not a styled Word
    document or naive Mermaid. Preserve light/dark, keyboard and complete
    static/print reading. Invoke technical-illustration to make consequential

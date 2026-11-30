@@ -5,9 +5,11 @@ contract to every such spec, not only on request. Local commenting is the
 default. Sharing beyond the user's machine, for example through a dev tunnel,
 is an option the user chooses. This contract extends specification work, not
 product implementation or permission to publish private material publicly.
-Explicit destinations, access restrictions and script/test authoring rules win.
-A conversation-only or tracker-format spec uses that destination's own comment
-mechanism instead.
+The user's explicit destinations and access restrictions, and script/test
+authoring rules, win. A conversation-only spec the user asked for, or a
+tracker-format spec the user's work requires, uses that destination's own
+comment mechanism instead. A delegating agent's brief sets the location only
+and never turns off commenting.
 
 ## Know where feedback lives before building
 
