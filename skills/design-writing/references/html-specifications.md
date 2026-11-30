@@ -59,10 +59,13 @@ and component by whether it shortens that path.
 - State each fact once, where the reader needs it. Link to it instead of
   restating it in an overview, a closing summary, a caption and a card.
   Repetition is a defect, not reinforcement. Leanness removes duplicates,
-  bookkeeping and padding. It never removes a required constraint, decision,
-  failure case or acceptance condition.
+  bookkeeping and padding. It never removes a required constraint, real fork,
+  feared failure case or acceptance condition.
 - Show before telling. The page is an HTML, CSS and JavaScript application,
-  not static text with figures. When a sentence or short list cannot carry
+  not static text with figures. Size first: a small change carries no component
+  beyond its proposal animation and, for a visible change, the screen today
+  beside the proposed screen, and a list of one-line rules is its right
+  form. In a full specification, when a sentence or short list cannot carry
   shaped content (cases, options, flags, steps, states, variants, sorted
   items), convert it into the interaction that carries it, as described under
   [Use the medium](#use-the-medium). Prose says what to notice and why it
@@ -73,7 +76,7 @@ and component by whether it shortens that path.
   There is never a right-hand "On this page" list: the stored template shows
   it only when a page sets `toc: true` in front matter, and a specification
   never does, so the mobile "On this page" dropdown is gone too. Keep the left
-  sidebar as the only contents list. A bounded correction has no contents
+  sidebar as the only contents list. A small change has no contents
   list: also hide the left sidebar with `sidebar: { hide: true }` in the
   page's front matter.
 - Let content use the available width. Never leave a narrow centered column
@@ -99,15 +102,19 @@ title, a one-sentence outcome,
 an animated key visual that plays the proposed change (see
 [Open with the proposal in motion](#open-with-the-proposal-in-motion)), the
 selected change in three steps or fewer, the decision sought, and a compact
-in-scope and out-of-scope pair. Nothing later repeats it. A bounded
-correction, as spec-delivery's
-[template](../../spec-delivery/references/spec-template.md#bounded-correction-shape)
-defines it, instead follows the product context with the reported problem and
-the expected behavior with its animation. The animation is a
+in-scope and out-of-scope pair. Nothing later repeats it. A small change, as
+spec-delivery's
+[template](../../spec-delivery/references/spec-template.md#small-change-shape)
+defines it, instead follows the product context with the change, its
+animation and, for a visible change, the screens today and proposed, then its
+one-line rules and acceptance. In either shape, a change to visible behavior
+shows the screen as it is today beside the proposed screen, including each
+state the change makes newly reachable, and that comparison survives every
+trim along with the product context. The animation is a
 framed component, not an oversized hero banner. Avoid decorative card grids
 and marketing copy.
 
-End with the open decision or the next action in one line. Do not add a
+End with the real fork or the next action in one line. Do not add a
 closing synthesis that restates the opening. Reference material follows as
 cards or disclosures.
 
@@ -124,8 +131,9 @@ Build substantial proposals
 around visual explanations of the problem, mechanism, important states and
 consequential choices. Invoke `technical-illustration` for these figures.
 A proposed interface needs representative screens before implementation.
-Nonvisual work may benefit from sequences or comparisons. A bounded
-correction stays brief and still shows its proposal animation.
+Nonvisual work may benefit from sequences or comparisons. A small change
+stays brief and shows only its proposal animation and, for a visible change,
+the screens today and proposed.
 
 Name every requirement, decision, question, option, scenario, step, tab,
 card and section in words that say what it is, such as "Keep edited files"
@@ -152,7 +160,7 @@ instead of a crowded master diagram.
 
 Restructure text walls rather than wrapping them in cards, shrinking fonts,
 turning paragraphs into images or hiding the contract behind toggles.
-Consequential constraints, failure cases, open decisions and acceptance
+Consequential constraints, rules, real forks and acceptance
 remain visible. Secondary citations and supporting detail can be separate.
 No word limit or image quota replaces the reader's task.
 
@@ -206,9 +214,13 @@ without checking them against the theme.
 ### Use the medium
 
 The page is an HTML, CSS and JavaScript application, not static text with
-figures. For each section, choose the interaction that lets the reader get the
-point in seconds, then write only the prose it cannot carry. Choose components
-by the shape of the content, not by formula:
+figures. Components serve a full specification whose content has a shape that
+one-line rules cannot carry. A small change uses none beyond its proposal
+animation and, for a visible change, its screens today and proposed, and no
+section, case or component is added because the site offers it. For each
+section that needs one, choose the interaction that lets the reader get the
+point in seconds, then write only the prose it cannot carry.
+Choose components by the shape of the content, not by formula:
 
 - **Screen journey** for an ordered experience: one screen at a time, framed,
   with its caption and consequential questions beside it. The reader advances
@@ -217,7 +229,7 @@ by the shape of the content, not by formula:
 - **Image set** for unordered views: a manual gallery with captions, visible
   position, keyboard arrows, thumbnails and zoom (a purpose-built shortcode
   or a version-pinned library).
-- **Scenario switcher** for cases, scenarios and failure modes: a segmented
+- **Scenario switcher** for cases whose outcomes one-line rules cannot carry: a segmented
   control or tabs that swap one shared frame between cases, each with a
   one-line outcome. Never a paragraph per case.
 - **Playground** for options or flags that combine: a control per option
@@ -258,7 +270,7 @@ convert. A narrative user
 journey becomes the opening animation or a screen journey.
 
 Condensing never hides the contract. The one-sentence statement of every
-requirement, decision, failure case and acceptance item stays visible without
+requirement, real fork and acceptance item stays visible without
 interaction. Interaction carries the examples, variants, rationale and detail
 that explain them.
 
@@ -472,15 +484,18 @@ rule. Preserve usable static content when optional interaction is unavailable.
 
 Check the page as a reader would. There is at most one contents list, on the
 left, high-level and not nested, collapsing to one hamburger on narrow
-screens, with no right-hand or "On this page" list anywhere, and a bounded
-correction has none. Content fills the width with no wide empty gutters. No
+screens, with no right-hand or "On this page" list anywhere, and a small change
+has none. Content fills the width with no wide empty gutters. No
 fact, requirement or rationale is stated twice. The proposal animation plays
 once, pauses, replays, holds its final frame and starts paused under reduced
 motion. Every specification opens with the product context (product, users,
 what the change means for them, business reason) before any cause, code or
 mechanism. A full specification's opening carries the whole picture without
-restatement. A bounded correction follows the product context with the
-problem, then the expected behavior with its animation. No paragraph
+restatement. A small change follows the product context with the change and
+its animation, then one-line rules and acceptance, with no other component
+than the screens today and proposed for a visible change. A visible change in
+either shape shows each changed screen today beside its proposed version,
+including newly reachable states. No paragraph
 enumerates more cases, options, steps, states or variants than one sentence
 holds. Every product frame
 matches a real capture apart from the proposed

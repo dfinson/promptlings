@@ -229,7 +229,7 @@ template the user's work requires, changes this; a delegating agent's brief
 sets the location only. The
 [document guidance](skills/design-writing/references/html-specifications.md)
 covers at most one left-hand contents list (one hamburger on mobile, no
-right-hand list, none for a bounded correction), full-width content, few
+right-hand list, none for a small change), full-width content, few
 headings, deliberately designed
 components with contrast-checked colors, legible diagrams, light/dark
 appearance, bundled assets, accessible reading and printing. Screens, stepped
@@ -282,10 +282,15 @@ current agent:
 Have Spec Master spec this feature before implementation.
 ```
 
-Spec Master explains the problem, intended experience, proposed mechanism and
-important choices before reference-level detail. Exact constraints, interfaces,
-failure cases and observable acceptance remain where they affect the decision.
-The whole specification must be understandable, not just its summary.
+Spec Master sizes the specification to the change. It explains the problem,
+intended experience and proposed behavior in product terms, settles choices the
+request does not leave open with stated defaults, and asks you only about real
+forks. A small change is the product context, the change, a few one-line rules
+and acceptance as one live journey plus unit tests. A visible change also shows
+the screen today beside the proposed screen, including each state the change
+makes newly reachable. Trimming never removes the product context or those
+screens. File-by-file detail stays out of the page. The whole specification
+must be understandable, not just its summary.
 
 When delegating, pass the actual request and relevant evidence. A request to
 specify a feature, even an "implementation-ready" one, does not automatically
@@ -338,8 +343,9 @@ repeating broad discovery.
 
 Spec Master writes the specification, Sparring Partner challenges it, Spec
 Master implements it under `spec-delivery`, Sparring Partner spars until green,
-and `pr-description-writing` shapes the pull request. You approve the
-specification before implementation starts, and it stops before merge.
+and `pr-description-writing` shapes the pull request. Factory never writes or
+edits the specification itself; every revision goes to Spec Master. You approve
+the specification before implementation starts, and it stops before merge.
 
 ### Review ensemble
 
