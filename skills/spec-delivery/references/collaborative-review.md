@@ -54,9 +54,12 @@ notification (no polling, sleep loop or API poll), so `notes\`, `answers\`
 and `share\` are all covered. It debounces briefly, prints each changed record
 and exits. It ignores `handled.json` and `share\status.json`, which the agent
 writes itself. Run it as an attached async shell so its exit wakes the agent.
-Prove it once per review: after first arming, create and delete a probe file
-in `notes\`, confirm the watcher exits naming it, re-arm, do the same in
-`answers\`, and re-arm again. A watcher that misses a probe is not armed.
+Prove it once per review with probes that copy the real writes: the
+annotations library saves a note by writing a temporary file and renaming it
+onto the page's `.json` file. After first arming, write a temporary file in
+`notes\`, rename it onto a probe `.json` name, confirm the watcher exits
+naming it, delete the probe and re-arm. Do the same in `answers\` the way its
+route writes, and re-arm again. A watcher that misses a probe is not armed.
 
 `handled.json` at the store root makes catching
 up possible. Record its path in the session record. Its `handled` list holds
@@ -116,8 +119,9 @@ incorporating, reply to each deferred record with its disposition and move it
 and your reply IDs to `handled`. The round ends when the share stops, its
 expiry passes or the user ends it. A detached tunnel's expiry wakes nobody, so
 while a round is open, each turn start and resume compares the recorded expiry
-and `devtunnel list`. A lapsed or missing tunnel is handled like Stop: write
-`stopped` and return to single-reviewer watching. When the round ends, report how many records are still deferred and ask whether
+and `devtunnel list`. A lapsed or missing tunnel is handled like Stop: delete it
+if still listed, stop its owned host process, write `stopped` and return to
+single-reviewer watching. When the round ends, report how many records are still deferred and ask whether
 to incorporate them now, so no reviewer comment from the round stays
 unanswered.
 
