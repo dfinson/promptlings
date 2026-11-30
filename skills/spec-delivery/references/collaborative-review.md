@@ -150,6 +150,34 @@ policy (for example tenant-restricted with an expiry) before exposure. Reuse
 existing serving and dev-tunnel tooling and inspect its current CLI/help or
 official documentation before using flags.
 
+### Share button
+
+A locally served site has a Share button at the end of its header line,
+styled from the site's tokens. When the review server starts, check that
+`devtunnel` is on PATH and `devtunnel user show` reports a signed-in account.
+If either check fails, show the button disabled with the reason, for example
+"Sign in with `devtunnel user login` to share".
+
+- **Share** opens a small dialog with two fields: the audience (the user's
+  tenant by default) and an expiry in hours. Confirming writes a request file
+  to `share\` in the feedback store, and the agent's watcher wakes the agent.
+  Before the agent opens an anonymous link, it confirms that with the user in
+  conversation.
+- **Opening the tunnel**: the agent restarts the server with per-reviewer
+  names in place of `staticAuth`, keeping the owner's reviewer ID. It
+  creates the tunnel with the expiry and access entry, hosts only the review
+  port, and starts `devtunnel host` detached. It then writes the URL to
+  `share\status.json`, and the page shows the URL with a copy button.
+- **Stop**: once a share is live, the button becomes Stop. The agent deletes
+  the tunnel and writes `stopped` only after `devtunnel list` no longer shows
+  it. It does the same when the review closes or the session ends, unless the
+  user asked to keep the share.
+
+Serve the button and its request route from a second port bound to
+`127.0.0.1` that the tunnel does not host. The tunnel rewrites Host and
+Origin to `localhost`, so the review port cannot tell a remote reviewer from
+the owner. Keep that default rewrite; never pass `--origin-header unchanged`.
+
 Record the local server, verified port and owned process/tunnel identities,
 stable shared URL, access policy and expiry in the existing session record.
 Bind only the intended site and feedback routes. Do not expose storage folders,
