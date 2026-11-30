@@ -63,7 +63,8 @@ and component by whether it shortens that path.
   feared failure case or acceptance condition.
 - Show before telling. The page is an HTML, CSS and JavaScript application,
   not static text with figures. Size first: a small change carries no component
-  beyond its proposal animation, and a list of one-line rules is its right
+  beyond its proposal animation and, for a visible change, the screen today
+  beside the proposed screen, and a list of one-line rules is its right
   form. In a full specification, when a sentence or short list cannot carry
   shaped content (cases, options, flags, steps, states, variants, sorted
   items), convert it into the interaction that carries it, as described under
@@ -104,8 +105,12 @@ selected change in three steps or fewer, the decision sought, and a compact
 in-scope and out-of-scope pair. Nothing later repeats it. A small change, as
 spec-delivery's
 [template](../../spec-delivery/references/spec-template.md#small-change-shape)
-defines it, instead follows the product context with the change and its
-animation, then its one-line rules and acceptance. The animation is a
+defines it, instead follows the product context with the change, its
+animation and, for a visible change, the screens today and proposed, then its
+one-line rules and acceptance. In either shape, a change to visible behavior
+shows the screen as it is today beside the proposed screen, including each
+state the change makes newly reachable, and that comparison survives every
+trim along with the product context. The animation is a
 framed component, not an oversized hero banner. Avoid decorative card grids
 and marketing copy.
 
@@ -127,7 +132,8 @@ around visual explanations of the problem, mechanism, important states and
 consequential choices. Invoke `technical-illustration` for these figures.
 A proposed interface needs representative screens before implementation.
 Nonvisual work may benefit from sequences or comparisons. A small change
-stays brief and shows only its proposal animation.
+stays brief and shows only its proposal animation and, for a visible change,
+the screens today and proposed.
 
 Name every requirement, decision, question, option, scenario, step, tab,
 card and section in words that say what it is, such as "Keep edited files"
@@ -210,7 +216,7 @@ without checking them against the theme.
 The page is an HTML, CSS and JavaScript application, not static text with
 figures. Components serve a full specification whose content has a shape that
 one-line rules cannot carry. A small change uses none beyond its proposal
-animation, and no section, case or component is added because the site offers
+animation and its screens today and proposed, and no section, case or component is added because the site offers
 it. For each section that needs one, choose the interaction that lets the
 reader get the point in seconds, then write only the prose it cannot carry.
 Choose components by the shape of the content, not by formula:
@@ -485,7 +491,10 @@ motion. Every specification opens with the product context (product, users,
 what the change means for them, business reason) before any cause, code or
 mechanism. A full specification's opening carries the whole picture without
 restatement. A small change follows the product context with the change and
-its animation, then one-line rules and acceptance, with no other component. No paragraph
+its animation, then one-line rules and acceptance, with no other component
+than the screens today and proposed for a visible change. A visible change in
+either shape shows each changed screen today beside its proposed version,
+including newly reachable states. No paragraph
 enumerates more cases, options, steps, states or variants than one sentence
 holds. Every product frame
 matches a real capture apart from the proposed

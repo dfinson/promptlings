@@ -6,9 +6,14 @@ path only when the user explicitly authorizes it. Content approval is separate
 from permission to commit the artifact. Preserve an accessible approved
 snapshot with its immutable version or exact-byte SHA-256 and approval reference.
 The reader must understand and judge the proposal without the conversation,
-source tickets, or execution plan. Size the specification to the change, not
-to the template: scale detail to consequential behavior and real forks, not a
-universal page limit, and never fill a slot because the template offers it.
+source tickets, or execution plan. Size the specification to what the
+approver needs to judge the change, not to the template or a word count:
+scale detail to consequential behavior and real forks, and never fill a slot
+because the template offers it. Proportionality has a floor as well as a
+ceiling. Trimming removes implementer-facing detail first (code, mechanism
+internals, proof, unfeared cases) and keeps reviewer-facing material: the
+product context, the screens described below and the rules the reviewer
+judges.
 
 First synthesize the smallest coherent mechanism using existing capabilities.
 Keep the complete opportunity catalogue (outside the specification unless
@@ -21,7 +26,11 @@ under the one-line header, before any cause, code or mechanism: two to four
 plain sentences saying what the product is, who uses it, what this change
 means for them and why it matters to the business. Write it for this change
 in the product's own words, without code identifiers or a product tour. It is
-never cut as background, and nothing after it restates it. Then state the
+never cut as background and survives every trim, including a revision that
+shortens the page, and nothing after it restates it. A change to visible
+behavior also shows the screen as it is today beside the proposed screen,
+true to form, including each state the change makes newly reachable. That
+comparison survives every trim too, in either shape. Then state the
 reported problem and expected behavior, before design detail. Omit empty
 decision sections and a changelog for a new draft rather than inventing
 content to fill the template.
@@ -51,6 +60,14 @@ correction then changes or adds the smallest rule that prevents that failure.
 Coverage, completeness and edge-case findings without such a failure, and
 reviewer suggestions without an explicit user scope decision, stay in the
 review record, not this specification.
+
+When revising a rejected or criticized specification, change only what the
+feedback names and keep everything else. A complaint about length removes
+implementer-facing detail, never the product context or the screens. A
+complaint about missing context, clarity or UI adds the named material, not
+the removed detail. Do not swing to the opposite extreme. A revision that
+restructures the page, even without changing its meaning, gets the full
+[Approval checks](#approval-checks) again before it is presented.
 
 Choose the shape before drafting. A small change is a bug fix or a small
 feature or behavior change confined to one feature or flow of the existing
@@ -137,8 +154,8 @@ short has no contents list: leave the right-hand list off as every
 specification does (no `toc: true`), and also hide the left sidebar
 (`sidebar: { hide: true }` in the page's front matter) instead of carrying the
 list the full shape requires. It has no tabs, switchers or playgrounds beyond
-the proposal animation, no design or implementation section and no decision
-section.
+the proposal animation and, for a visible change, the screens today and
+proposed. It has no design or implementation section and no decision section.
 
 ```markdown
 # <Meaningful outcome>
@@ -155,7 +172,8 @@ For a bug: what the user sees, where, how to reproduce it, and the product
 rule it breaks (not a code location). For a small feature: what the user
 cannot do today and will be able to do. Then the expected behavior, with the
 proposal animation playing it in true-to-form product UI and holding its
-final frame.
+final frame. For a visible change, show the screen today beside the proposed
+screen, including each state the change makes newly reachable.
 
 ## Rules
 
@@ -205,7 +223,8 @@ this explanation but cannot replace it.
 ## What
 
 Show the intended experience and scope as a screen journey or simulated
-terminal the reader steps through. Add a scenario switcher only when several
+terminal the reader steps through, with each changed screen today beside its
+proposed version. Add a scenario switcher only when several
 interacting cases change the outcome and one-line rules cannot carry them.
 State what changes and the preserved behavior a reviewer needs in order to
 trust it, retaining exact business values and constraints. Do not enumerate
@@ -299,12 +318,17 @@ condition of the selected outcome unstated. Repeating a stated fact does not
 aid understanding. Investigation evidence, implementation detail, edge cases
 no reviewer would fear, a list of unaffected cases, an unrequested catalogue
 and a recap usually fail it. The product context always passes: without it a
-reader outside the code cannot judge why the change matters. There is no word
+reader outside the code cannot judge why the change matters. For a visible
+change, the screens today and proposed always pass too: without them the
+reader cannot see what changes. There is no word
 limit in either direction: a large multi-component change keeps every block
 that passes. Size is still a symptom. A small-change page that runs past its
 rules and acceptance, or a full page whose length tracks the template rather
 than the change, almost always carries implementation detail, padded cases or
 settled choices posed as decisions. Remove them rather than changing shape.
+A page too thin for the reviewer to judge the change fails as surely as a
+padded one: restore the reviewer-facing material it lacks, not the removed
+detail.
 Use at most one high-level left-hand contents list (none for a small
 change), few headings and meaningful section and
 question names. Each fact appears once. Beyond the product context, supply
@@ -329,7 +353,8 @@ decision, files, functions or fields appear outside a public contract,
 paragraphs mix independently assessable rules, a paragraph enumerates more
 cases, options, steps, states or variants than a single sentence holds and
 neither one-line rules nor an interaction carries them, the proposal
-animation is missing or does not play the proposal, a product frame differs from the real product, or
+animation is missing or does not play the proposal, a visible change lacks
+the screen today beside the proposed one, a product frame differs from the real product, or
 repeated qualifications hide the point.
 An executive summary above an unchanged dense body does not pass. Neither a
 coverage checklist nor fewer words proves comprehension. Restructure without

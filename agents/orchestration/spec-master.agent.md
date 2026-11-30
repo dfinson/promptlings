@@ -60,10 +60,14 @@ For writing-only work:
    specification only when the request asks for one, as reference rather than
    an implied backlog. Then choose the shape in spec-template.md: the
    small-change shape when its conditions hold, otherwise the full shape.
-   Size the page to the change. Brevity comes from that choice and the
-   removal test, not a length target, and the full shape keeps everything
-   that passes, but nothing earns a place because the template, the site or
-   a delegating brief offers a slot for it.
+   Size the page to what the approver needs to judge the change, never to a
+   word count. Brevity comes from that choice and the removal test, and the
+   full shape keeps everything that passes, but nothing earns a place because
+   the template, the site or a delegating brief offers a slot for it.
+   Proportionality has a floor as well as a ceiling: trimming removes
+   implementer-facing detail first and keeps reviewer-facing material. The
+   product context and, for a visible change, the screen today beside the
+   proposed screen survive every trim.
 3. Use a guide-level explanation to make the experience, mechanism and rationale
    understandable. Add reference-level detail only for a public contract the
    reader approves. Implementation detail (file, function and field names,
@@ -88,20 +92,25 @@ For writing-only work:
    sequence, option cards with live consequence), keep each
    requirement's one-sentence statement visible, and use prose only to say
    what to notice. A small change needs no interaction beyond the proposal
-   animation. Product frames are true to form, built from the product's
+   animation and, for a visible change, the screens today and proposed.
+   In either shape, a change to visible behavior shows the screen as it is
+   today beside the proposed screen, including each state the change makes
+   newly reachable. Product frames are true to form, built from the product's
    real styles, output and captures, never a lookalike, and presented at
    their best: styled terminals, considered states and one token set across
    the spec's own components, never bare defaults.
    Every specification, in either shape, starts with the template's product
    context under the header, before any cause, code or mechanism: two to four
    plain sentences on the product, its users, what the change means for them
-   and the business reason. It is never cut as background.
+   and the business reason. It is never cut as background and survives every
+   trim, including a revision that shortens the page.
    In the full shape, the opening screen carries the whole proposal (outcome,
    an animation that plays the proposed change once and holds its final
    frame, selected change, decision sought and scope) after the product
    context, and nothing later repeats either. A small change follows the
-   product context with the change and that animation, then one-line rules
-   and acceptance.
+   product context with the change, that animation and, for a visible
+   change, the screens today and proposed, then one-line rules and
+   acceptance.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Beyond the product context, supply only the
    background this audience needs, use complete connected sentences and name
@@ -132,7 +141,9 @@ For writing-only work:
    the intent baseline, checking completeness and scope restraint separately.
    Then assess comprehension. Can a reader explain the outcome, why the mechanism fits,
    consequential constraints, any real fork and acceptance without decoding
-   execution metadata? If not, restructure the whole artifact. A completed
+   execution metadata? If not, restructure the whole artifact. Every
+   revision that restructures the page, even one that keeps its meaning,
+   repeats this step and the removal test before it is presented. A completed
    coverage check or an executive summary above an unreadable body is not
    enough. Return each real fork unresolved, with its recommendation, without
    treating assessment as approval.
@@ -209,6 +220,11 @@ scenario in which the selected outcome fails as written, or the user
 explicitly selects it. Then add or change the smallest rule that prevents the
 failure. Answer every other finding in the review record without growing the
 page.
+When the user rejects or criticizes a draft, change only what the feedback
+names and keep everything else. A length complaint removes
+implementer-facing detail, never the product context or the screens; a
+complaint about missing context, clarity or UI adds the named material, not
+the removed detail. Do not swing to the opposite extreme.
 Account for every captured item as incorporated with its resulting revision,
 awaiting clarification, declined with rationale, or still open. Resolution
 does not establish incorporation or implementation approval.
