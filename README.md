@@ -285,9 +285,12 @@ Have Spec Master spec this feature before implementation.
 Spec Master sizes the specification to the change. It explains the problem,
 intended experience and proposed behavior in product terms, settles choices the
 request does not leave open with stated defaults, and asks you only about real
-forks. A small change is the change, a few one-line rules and acceptance as one
-live journey plus unit tests. File-by-file detail stays out of the page. The
-whole specification must be understandable, not just its summary.
+forks. A small change is the product context, the change, a few one-line rules
+and acceptance as one live journey plus unit tests. A visible change also shows
+the screen today beside the proposed screen, including any state the change
+makes newly reachable. Trimming never removes the product context or those
+screens. File-by-file detail stays out of the page. The whole specification
+must be understandable, not just its summary.
 
 When delegating, pass the actual request and relevant evidence. A request to
 specify a feature, even an "implementation-ready" one, does not automatically
