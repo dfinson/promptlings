@@ -216,9 +216,10 @@ without checking them against the theme.
 The page is an HTML, CSS and JavaScript application, not static text with
 figures. Components serve a full specification whose content has a shape that
 one-line rules cannot carry. A small change uses none beyond its proposal
-animation and its screens today and proposed, and no section, case or component is added because the site offers
-it. For each section that needs one, choose the interaction that lets the
-reader get the point in seconds, then write only the prose it cannot carry.
+animation and, for a visible change, its screens today and proposed, and no
+section, case or component is added because the site offers it. For each
+section that needs one, choose the interaction that lets the reader get the
+point in seconds, then write only the prose it cannot carry.
 Choose components by the shape of the content, not by formula:
 
 - **Screen journey** for an ordered experience: one screen at a time, framed,
