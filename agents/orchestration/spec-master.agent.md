@@ -82,15 +82,21 @@ For writing-only work:
    real styles, output and captures, never a lookalike, and presented at
    their best: styled terminals, considered states and one token set across
    the spec's own components, never bare defaults.
+   Every specification, in either shape, starts with the template's product
+   context under the header, before any cause, code or mechanism: two to four
+   plain sentences on the product, its users, what the change means for them
+   and the business reason. It is never cut as background.
    In the full shape, the opening screen carries the whole proposal (outcome,
    an animation that plays the proposed change once and holds its final
-   frame, selected change, decision sought and scope) and nothing later
-   repeats it. A bounded correction opens with the reported problem, then the
-   expected behavior with that animation.
+   frame, selected change, decision sought and scope) after the product
+   context, and nothing later repeats either. A bounded correction follows
+   the product context with the reported problem, then the expected behavior
+   with that animation.
    State each fact once, as concisely as its precision allows, and link to it
-   rather than restating it. Supply only the background this audience needs,
-   use complete connected sentences and name every requirement, decision,
-   question, option, step and tab in descriptive words. Alphanumeric codes
+   rather than restating it. Beyond the product context, supply only the
+   background this audience needs, use complete connected sentences and name
+   every requirement, decision, question, option, step and tab in
+   descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
    descriptive slugs. Use at most one contents list: a simple, high-level,

@@ -15,10 +15,15 @@ requested), selected implementation contract,
 optional experiments and policy choices distinct. A request for comprehensive
 understanding does not select every discovered opportunity for delivery.
 The main reading path must make the referent of "implement it" unmistakable.
-State the reported problem and expected behavior in the opening, before
-design detail. Reviewer suggestions do not become
-requirements without evidence that the selected outcome needs them or an
-explicit user scope decision. Keep optional review advice in the review
+Open every specification, in either shape, with a product context directly
+under the one-line header, before any cause, code or mechanism: two to four
+plain sentences saying what the product is, who uses it, what this change
+means for them and why it matters to the business. Write it for this change
+in the product's own words, without code identifiers or a product tour. It is
+never cut as background, and nothing after it restates it. Then state the
+reported problem and expected behavior, before design detail. Reviewer
+suggestions do not become requirements without evidence that the selected
+outcome needs them or an explicit user scope decision. Keep optional review advice in the review
 record, not this specification. Omit empty decision sections and a changelog
 for a new draft rather than inventing content to fill the template.
 
@@ -109,6 +114,10 @@ shape requires.
 
 <One-line header: status, version, owner, review round.>
 
+<Product context, with no heading of its own: two to four sentences on the
+product, its users, what this correction means for them and the business
+reason.>
+
 ## Reported problem
 
 What the user sees, where, and how to reproduce it.
@@ -146,6 +155,9 @@ catalogue, changelog or journey record after Acceptance, before this line.>
 
 <One-line header: status, version, owner, review round.>
 
+<Product context, with no heading of its own: two to four sentences on the
+product, its users, what this change means for them and the business reason.>
+
 <Opening, with no heading of its own: the outcome in one sentence, an
 animated key visual that plays the proposed change in true-to-form product UI
 and holds its final frame, the selected change in three
@@ -155,10 +167,11 @@ Nothing below repeats it.>
 
 ## Why
 
-Describe the concrete current situation, who encounters it, its consequence,
-and why changing it matters. Identify the observed problem separately from
-broader optimization opportunities. Ticket links can support this explanation but
-cannot replace it.
+Build on the product context without restating it. Describe the concrete
+current situation, the specific users or cases that encounter it, its
+consequence, and why changing it now matters. Identify the observed problem
+separately from broader optimization opportunities. Ticket links can support
+this explanation but cannot replace it.
 
 ## What
 
@@ -254,13 +267,15 @@ understand and judge, nor leave a requirement, constraint, failure case or
 acceptance condition unstated. Repeating a stated fact does not aid
 understanding. Investigation
 evidence, a list of unaffected cases, an unrequested catalogue and a recap
-usually fail it. There is no word limit in either direction: a large
-multi-component change keeps every block that passes.
+usually fail it. The product context always passes: without it a reader
+outside the code cannot judge why the change matters. There is no word limit
+in either direction: a large multi-component change keeps every block that
+passes.
 Use at most one high-level left-hand contents list (none for a bounded
 correction), few headings and meaningful section and
-question names. Each fact appears once. Supply the background this audience
-needs without repeating its product
-knowledge. Introduce relevant context before actions and use connected complete
+question names. Each fact appears once. Beyond the product context, supply
+the background this audience needs without repeating its product knowledge.
+Introduce relevant context before actions and use connected complete
 sentences, not fragments or a legend for internal labels. Question answers
 belong in their own UI, with options and consequences beside the affected
 behavior. Annotating text, exploring a scenario and picking an option do not
