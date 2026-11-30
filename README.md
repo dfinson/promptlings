@@ -325,6 +325,15 @@ green and an open pull request, ask for the
 Use the factory skill to take this change from spec to an open PR.
 ```
 
+Before Spec Master, Factory conditionally invokes
+[context-scout](skills/context-scout/SKILL.md) in one existing fast, low-cost
+subagent when discovery is substantial. The skill owns discovery and the
+source-bound brief covering relevant code, consumers, memory, recent changes and
+conditional visuals. Factory resolves routing through current host support and
+configuration, without a hardcoded model. Known small changes skip scouting.
+Spec Master reads the brief and verifies consequential claims rather than
+repeating broad discovery.
+
 Spec Master writes the specification, Sparring Partner challenges it, Spec
 Master implements it under `spec-delivery`, Sparring Partner spars until green,
 and `pr-description-writing` shapes the pull request. You approve the
