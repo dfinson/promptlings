@@ -37,21 +37,53 @@ never navigate by them.
 The trigger depends on who is reviewing.
 
 **Single reviewer on localhost (the default local review).** Act on each comment
-as it arrives. Run a finite watcher in the spec's workspace that waits on the
-store with the platform's file-change notification (no polling or sleep loop),
-debounces briefly, prints each changed record and exits. Run it as an attached
-async shell so its exit wakes the agent. On wake, read the full record and its
-passage, revise the source within scope, rebuild, reply on the note with the
-disposition through the annotations API, then re-arm the watcher. Your own reply
-also changes the store, so skip records you authored and IDs already handled.
-Stop the watcher when the user ends the review. If the host cannot wake the
-agent when an attached process exits, or the user prefers to batch comments,
-read the store on prompt and on resume as for shared rounds.
+as it arrives. The review is open from the first time the site is served until
+the user ends it, and while it is open a watcher is always armed, started no
+later than the server. It is a finite watcher in the spec's workspace that
+waits on the store's `notes\`, `answers\` and `share\` folders with the
+platform's file-change notification (no polling or sleep loop), debounces
+briefly, prints each changed record and exits. Run it as an attached async
+shell so its exit wakes the agent.
+
+The handled set makes catching up possible. It is `handled.json` at the store
+root, outside the watched folders, listing every record ID already handled,
+including the IDs of your own replies taken from each API response (under
+`staticAuth` your replies carry the owner's name, so authorship cannot tell
+them apart). Record its path in the session record. On start the watcher
+compares the store with the handled set and exits at once when an unhandled
+record exists, so a comment saved while no watcher ran is never missed. When
+the store has records but no handled set (a resumed or pre-existing review),
+list those records in chat and ask whether to handle them or mark them
+handled, rather than replying to every old thread.
+
+On wake, read the full record and its passage, decide its disposition, revise
+the source within scope and rebuild when the disposition calls for it, reply,
+add the record and your reply to the handled set, then re-arm the watcher. A
+record is handled once it has a reply with any disposition (incorporated,
+awaiting clarification, declined or answered), whether or not a revision
+happened.
+
+The watcher is not the only check. At the start of every turn while the review
+is open, read the store against the handled set before acting on the user's
+message, and handle unhandled items first. Before ending any turn, confirm the
+watcher is running and re-arm it if it exited. Every new note and thread reply
+gets a reply on its note's thread through the annotations API in the turn it
+is read: the disposition and resulting revision, or a direct answer when the
+reviewer asks a question that needs no revision. An answer with an
+explanation or Other gets its reply through the answer component's reply
+control. A pick alone needs no reply; record its disposition in the review
+record. Never leave a reviewer's comment silent while replying in chat
+instead. Stop the watcher when the user ends the review. Opening a share makes
+the review a shared round: keep the watcher for `share\` requests and report
+new items, but follow the shared-round rules below for revision. If the host
+cannot wake the agent when an attached process exits, keep the per-turn and
+resume reads without the watcher. If the user prefers to batch comments,
+handle them when the user asks and on resume.
 
 **Several reviewers, or any shared round.** Read the store when the user asks
 ("read the feedback", "incorporate comments", "what did people say") and at the
 start of any resumed session or revision of the spec. On resume, report how many
-items arrived since the last watermark before doing other spec work. Do not
+items arrived since the last read before doing other spec work. Do not
 revise while the round is open unless the user asks: reviewers are still
 responding and early picks are not consensus. Watching live is opt-in; when
 enabled, report new items as they arrive and still revise only on request.

@@ -134,10 +134,17 @@ rules. Give every locally served site the Share button that reference
 describes, and watch its request folder.
 
 When the user reviews alone on localhost, act on each comment as it arrives:
-an attached watcher wakes you, you revise, rebuild, reply on the note and
-re-arm, as that reference describes. If the host cannot wake on an attached
-process exit, or the user prefers to batch comments, read the store on prompt
-and on resume instead. With several reviewers or a shared round,
+arm the attached watcher no later than the server and keep it armed while the
+review is open. It wakes you, and you revise when needed, reply, add the
+comment and your reply to the handled set and re-arm, as that reference
+describes. Also read the store against the handled set at the start of every
+turn, before acting on the chat message, and confirm the watcher is armed
+before ending any turn. Reply to every new note, thread reply and explained
+answer in the turn you read it, including questions that need only an
+answer. Opening a share switches to the shared-round rules. If the host
+cannot wake on an attached process exit, keep the per-turn read without the
+watcher. If the user prefers to batch comments, handle them when asked.
+With several reviewers or a shared round,
 read the store when the user asks and when resuming or revising the spec,
 reporting how many items arrived since the last read. Watching live is opt-in
 there, and you do not revise while the round is open unless the user asks.
