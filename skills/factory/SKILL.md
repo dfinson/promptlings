@@ -51,8 +51,9 @@ Promptlings checkout, take precedence in their own repository.
 2. **Review the specification.** First check conformance to the artifact
    contract of the required format. For the reading site: a locally served
    build of the reviewed revision, working commenting (the comment control
-   renders and the feedback store is recorded), a single right-hand contents
-   list and light/dark appearance. For a user-chosen conversation-only or
+   renders and the feedback store is recorded), a single left-hand contents
+   list (one hamburger on mobile, no right-hand list), full-width content
+   and light/dark appearance. For a user-chosen conversation-only or
    tracker format: that destination's own contract and comment mechanism. A
    nonconforming deliverable is a finding that blocks approval. Then have
    Sparring Partner challenge it with

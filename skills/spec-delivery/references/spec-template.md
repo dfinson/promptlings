@@ -27,7 +27,8 @@ Use a visual-led MDX source set on Astro Starlight by default, following
 unless the user, or a tracker template the user's work requires, specifies
 another format. A delegating agent's brief sets the location only; a path or
 extension in it is never a format request. Build and serve
-the reading site locally with one right-hand h2 contents list, designed
+the reading site locally with one high-level left-hand contents list (one
+hamburger on mobile, never a right-hand list), full-width content, designed
 components and complete static/print content. An explicitly required offline
 copy needs a verified supported export.
 The structure
@@ -184,7 +185,7 @@ A writing or revision request produces this artifact, not an
 unsolicited execution brief.
 
 Assess coverage and comprehension separately. Also assess proportionality.
-Use one right-hand h2 contents list, few headings and meaningful section and
+Use one high-level left-hand contents list, few headings and meaningful section and
 question names. Each fact appears once. Supply the background this audience
 needs without repeating its product
 knowledge. Introduce relevant context before actions and use connected complete

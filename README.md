@@ -228,7 +228,8 @@ Only a conversation-only request or format from the user, or a tracker
 template the user's work requires, changes this; a delegating agent's brief
 sets the location only. The
 [document guidance](skills/design-writing/references/html-specifications.md)
-covers a single right-hand contents list, few headings, deliberately designed
+covers a single left-hand contents list (one hamburger on mobile, no
+right-hand list), full-width content, few headings, deliberately designed
 components with contrast-checked colors, legible diagrams, light/dark
 appearance, bundled assets, accessible reading and printing. Screens, stepped
 diagrams and cards lead the reader; prose is the last resort, each fact

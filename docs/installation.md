@@ -206,7 +206,7 @@ installer-managed design-tool requirements.
 Specifications and media approval briefings use the
 [document guidance](../skills/design-writing/references/html-specifications.md).
 Specifications default to an MDX/Starlight reading site with deliberately
-designed components and one right-hand contents list. Other proposals and media briefings retain self-contained HTML. Selected libraries
+designed components, full-width content and one left-hand contents list (one hamburger on mobile, no right-hand list). Other proposals and media briefings retain self-contained HTML. Selected libraries
 are version-pinned in the producing agent's authorized external workspace,
 not added as global installer dependencies. Readers need no package installation.
 An explicit offline copy needs a verified supported export.

@@ -79,9 +79,12 @@ For writing-only work:
    question, option, step and tab in descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
-   descriptive slugs. Use one right-hand contents list of h2
-   sections, no left-hand page outline and few headings; subtopics become
-   cards or steps, not nested headings. Design the comment rail into the
+   descriptive slugs. Use exactly one contents list: a simple, high-level,
+   non-nested list on the left, which becomes one hamburger on mobile. Never
+   add a right-hand "On this page" list or any second contents list. Use few
+   headings; subtopics become cards or steps, not nested headings. Let
+   content fill the width beside the list: no narrow centered column or wide
+   empty gutters, with only the prose measure bounded. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
    sit there, aligned to the block, never inline with or over the text.
    Close with one line naming the open decision, not a recap.
