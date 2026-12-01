@@ -94,8 +94,10 @@ session identifier the kickoff gives for reports), also report it to that
 coordinator as needs input, a coordinated report with purpose `needs_input`.
 Then do nothing more.
 
-Repository-specific variants, such as `promptlings-delivery` in the
-Promptlings checkout, take precedence in their own repository.
+Factory runs the stages and gates in every repository and takes precedence
+over a repository's own delivery skill, such as `promptlings-delivery` in the
+Promptlings checkout. Such a skill only adds the repository's own steps after
+Factory's stages, and never restates or overrides a stage or gate.
 
 ## Spec Master writes every specification
 
@@ -258,7 +260,9 @@ grants no product or approval writes and promises no measured savings.
    When a required correction survives two repair rounds, or fixing it would change
    the approved scope, take it to the user instead of looping.
 5. **Open the pull requests.** Load `pr-description-writing` before writing
-   each title or description. Push each green branch and open its pull
+   each title or description. Write PR text from the final diff and its
+   verification only, never from the specification's decisions, forks,
+   out-of-scope list or review history. Push each green branch and open its pull
    request (one per lane, targeting the delivery branch or its real producer
    in a stack; for an existing change request, push to its branch instead
    and reply on the threads you addressed), watch checks asynchronously (for example
