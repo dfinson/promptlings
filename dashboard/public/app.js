@@ -3,9 +3,9 @@
   const $ = (id) => document.getElementById(id);
   const S = {
     data: null, view: null, lane: null, detail: null, talk: {}, offline: false,
-    doneOpen: {}, earlier: {}, req: {}, lastNeeds: null, lastNeedsView: null,
+    doneOpen: {}, earlier: {}, req: {}, dref: {}, lastNeeds: null, lastNeedsView: null,
     hover: null, order: {}, deferred: false, opener: null, hash: null, locked: false,
-    page: "focus", sel: {}, setup: {}, pending: null,
+    page: "focus", sel: {}, pending: null, sort: {}, filter: {}, more: {},
   };
   // The page key arrives once in the address Foreman reports; this origin's storage keeps it.
   const pageKey = (() => {
@@ -33,21 +33,37 @@
   const LANE_KINDS = { implementation: "Implementation", review: "Review", "review-stack": "Review stack", "domain-lead": "Domain lead", verify: "Verify", fix: "Fix", other: "Other" };
   const leadOf = (file, lane) => (lane.lead ? arr(file.lanes).find((l) => str(l.id) === str(lane.lead)) || null : null);
   const leadName = (file, lane) => { const l = leadOf(file, lane); return l ? str(l.title) || str(l.id) : str(lane.lead); };
-  const ROLE_NAMES = {
+  // Roles the collector reads. Provider names never appear in code, only as data from the view.
+  const ROLES = { lanes: "Lane sessions", codeHost: "Code host", merged: "Merged changes", deploys: "Deploys", tracker: "Tracker" };
+  const FILE_ROLES = {
     "code-host": "Code host", tracker: "Tracker", deployments: "Deployments", identity: "Identity",
     git: "Git", sessions: "Lane sessions", memory: "Checkpoints", health: "Health checks",
   };
-  const SETUP_ROLES = ["code-host", "tracker", "deployments", "identity"];
-  const SOURCE_STATES = {
-    available: ["available", "\u2713"], "not-configured": ["not configured", "\u2013"], unsupported: ["unsupported", "\u00d7"],
-    "auth-expired": ["sign-in expired", "!"], "rate-limited": ["rate limited", "!"], failed: ["failed", "!"],
+  const roleName = (role) => ROLES[role] || FILE_ROLES[role] || human(role) || "Source";
+  // [words, icon, tone]. The icon and the words carry the state; color only repeats it.
+  const SRC_STATES = {
+    ok: ["read", "\u2713", "ok"], waiting: ["waiting for the first read", "\u25cb", "wait"], cached: ["showing the last saved read", "\u25cb", "wait"],
+    "auth-expired": ["sign-in expired", "!", "bad"], "rate-limited": ["rate limited", "!", "bad"], "not-configured": ["not configured", "\u2013", "off"],
+    error: ["read failed", "\u00d7", "bad"], failed: ["read failed", "\u00d7", "bad"], unsupported: ["unsupported", "\u2013", "off"],
+    "status-file": ["from Foreman's status file", "\u2261", "ok"], off: ["turned off", "\u2013", "off"],
+  };
+  const STAGES = {
+    ready: ["ready to merge", "\u2713", "ok"], review: ["in review", "\u25cb", "wait"], changes: ["changes asked", "\u00d7", "bad"],
+    blocked: ["blocked", "!", "bad"], draft: ["draft", "\u2013", "off"], merged: ["merged", "\u2713", "ok"], closed: ["closed", "\u2013", "off"],
+  };
+  const STAGE_ORDER = { ready: 0, blocked: 1, changes: 2, review: 3, draft: 4, merged: 5, closed: 6 };
+  const CI = { failing: ["CI failing", "\u00d7", "bad"], running: ["CI running", "\u25cb", "wait"], passing: ["CI passing", "\u2713", "ok"], none: ["no CI", "\u2013", "off"] };
+  const CI_ORDER = { failing: 0, running: 1, none: 2, passing: 3 };
+  const ACTIVITY = {
+    busy: ["working", "\u25cf", "wait"], waiting: ["waiting for input", "!", "bad"], idle: ["idle", "\u25cb", "off"],
+    stopped: ["stopped", "\u2013", "off"], ended: ["ended", "\u2013", "off"],
   };
   const VIEWS = [
     ["focus", "Focus"], ["lanes", "Lanes"], ["crs", "Change requests"], ["items", "Work items"], ["deploys", "Deploys"],
-    ["team", "Team"], ["nudges", "Nudges"], ["update", "Daily update"], ["setup", "Setup"], ["activity", "Activity"],
+    ["team", "Team"], ["nudges", "Nudges"], ["update", "Daily update"], ["connections", "Connections"], ["activity", "Activity"],
   ];
   const PAGES = new Set(VIEWS.map((v) => v[0]));
-  const COLUMNS = [["todo", "To do"], ["doing", "Doing"], ["testing", "Testing"], ["accepting", "Accepting"], ["done", "Done"], ["blocked", "Blocked"]];
+  const COLUMNS = [["todo", "To do"], ["doing", "Doing"], ["testing", "Testing"], ["accepting", "Accepting"], ["blocked", "Blocked"], ["done", "Done"]];
   const PREVIEW_STATES = {
     ready: "Ready", "not-configured": "Not configured", "lane-busy": "Lane busy", "start-failed": "Start failed",
     "not-ready": "Not ready", "no-browser": "No headless browser",
@@ -61,8 +77,8 @@
     "move-to-accepting": { label: "Move to Accepting", writes: "Changes this work item's state to Accepting. Offered only after Verify passes.", never: "Changes no other field and adds no comment." },
     verify: { label: "Verify on the environment", writes: "Starts a lane that checks the item on the test environment, creating test data and removing it afterwards.", never: "Never deploys, and never moves the item without a separate confirmation." },
     "daily-update": { label: "Write my update", writes: "Writes a draft of your daily update to your private Foreman storage.", never: "Posts nothing and sends nothing to anyone." },
-    setup: { label: "Save setup", writes: "Saves this repository's local Foreman profile and poll interval.", never: "Stores no credentials. Nothing is read for a role until it is saved." },
-    refresh: { label: "Refresh now", writes: "Asks Foreman to run one poll now.", never: "Changes nothing in any source." },
+    connect: { label: "Set up connections", writes: "Asks Foreman to set up or repair this repository's connections (code host, tracker, deploys and team). Foreman writes the settings to its own profile for this repository.", never: "Stores no credentials, and this page posts no settings." },
+    refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to run one poll now, reading its lanes, checkpoints and observers.", never: "Changes nothing in any source." },
     "refresh-lane": { label: "Refresh lane", writes: "Asks Foreman to read this lane again now.", never: "Changes nothing in the lane." },
     "recover-lane": { label: "Recover lane", writes: "Asks Foreman to recover this lane's session, or to report why it cannot.", never: "A restart or other destructive step comes back to you as a decision." },
     "launch-lane": { label: "Launch lane", writes: "Asks Foreman to start this prepared lane with its recorded agent and inputs.", never: "Assigns Foreman to no work lane." },
@@ -74,7 +90,7 @@
   const REMOVABLE = new Set(["superseded head", "PR merged, removable", "PR closed, removable"]);
   const CHECKPOINT_SECTIONS = [["next", "Next action"], ["blockers", "Blockers"], ["remaining", "Remaining work"], ["decisions", "Decisions"], ["verification", "Verification"]];
 
-  // Building blocks. Every value from a status file goes in as text.
+  // Building blocks. Every value from a status file or the collector goes in as text.
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     if (attrs) {
@@ -95,18 +111,23 @@
   const str = (v) => (typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const arr = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
+  const ids = (v) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+  const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x) : []);
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || `${one}s`}`;
   const human = (v) => str(v).toLowerCase().replace(/[_-]+/g, " ");
+  const low = (v) => str(v).toLowerCase();
   const shortSha = (v) => str(v).slice(0, 7);
-  const shaEq = (a, b) => { const x = str(a).toLowerCase(), y = str(b).toLowerCase(); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
+  const shaEq = (a, b) => { const x = low(a), y = low(b); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
+  const clip = (s, n) => { const t = str(s); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}\u2026` : t; };
   function safeUrl(url) {
     if (typeof url !== "string") return null;
     try { const u = new URL(url); return u.protocol === "http:" || u.protocol === "https:" ? u.href : null; } catch { return null; }
   }
   function link(url, text, attrs) {
     const u = safeUrl(url);
-    return u ? h("a", { href: u, target: "_blank", rel: "noopener noreferrer", ...attrs }, text) : h("span", attrs ? { class: attrs.class } : null, text);
+    return u ? h("a", { href: u, target: "_blank", rel: "noopener noreferrer", ...attrs }, text)
+      : h("span", attrs ? { class: attrs.class, title: attrs.title } : null, text);
   }
   function linkify(text) {
     return str(text).split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => {
@@ -117,11 +138,11 @@
   }
 
   // Times.
-  const parse = (v) => { const t = typeof v === "string" ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : null; };
+  const parse = (v) => { const t = typeof v === "string" ? Date.parse(v) : typeof v === "number" ? v : NaN; return Number.isFinite(t) ? t : null; };
   const pad = (n) => String(n).padStart(2, "0");
   const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   function when(v) {
-    const t = typeof v === "number" ? v : parse(v);
+    const t = parse(v);
     if (t === null) return "";
     const d = new Date(t), now = new Date();
     if (d.toDateString() === now.toDateString()) return hm(d);
@@ -135,19 +156,30 @@
     if (t === null) return "an unknown time";
     const d = new Date(t);
     const time = `${hm(d)}:${pad(d.getSeconds())}`;
-    return d.toDateString() === new Date().toDateString() ? time : `${when(v)} ${time}`;
+    return d.toDateString() === new Date().toDateString() ? time : `${when(t)} ${time}`;
   }
   function duration(ms) {
     const m = Math.max(0, Math.round(ms / 60000));
     if (m < 60) return `${m} min`;
-    return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`;
+    if (m < 48 * 60) return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`;
+    return `${Math.round(m / 1440)} days`;
   }
+  const ago = (v) => { const t = parse(v); if (t === null) return ""; const ms = Date.now() - t; return ms < 45000 ? "just now" : `${duration(ms)} ago`; };
+  // Compact age for dense tables: 5m, 3h, 12d.
+  const age = (v) => {
+    const t = parse(v);
+    if (t === null) return "";
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+  };
   const isToday = (v) => { const t = parse(v); return t !== null && new Date(t).toDateString() === new Date().toDateString(); };
 
   // Repositories.
   const entries = () => (S.data && Array.isArray(S.data.repos) ? S.data.repos : []);
   const entry = (key) => entries().find((e) => e.key === key) || null;
   const fileOf = (key) => { const e = entry(key); return e && e.status === "ok" ? e.file : null; };
+  const viewOf = (key) => { const e = entry(key); return e ? obj(e.view) : null; };
+  const V = (key) => viewOf(key) || {};
   const nameOf = (e) => (e && e.file && obj(e.file.repo) && str(e.file.repo.name)) || (e ? e.key : "");
   const briefAt = (e) => (e && e.file && obj(e.file.briefing) ? parse(e.file.briefing.at) : null);
   function sortedEntries() {
@@ -167,97 +199,195 @@
     return /\bapp$/i.test(s) ? ` in the ${s}` : ` in ${s}`;
   }
 
-  // Sources and markers. Schema 2 lists sources by role; schema 1 keyed them by name.
-  const srcKey = (s) => str(s).toLowerCase().replace(/[^a-z]/g, "");
-  const strs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x) : []);
-  const isV2 = (file) => !!file && Array.isArray(file.sources);
-  const OLDER = "Written by an older Foreman";
-  const roleName = (role) => ROLE_NAMES[role] || human(role) || "Source";
-  function sourceState(file, source) {
-    const k = srcKey(source);
-    if (!k) return null;
-    if (isV2(file)) {
-      return arr(file.sources).find((s) => srcKey(s.id) === k) || arr(file.sources).find((s) => srcKey(s.role) === k)
-        || arr(file.sources).find((s) => srcKey(s.tool) === k) || null;
+  // Sources, as the collector reports them in view.sources.
+  const srcList = (repo) => arr(V(repo).sources);
+  const srcOf = (repo, role) => srcList(repo).find((s) => s.role === role) || null;
+  const srcDef = (s) => SRC_STATES[str(s && s.state)] || [human(s && s.state) || "unknown", "?", "bad"];
+  function srcFacts(s) {
+    const [label, icon, tone] = srcDef(s);
+    const bits = [];
+    const at = parse(s.at);
+    if (s.state === "ok") bits.push(at !== null ? `read ${ago(at)}` : "read");
+    else if (s.state === "status-file" || s.state === "off") bits.push(label);
+    else {
+      bits.push(label);
+      bits.push(at !== null ? `last read ${when(at)}` : "never read");
+      if (parse(s.retryAt) !== null && parse(s.retryAt) > Date.now()) bits.push(`retry ${when(s.retryAt)}`);
     }
-    const sources = obj(file && file.sources) || {};
-    for (const [name, v] of Object.entries(sources)) if (srcKey(name) === k) return obj(v) ? { ...v, tool: name, legacy: true } : null;
-    return null;
+    const reason = s.state === "ok" || s.state === "status-file" ? "" : str(s.reason);
+    return { icon, tone, label, text: bits.join(", "), reason, never: at === null };
   }
-  const unavailable = (file, source) => {
-    const s = sourceState(file, source);
-    if (!s) return false;
-    return s.legacy ? s.state === "unavailable" : s.state !== "available";
-  };
-  const sourceLabel = (s, fallback) => {
-    if (!s) return str(fallback) || "Source";
-    if (s.legacy) return str(s.tool);
-    return `${roleName(s.role)}${str(s.tool) ? ` through ${str(s.tool)}` : ""}`;
-  };
-  // The reason a cockpit role cannot be read, or null when it can.
-  function roleOff(file, role) {
-    if (!file) return "No status file";
-    if (!isV2(file)) return OLDER;
-    const s = arr(file.sources).find((x) => x.role === role);
-    if (!s) return `No ${roleName(role).toLowerCase()} is set up. Choose one in Setup.`;
-    if (s.state === "available") return null;
-    const st = (SOURCE_STATES[s.state] || [human(s.state)])[0];
-    return `${sourceLabel(s)} is ${st}${str(s.reason) ? `: ${str(s.reason)}` : ""}`;
-  }
-  function marker(file, source, at, tip) {
-    const k = srcKey(source);
-    let kind, text, label;
-    if (!k || k === "recorded") {
-      kind = "mk-rec"; text = "recorded"; label = "Recorded";
-      tip = tip || `Recorded by Foreman at ${when(at) || "an unknown time"}${hostPhrase(file && obj(file.briefing) && file.briefing.host)}`;
-    } else if (unavailable(file, source)) {
-      const s = sourceState(file, source);
-      kind = "mk-un"; text = "unavailable"; label = "Unavailable";
-      tip = `${sourceLabel(s, source)} was unavailable at Foreman's last refresh: ${str(s.reason) || "no reason given"}.${at ? ` Last read at ${when(at)}.` : ""}`;
-    } else {
-      kind = "mk-chk"; text = "checked"; label = "Checked";
-      tip = tip || `${sourceLabel(sourceState(file, source), roleName(source))}, read by Foreman at ${whenExact(at)}`;
+  // One compact line per section: which sources fed it, how fresh, and why one cannot be read.
+  // Only the Sources strip passes full: every other line states the source's state and leaves the reason to that strip.
+  function srcLine(repo, roles, full) {
+    const v = viewOf(repo);
+    if (!v) {
+      return h("div", { class: "card-src" }, h("span", { class: "src-chip tone-wait" }, h("span", { class: "src-icon", "aria-hidden": "true" }, "\u25cb"),
+        " The dashboard's collector has not read this repository yet. It reads while this page is open."));
     }
-    // The marker's shape carries the provenance and its text the time; the tooltip and label carry both in words.
-    return h("span", { class: `mk ${kind} ms-1`, tabindex: "0", "data-bs-toggle": "tooltip", "data-bs-title": tip, "aria-label": `${label}. ${tip}` }, when(at) || text);
+    const list = roles.map((r) => srcOf(repo, r)).filter(Boolean);
+    if (!list.length) return null;
+    return h("div", { class: "card-src" }, list.map((s) => {
+      const f = srcFacts(s);
+      return h("span", { class: `src-chip tone-${f.tone}` },
+        h("span", { class: "src-icon", "aria-hidden": "true" }, f.icon), " ",
+        h("span", { class: "fw-medium" }, roleName(s.role)), str(s.provider) ? h("span", { class: "text-secondary" }, ` (${str(s.provider)})`) : null,
+        `: ${f.text}`, f.reason && full ? h("span", { class: "src-reason" }, `. ${f.reason.replace(/\.?$/, ".")}`) : null);
+    }));
   }
-  const BUILT_IN = new Set(["git", "sessions", "memory", "health"]);
-  // The source a change request was read from. Older files named it per record, or kept one non-built-in source.
-  function crSource(file, cr) {
-    if (str(cr.source)) return str(cr.source);
-    if (isV2(file)) return "code-host";
-    return Object.keys(obj(file && file.sources) || {}).find((k) => !BUILT_IN.has(srcKey(k))) || "";
+  // A Foreman status file may also list its own sources (git, memory, health); those notes stay in the lane detail.
+  function fileSrc(file, id) {
+    const k = low(id).replace(/[^a-z]/g, "");
+    return arr(file && file.sources).find((s) => low(s.id).replace(/[^a-z]/g, "") === k || low(s.role).replace(/[^a-z]/g, "") === k) || null;
+  }
+  const fileSrcOff = (file, id) => { const s = fileSrc(file, id); return s && s.state && s.state !== "available" ? s : null; };
+  // A small time stamp with the provenance in its tooltip.
+  function stamp(at, tip) {
+    const t = when(at);
+    if (!t) return null;
+    const words = tip || `Recorded ${whenExact(at)}`;
+    return h("span", { class: "mk ms-1", tabindex: "0", "data-bs-toggle": "tooltip", "data-bs-title": words, "aria-label": words }, t);
   }
 
+  // Records from the collector's view.
+  const indexCache = new WeakMap();
+  function index(repo) {
+    const v = viewOf(repo);
+    if (!v) return { prs: new Map(), items: new Map() };
+    let ix = indexCache.get(v);
+    if (ix) return ix;
+    const prs = new Map();
+    for (const c of [...arr(v.linked), ...arr(v.merged), ...arr(v.changeRequests)]) prs.set(crNum(c), c);
+    const items = new Map(arr(v.workItems).map((w) => [str(w.id), w]));
+    ix = { prs, items };
+    indexCache.set(v, ix);
+    return ix;
+  }
+  const crNum = (c) => str(c.number) || str(c.id);
+  const crRef = (c) => str(c.ref) || `#${crNum(c)}`;
+  const crName = (c) => `${crRef(c)} ${str(c.title)}`.trim();
+  const isOpen = (c) => !str(c.state) || c.state === "open";
+  const openCrs = (repo) => arr(V(repo).changeRequests).filter(isOpen);
+  const itemRef = (w) => str(w.ref) || str(w.id);
+  const itemName = (w) => `${str(w.id)} ${str(w.title)}`.trim();
+  const approvalsOf = (c) => {
+    const a = obj(c.approvals);
+    return a && num(a.have) !== null && num(a.need) !== null ? { have: a.have, need: a.need } : null;
+  };
+  function ciOf(c) {
+    const ch = obj(c.checks);
+    if (!ch) return null;
+    if (CI[ch.state]) return ch.state;
+    if (num(ch.failed)) return "failing";
+    if (num(ch.pending)) return "running";
+    if (num(ch.passed)) return "passing";
+    return "none";
+  }
+  const threadsOf = (c) => num(obj(c.threads)?.unresolved);
+  function stageOf(c) {
+    if (STAGES[c.stage]) return c.stage;
+    if (c.state === "merged" || c.state === "closed") return c.state;
+    if (c.draft === true) return "draft";
+    if (c.changesRequested === true) return "changes";
+    const a = approvalsOf(c);
+    if (a && a.have < a.need) return "review";
+    if (ciOf(c) === "failing" || c.conflicts === true) return "blocked";
+    return "ready";
+  }
+  const isMe = (repo, login) => !!login && low(login) === low(V(repo).me);
+  function members(repo) { return arr(obj(obj(V(repo).config)?.team)?.members); }
+  function personName(repo, login) {
+    if (!str(login)) return "someone";
+    const m = members(repo).find((x) => low(x.login) === low(login));
+    if (m && str(m.name)) return str(m.name);
+    return str(login).replace(/_[a-z0-9]+$/i, "").replace(/\[bot\]$/, "");
+  }
+  const assigneeName = (w) => (typeof w.assignee === "string" ? w.assignee : str(obj(w.assignee)?.name));
+  // Lanes that name a change request or work item, from the collector's lane links.
+  function lanesFor(repo, kind, id) {
+    const out = [];
+    for (const [laneId, l] of Object.entries(obj(V(repo).lanes) || {})) if (ids(obj(l)?.[kind]).includes(String(id))) out.push(laneId);
+    return out;
+  }
+
+  // Chips: an icon and words for every state, color only repeats them.
+  function chip(def, text, attrs) {
+    return h("span", { class: `chip tone-${def[2]}`, ...attrs }, h("span", { class: "chip-icon", "aria-hidden": "true" }, def[1]), ` ${text ?? def[0]}`);
+  }
+  const stageDef = (s) => STAGES[s] || [human(s) || "unknown", "?", "off"];
+  const stageChip = (c) => chip(stageDef(stageOf(c)));
+  function ciChip(c) {
+    const s = ciOf(c);
+    if (!s) return null;
+    const ch = obj(c.checks) || {};
+    const extra = s === "failing" && num(ch.failed) ? ` (${ch.failed})` : s === "running" && num(ch.pending) ? ` (${ch.pending})` : "";
+    const failing = arr(ch.failing).map((f) => str(f.name)).filter(Boolean);
+    return chip(CI[s], `${CI[s][0]}${extra}`, failing.length ? { title: `Failing: ${failing.join(", ")}` } : null);
+  }
+  function apprChip(c) {
+    const a = approvalsOf(c);
+    if (!a) return null;
+    return chip(a.have >= a.need ? ["", "\u2713", "ok"] : ["", "\u25cb", "wait"], `${a.have}/${a.need} approvals`);
+  }
+  function threadChip(c) {
+    const t = threadsOf(c);
+    return t ? chip(["", "\u2026", "wait"], plural(t, "thread")) : null;
+  }
+  function prChip(repo, number, opts) {
+    const o = opts || {};
+    const pr = index(repo).prs.get(String(number));
+    if (!pr) return h("span", { class: "chip tone-off", title: "Not in the collector's records" }, `#${number}`);
+    const s = stageOf(pr);
+    const def = stageDef(s);
+    const words = `${crRef(pr)} ${str(pr.title)}, ${def[0]}${pr.state === "merged" && obj(pr.deploy) ? `, ${deployWords(pr.deploy.stage)}` : ""}`;
+    return link(pr.url, [h("span", { class: "chip-icon", "aria-hidden": "true" }, def[1]), ` ${crRef(pr)}`, o.title ? h("span", { class: "chip-title" }, ` ${clip(pr.title, o.title)}`) : null],
+      { class: `chip tone-${def[2]}`, title: words, "aria-label": words });
+  }
+  function itemChip(repo, id) {
+    const w = index(repo).items.get(String(id));
+    if (!w) return h("span", { class: "chip tone-off" }, str(id));
+    const col = COLUMNS.find((c) => c[0] === w.column);
+    const words = `${itemRef(w)} ${str(w.title)}${col ? `, ${col[1]}` : ""}`;
+    return link(w.url, [h("span", { class: "chip-icon", "aria-hidden": "true" }, w.column === "done" ? "\u2713" : w.column === "blocked" ? "!" : "\u25a1"), ` ${str(w.id)}`],
+      { class: `chip tone-${w.column === "done" ? "ok" : w.column === "blocked" ? "bad" : "off"}`, title: words, "aria-label": words });
+  }
+  function deployWords(stage) {
+    const s = str(stage);
+    const [kind, env] = s.includes(":") ? s.split(":") : [s, ""];
+    if (kind === "on") return `on ${env}`;
+    if (kind === "deploying") return `deploying to ${env}`;
+    if (kind === "awaiting") return `waiting for ${env}`;
+    return human(s) || "merged";
+  }
+
+
   // Observation by Foreman's background observers, kept beside the lane's note and checkpoint.
-  const OBS_STATES = { current: ["current", "\u2713"], running: ["observing", "\u25cb"], stale: ["stale", "!"], failed: ["failed", "\u00d7"] };
-  const previewLabel = (pv) => {
+  const OBS_STATES = { current: ["current", "\u2713", "ok"], running: ["observing", "\u25cb", "wait"], stale: ["stale", "!", "bad"], failed: ["failed", "\u00d7", "bad"] };
+  const previewDef = (pv) => {
     const p = obj(pv);
-    if (!p) return "";
-    const icon = p.state === "ready" ? "\u2713" : p.state === "not-configured" ? "\u2013" : "!";
-    return `${icon} ${PREVIEW_STATES[p.state] || human(p.state) || "Unknown"}`;
+    if (!p) return null;
+    return [PREVIEW_STATES[p.state] || human(p.state) || "Unknown", p.state === "ready" ? "\u2713" : p.state === "not-configured" ? "\u2013" : "!", p.state === "ready" ? "ok" : p.state === "not-configured" ? "off" : "bad"];
   };
   const shotUrl = (repo, id) => `/api/screenshot?repo=${encodeURIComponent(repo)}&id=${encodeURIComponent(str(id))}&key=${encodeURIComponent(pageKey)}`;
-  function observationParts(repo, file, lane) {
+  const shotsOf = (lane) => arr(obj(obj(lane.observation)?.preview)?.screenshots).filter((s) => /^[A-Za-z0-9._-]{1,120}$/.test(str(s.id)));
+  function observationParts(repo, lane) {
     const ob = obj(lane.observation);
-    if (!ob) return [h("p", { class: "text-secondary mb-0" }, "No observation yet. Foreman's observers read active lanes in the background while Foreman polls.")];
-    const st = OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?"];
+    if (!ob) return [empty("No observation yet. Foreman's observers read active lanes in the background while Foreman polls.")];
+    const st = OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?", "off"];
     const out = [];
     out.push(h("p", { class: "small text-secondary mb-2" }, "Written by a background observer. It sits beside the note and checkpoint and never marks a lane done."));
     out.push(kv([
-      ["State", h("span", { class: ob.state === "stale" || ob.state === "failed" ? "is-stale" : null },
-        `${st[1]} ${st[0]}`, ob.state === "stale" && ob.failedStep ? `, failed at ${str(ob.failedStep)}` : "",
-        ob.state === "failed" && ob.failedStep ? `, at ${str(ob.failedStep)}` : "")],
+      ["State", [chip(st), ob.failedStep ? ` at ${str(ob.failedStep)}` : ""]],
       ["Revision", ob.revision ? mono(shortSha(ob.revision)) : null],
       ["Finished", ob.finishedAt ? whenExact(ob.finishedAt) : ob.startedAt ? `started ${whenExact(ob.startedAt)}` : null],
       ["What changed", str(ob.changed)],
       ["Next", str(ob.next)],
-      ["Blocker", str(ob.blocker) ? h("span", { class: "text-warning" }, "! ", str(ob.blocker)) : null],
+      ["Blocker", str(ob.blocker) ? chip(["", "!", "bad"], str(ob.blocker)) : null],
     ]));
     const ev = arr(ob.evidence);
     if (ev.length) {
       out.push(h("h4", null, "Evidence"), plainList(ev.map((x) => plainRow(
-        h("span", { class: `badge flex-none ${x.ran === false ? "bg-yellow-lt" : "bg-secondary-lt"}` }, x.ran === false ? "! did not run" : "\u2713 ran"),
+        chip(x.ran === false ? ["", "!", "wait"] : ["", "\u2713", "ok"], x.ran === false ? "cited, not run" : "ran"),
         h("span", { class: "flex-fill" }, str(x.text)), str(x.result) ? h("span", { class: "text-secondary small" }, str(x.result)) : null))));
     }
     const pv = obj(ob.preview);
@@ -265,25 +395,26 @@
     if (!pv) out.push(empty("No preview recorded."));
     else {
       out.push(kv([
-        ["State", previewLabel(pv)],
-        ["Revision", pv.revision ? [mono(shortSha(pv.revision)), ob.revision && pv.revision && !shaEq(pv.revision, ob.revision) ? note("older than the observation", "bg-yellow-lt") : null] : null],
-        ["Taken", pv.at ? `${when(pv.at)} (${duration(Date.now() - (parse(pv.at) ?? Date.now()))} ago)` : null],
+        ["State", chip(previewDef(pv))],
+        ["Revision", pv.revision ? [mono(shortSha(pv.revision)), ob.revision && !shaEq(pv.revision, ob.revision) ? note("older than the observation", "bg-yellow-lt") : null] : null],
+        ["Taken", pv.at ? `${when(pv.at)} (${ago(pv.at)})` : null],
         ["Address", pv.url ? link(pv.url, str(pv.url)) : null],
         ["Reason", str(pv.reason)],
         ["Files changed by the preview", num(pv.gitChanges) ? `${plural(pv.gitChanges, "path")}, kept for you to review` : null],
       ]));
-      const shots = arr(pv.screenshots).filter((s) => /^[A-Za-z0-9._-]{1,120}$/.test(str(s.id)));
+      const shots = shotsOf(lane);
       if (shots.length) {
         out.push(h("div", { class: "row g-2" }, shots.map((s) => h("div", { class: "col-sm-6" },
           h("figure", { class: "shot mb-0" },
-            h("img", { src: shotUrl(repo, s.id), alt: `Preview of ${str(s.page) || "a page"}${s.at ? ` at ${when(s.at)}` : ""}`, loading: "lazy" }),
-            h("figcaption", { class: "small text-secondary" }, mono(str(s.page) || "/"), s.at ? ` ${when(s.at)}` : ""))))));
+            h("a", { href: shotUrl(repo, s.id), target: "_blank", rel: "noopener noreferrer" },
+              h("img", { src: shotUrl(repo, s.id), alt: `Preview of ${str(s.page) || "a page"}${s.at ? ` at ${when(s.at)}` : ""}`, loading: "lazy" })),
+            h("figcaption", null, mono(str(s.page) || "/"), s.at ? ` ${when(s.at)}` : ""))))));
       } else if (pv.state === "ready") out.push(h("div", { class: "shot-empty small text-secondary" }, "No screenshots were taken."));
     }
     return out;
   }
 
-  // Needs you.
+  // Needs you, from Foreman's attention list.
   const kindOf = (item) => KINDS[item.kind] || [human(item.kind) || "Item", 4];
   const needs = (file) => arr(file && file.attention);
   function sortNeeds(list) {
@@ -291,12 +422,8 @@
       || (parse(a.item.since || a.item.at) ?? Infinity) - (parse(b.item.since || b.item.at) ?? Infinity));
   }
   const needKey = (repo, item) => `${repo}|${str(item.kind)}|${str(item.lane)}|${str(item.title)}`;
-  function needsCount(view) {
-    if (view === "all") return entries().reduce((n, e) => n + (e.status === "ok" ? needs(e.file).length : 0), 0);
-    return needs(fileOf(view)).length;
-  }
 
-  // Staleness and polling.
+  // Staleness and polling of Foreman's own refresh (lanes, observers); the collector keeps its own times per source.
   function pollingText(p, short) {
     const state = obj(p) ? p.state : null;
     if (state === "polling") return `${short ? "polls" : "Foreman polls"} every ${num(p.everyMin) ?? "?"} min`;
@@ -313,8 +440,8 @@
     const p = obj(refresh.polling);
     const every = p && (p.state === "polling" || p.state === "viewing") ? num(p.everyMin) : null;
     const limit = every && every > 0 ? 3 * every * 60000 : 2 * 3600000;
-    const age = Date.now() - at;
-    return age > limit ? { at, age } : null;
+    const span = Date.now() - at;
+    return span > limit ? { at, age: span } : null;
   }
 
   // Ordering that holds still under the pointer.
@@ -322,8 +449,8 @@
     const previous = S.order[panel];
     let out = items;
     if (S.hover === panel && previous) {
-      const index = new Map(previous.map((k, i) => [k, i]));
-      out = items.map((item, i) => [item, index.has(keyOf(item)) ? index.get(keyOf(item)) : 1e9 + i])
+      const at = new Map(previous.map((k, i) => [k, i]));
+      out = items.map((item, i) => [item, at.has(keyOf(item)) ? at.get(keyOf(item)) : 1e9 + i])
         .sort((a, b) => a[1] - b[1]).map((x) => x[0]);
       if (out.some((item, i) => item !== items[i])) S.deferred = true;
     }
@@ -341,24 +468,16 @@
     if (st.until && st.until <= Date.now()) { delete S.req[reqKey(body)]; return null; }
     return st;
   }
-  // Why a request cannot be sent now, or null. Checked in order: bridge, source role, unsupported request, eligibility.
-  function offReason(body, role, notEligible) {
+  // Why a request cannot be sent now, or null: the bridge first, then the record's own eligibility.
+  function offReason(body, notEligible) {
     if (!talkOn(body.repo)) return NOT_RUNNING;
-    const file = fileOf(body.repo);
-    if (role) {
-      const r = roleOff(file, role);
-      if (r) return r;
-      const s = arr(file.sources).find((x) => x.role === role);
-      const u = s && obj(s.unsupported) && str(s.unsupported[body.request]);
-      if (u) return `${sourceLabel(s)} cannot do this: ${u}`;
-    }
     return notEligible || null;
   }
   // A request button. Every request opens a confirmation first; a disabled one shows why.
   function reqButton(label, body, opts) {
     const o = opts || {};
-    if (!S.talk[body.repo] && !o.role && !o.always) return null;
-    const off = o.off !== undefined ? o.off : offReason(body, o.role, o.notEligible);
+    if (!S.talk[body.repo] && !o.always) return null;
+    const off = o.off !== undefined ? o.off : offReason(body, o.notEligible);
     const st = reqState(body);
     const busy = st && st.until;
     const why = off === NOT_RUNNING ? "Foreman is not running" : off;
@@ -368,8 +487,8 @@
         title: off || null,
         onclick: (e) => { e.stopPropagation(); const b = o.build ? o.build() : body; if (b) confirmAct(label, b, o.items); },
       }, busy ? st.text : label),
-      off && !busy ? h("span", { class: "small text-secondary act-why" }, why) : null,
-      st && st.kind === "error" ? h("span", { class: "small text-danger", role: "status" }, st.text) : null);
+      off && !busy && !o.quiet ? h("span", { class: "small text-secondary act-why" }, why) : null,
+      st && st.kind === "error" ? h("span", { class: "small text-danger", role: "status" }, "\u00d7 ", st.text) : null);
   }
   function confirmAct(label, body, items) {
     const v = VERBS[body.request] || { writes: "Sends this request to Foreman.", never: "Changes nothing without Foreman checking it first." };
@@ -379,6 +498,7 @@
     const names = (items || []).filter(Boolean);
     $("confirm-body").replaceChildren(
       names.length ? h("ul", { class: "mb-3" }, names.map((t) => h("li", null, t))) : null,
+      body.text && body.request !== "ask" ? h("p", { class: "mb-2" }, h("strong", null, "Your note: "), body.text) : null,
       h("p", { class: "mb-2" }, h("strong", null, "Writes: "), v.writes),
       h("p", { class: "mb-0" }, h("strong", null, "Never: "), v.never));
     $("confirm-go").textContent = label;
@@ -389,7 +509,7 @@
   function toast(text, kind) {
     const box = $("toasts");
     if (!box) return;
-    const badge = kind === "error" ? ["bg-red-lt", "Not sent"] : kind === "copied" ? ["bg-blue-lt", "Copied"] : ["bg-green-lt", "Sent"];
+    const badge = kind === "error" ? ["bg-red-lt", "\u00d7 Not sent"] : kind === "copied" ? ["bg-blue-lt", "\u2713 Copied"] : kind === "read" ? ["bg-blue-lt", "\u21bb Reading"] : ["bg-green-lt", "\u2713 Sent"];
     const t = h("div", { class: "toast show", role: "status" },
       h("div", { class: "toast-body d-flex align-items-start gap-2" },
         h("span", { class: `badge ${badge[0]} flex-none` }, badge[1]), h("span", { class: "flex-fill" }, text),
@@ -399,23 +519,34 @@
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setTimeout(() => t.remove(), reduced ? 8000 : 5000);
   }
-  function copyBtn(text, label) {
+  // The clipboard API needs a secure context; 127.0.0.1 is one, but a fallback keeps Copy working elsewhere.
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    const ta = h("textarea", { class: "copy-buffer", readonly: true, "aria-hidden": "true", tabindex: "-1" });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+    return ok;
+  }
+  function copyBtn(text, label, key) {
     return h("button", {
-      type: "button", class: "btn btn-sm",
+      type: "button", class: "btn btn-sm", "data-key": key || null,
       onclick: async (e) => {
         e.stopPropagation();
-        try { await navigator.clipboard.writeText(text); toast("Copied to your clipboard. Nothing was sent.", "copied"); }
-        catch { toast("Could not copy. Select the text and copy it yourself.", "error"); }
+        if (await copyText(text)) toast("Copied to your clipboard. Nothing was sent.", "copied");
+        else toast("Could not copy. Select the text and copy it yourself.", "error");
       },
-    }, label || "Copy");
+    }, h("span", { "aria-hidden": "true" }, "\u2398 "), label || "Copy");
   }
   async function send(body) {
     const talk = S.talk[body.repo];
     const key = reqKey(body);
     if (!talk || !talk.connected || reqState(body)?.until) return false;
-    // Setup is not held after it is sent, so a corrected Setup can be saved straight away.
-    const hold = body.request === "refresh" ? 20000 : body.request === "setup" ? 0 : 15000;
-    S.req[key] = { kind: "sending", text: "Sending to Foreman", until: Date.now() + (hold || 15000) };
+    const hold = body.request === "refresh" ? 20000 : 15000;
+    S.req[key] = { kind: "sending", text: "Sending to Foreman", until: Date.now() + hold };
     render();
     let response = null, json = {};
     try {
@@ -434,17 +565,17 @@
       loadTalk(body.repo);
     } else if (response.status === 200) {
       const at = parse(json.at) ?? Date.now();
-      S.req[key] = { kind: "sent", text: `Sent to Foreman ${hm(new Date(at))}`, until: hold ? Date.now() + hold : 0 };
+      S.req[key] = { kind: "sent", text: `Sent to Foreman ${hm(new Date(at))}`, until: Date.now() + hold };
       ok = true;
     } else if (response.status === 202) {
-      S.req[key] = { kind: "waiting", text: "Waiting for Foreman to finish its current step", until: hold ? Date.now() + hold : 0 };
+      S.req[key] = { kind: "waiting", text: "Waiting for Foreman to finish its current step", until: Date.now() + hold };
       ok = true;
     } else if (response.status === 409) {
       S.req[key] = { kind: "error", text: "The Foreman session for this repository is no longer running Foreman" };
       loadTalk(body.repo);
     } else if (response.status === 429) {
       const until = Math.max(parse(json.retryAt) ?? 0, Date.now() + 1000);
-      S.req[key] = { kind: "held", text: `Refreshed moments ago. Try again at ${hm(new Date(until))}`, until };
+      S.req[key] = { kind: "held", text: `Sent moments ago. Try again at ${hm(new Date(until))}`, until };
     } else {
       S.req[key] = { kind: "error", text: str(json.error) || `The Foreman session refused the request (HTTP ${response.status})` };
     }
@@ -455,20 +586,81 @@
     return ok;
   }
 
+  // Reading the sources again now. This goes to the dashboard server, not to Foreman, and writes nothing anywhere.
+  function drefState(repo) {
+    const st = S.dref[repo];
+    if (!st) return null;
+    if (st.until && st.until <= Date.now()) { delete S.dref[repo]; return null; }
+    return st;
+  }
+  async function refreshData(repo) {
+    if (!repo || repo === "all" || drefState(repo)?.until) return;
+    S.dref[repo] = { kind: "sending", text: "Reading sources", until: Date.now() + 10000 };
+    render();
+    let response = null, json = {};
+    try {
+      response = await api(`/api/refresh?repo=${encodeURIComponent(repo)}`);
+      try { json = await response.json(); } catch {}
+    } catch { response = null; }
+    if (!response) S.dref[repo] = { kind: "error", text: "Could not reach the dashboard server" };
+    else if (response.status === 200) S.dref[repo] = { kind: "ok", text: `Reading every source now (asked ${hm(new Date())})`, until: Date.now() + 4000 };
+    else if (response.status === 429) {
+      const until = Math.max(parse(json.retryAt) ?? 0, Date.now() + 1000);
+      S.dref[repo] = { kind: "held", text: `Read moments ago. Next read allowed at ${hm(new Date(until))}${str(json.reason) ? `: ${str(json.reason)}` : ""}`, until };
+    } else if (response.status === 404) S.dref[repo] = { kind: "error", text: "The dashboard has no readable status file for this repository" };
+    else if (response.status === 401) { lock(); return; }
+    else S.dref[repo] = { kind: "error", text: str(json.reason) || str(json.error) || `The dashboard refused the refresh (HTTP ${response.status})` };
+    $("live").textContent = S.dref[repo].text;
+    if (S.dref[repo].until) setTimeout(render, S.dref[repo].until - Date.now() + 50);
+    render();
+  }
+  function readButton(repo, label, key) {
+    const st = drefState(repo);
+    return h("button", { type: "button", class: "btn btn-sm", "data-key": key, disabled: !!(st && st.until),
+      title: "Reads the code host, tracker, deploys and lane sessions again now. Changes nothing.",
+      onclick: (e) => { e.stopPropagation(); refreshData(repo); } },
+    h("span", { "aria-hidden": "true" }, "\u21bb "), st && st.until ? st.text : label || "Read now");
+  }
+
   // Tabler building blocks.
-  const STATE_COLORS = { waiting: "yellow", blocked: "red", failed: "red", running: "green", prepared: "blue", done: "secondary" };
-  const TAG_COLORS = { "blocked": "red", "lane-failed": "red", "ci-failing": "red", "service-down": "orange", "decision": "blue", "re-review": "purple" };
+  const LANE_TONES = { waiting: ["!", "bad"], blocked: ["!", "bad"], failed: ["\u00d7", "bad"], running: ["\u25cf", "ok"], prepared: ["\u25cb", "wait"], done: ["\u2713", "off"] };
   function stateBadge(state) {
     const label = (STATES[state] || [human(state) || "Unknown"])[0];
-    return h("span", { class: `status status-${STATE_COLORS[state] || "secondary"}` },
-      h("span", { class: `status-dot${state === "running" ? " status-dot-animated" : ""}`, "aria-hidden": "true" }), label);
+    const [icon, tone] = LANE_TONES[state] || ["?", "off"];
+    return chip([label, icon, tone], label);
   }
   const list = (items, cls) => h("ul", { class: `list-group list-group-flush${cls ? ` ${cls}` : ""}` }, items);
   const row = (...kids) => h("li", { class: "list-group-item d-flex flex-wrap align-items-start gap-2" }, ...kids);
-  const empty = (...text) => h("p", { class: "text-secondary mb-0" }, ...text);
+  const empty = (...text) => h("p", { class: "text-secondary mb-0 small" }, ...text);
   const mono = (text) => h("span", { class: "font-monospace text-break-all" }, text);
   const note = (text, cls) => h("span", { class: `badge ${cls || "bg-secondary-lt"} ms-1` }, text);
-  const flushKid = (k) => k instanceof Element && /\b(list-group|table-responsive|card-footer)\b/.test(k.className);
+  const flushKid = (k) => k instanceof Element && /\b(list-group|table-responsive|card-footer|card-src|sel-bar|card-strip)\b/.test(k.className);
+  function section(panel, title, count, action, ...body) {
+    const kids = [];
+    let pending = [];
+    const flush = () => { if (pending.length) { kids.push(h("div", { class: "card-body" }, pending)); pending = []; } };
+    for (const k of body.flat(Infinity)) {
+      if (k === null || k === undefined || k === false || k === "") continue;
+      if (flushKid(k)) { flush(); kids.push(k); } else pending.push(k);
+    }
+    flush();
+    return h("div", { class: "card", "data-panel": panel, role: "region", "aria-label": title },
+      h("div", { class: "card-header" },
+        h("h2", { class: "card-title" }, title, count !== null && count !== undefined ? h("span", { class: "badge bg-secondary-lt ms-2" }, String(count)) : null),
+        action ? h("div", { class: "card-actions d-flex flex-wrap align-items-center gap-2" }, action) : null),
+      ...kids);
+  }
+  function laneButton(repo, id, text, key) {
+    return h("button", { type: "button", class: "linkish", "data-key": key, onclick: (e) => { e.stopPropagation(); openLane(repo, id, key); } }, text);
+  }
+  function laneLinks(repo, laneIds, key) {
+    const file = fileOf(repo);
+    return ids(laneIds).map((id) => {
+      const l = laneById(file, id);
+      return h("span", { class: "lane-link" }, h("span", { "aria-hidden": "true" }, "\u2192 "), l ? laneButton(repo, id, clip(str(l.title) || id, 40), `${key}|${id}`) : id);
+    });
+  }
+
 
   // Header, sidebar and summary.
   const greeting = () => { const hr = new Date().getHours(); return hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"; };
@@ -478,12 +670,19 @@
   }
   function connLines() {
     if (S.locked || !S.data) return [];
-    const out = [h("div", null, h("span", { class: `dot ${S.offline ? "off" : "on"}`, "aria-hidden": "true" }), S.offline ? "Dashboard server offline" : "Live")];
+    const out = [h("div", null, h("span", { class: `dot ${S.offline ? "off" : "on"}`, "aria-hidden": "true" }), S.offline ? "\u00d7 Dashboard server offline" : "\u2713 Live")];
     if (repoView()) {
       const on = talkOn(S.view);
-      out.push(h("div", null, h("span", { class: `dot${on ? " on" : ""}`, "aria-hidden": "true" }), on ? "Foreman session connected" : "No Foreman session found"));
+      out.push(h("div", null, h("span", { class: `dot${on ? " on" : ""}`, "aria-hidden": "true" }), on ? "\u2713 Foreman session connected" : "\u2013 No Foreman session found"));
     }
     return out;
+  }
+  // How many things need you in a repository: Foreman's attention list plus the collector's focus groups.
+  function needsCount(view) {
+    if (view === "all") return entries().reduce((n, e) => n + (e.status === "ok" ? needsCount(e.key) : 0), 0);
+    const file = fileOf(view);
+    if (!file) return 0;
+    return focusGroups(view, file).filter((g) => g.count).reduce((n, g) => n + g.rows.length, 0);
   }
   function renderHeader() {
     const tabs = $("tabs");
@@ -496,8 +695,9 @@
         let extra = null;
         if (t.e && t.e.status !== "ok") extra = h("span", { class: "badge bg-orange text-orange-fg", title: t.e.status === "newer" ? "Needs a newer dashboard" : "Could not be read" }, "!");
         else {
-          const items = t.e ? needs(t.e.file) : entries().flatMap((e) => (e.status === "ok" ? needs(e.file) : []));
-          if (items.length) extra = h("span", { class: `badge ${items.some((i) => RED.has(i.kind)) ? "bg-red text-red-fg" : "bg-blue text-blue-fg"}`, "aria-label": `${items.length} need you` }, String(items.length));
+          const n = needsCount(t.e ? t.e.key : "all");
+          const red = (t.e ? needs(t.e.file) : entries().flatMap((e) => (e.status === "ok" ? needs(e.file) : []))).some((i) => RED.has(i.kind));
+          if (n) extra = h("span", { class: `badge ${red ? "bg-red text-red-fg" : "bg-blue text-blue-fg"}`, "aria-label": `${n} need you` }, String(n));
         }
         tabs.append(h("button", {
           type: "button", role: "tab", id: `tab-${t.key}`, "aria-selected": selected ? "true" : "false", "aria-controls": "main",
@@ -530,7 +730,8 @@
       pre.textContent = `${greeting()} \u00b7 ${S.view === "all" ? "All repositories" : nameOf(e)}`;
       head.textContent = count ? `${plural(count, "thing needs", "things need")} you` : "Nothing needs you";
     }
-    document.title = S.data && !S.locked && S.view && needsCount(S.view) ? `(${needsCount(S.view)}) Foreman` : "Foreman";
+    const total = S.data && !S.locked && S.view ? needsCount(S.view) : 0;
+    document.title = total ? `(${total}) Foreman` : "Foreman";
 
     const fresh = $("freshness");
     fresh.replaceChildren();
@@ -538,11 +739,13 @@
     if (file) {
       const b = obj(file.briefing) || {};
       const r = obj(file.refresh) || {};
-      fresh.append(h("div", null, "Briefing ", h("b", null, when(b.at) || "unknown"), hostPhrase(b.host)));
       const stale = staleness(file);
-      fresh.append(h("div", { class: stale ? "c-yellow" : null },
-        "Last refresh ", h("b", null, when(r.at) || "unknown"), r.trigger ? ` (${TRIGGERS[r.trigger] || human(r.trigger)})` : "",
+      fresh.append(h("div", null, "Briefing ", h("b", null, when(b.at) || "unknown"), hostPhrase(b.host)));
+      fresh.append(h("div", { class: stale ? "c-yellow" : null }, stale ? "! " : "",
+        "Lanes refreshed ", h("b", null, when(r.at) || "unknown"), r.trigger ? ` (${TRIGGERS[r.trigger] || human(r.trigger)})` : "",
         `, ${pollingText(r.polling, true)}`));
+      const reads = srcList(S.view).map((s) => parse(s.at)).filter((t) => t !== null);
+      if (reads.length) fresh.append(h("div", null, "Sources read ", h("b", null, ago(Math.max(...reads)))));
     } else if (S.view === "all" && !S.locked) {
       const weekAgo = Date.now() - 7 * DAY;
       const recent = entries().filter((x) => x.status === "ok" && (briefAt(x) ?? 0) >= weekAgo);
@@ -553,17 +756,17 @@
       }
     }
 
-    // The ask box and Refresh now stay in place in every repository view; without a Foreman session they are disabled and say why.
-    const on = file ? talkOn(S.view) : false;
+    // Refresh reads every source again through the dashboard's collector; it needs no Foreman session.
     const rb = $("refresh-all");
     rb.hidden = !file;
-    const refresh = { request: "refresh", repo: S.view };
-    const rs = file ? reqState(refresh) : null;
-    rb.disabled = !on || !!(rs && rs.until);
-    rb.title = file && !on ? NOT_RUNNING : "";
-    rb.textContent = rs && rs.until ? rs.text : "Refresh now";
-    setStatus($("refresh-status"), "small text-danger text-md-end mt-1", rs && rs.kind === "error" ? [rs.text] : []);
+    const ds = file ? drefState(S.view) : null;
+    rb.disabled = !!(ds && ds.until);
+    rb.replaceChildren(h("span", { "aria-hidden": "true" }, "\u21bb "), ds && ds.until ? ds.text : "Refresh");
+    rb.title = "Reads the code host, tracker, deploys and lane sessions again now. Changes nothing.";
+    setStatus($("refresh-status"), `small text-md-end mt-1 ${ds && ds.kind === "error" ? "text-danger" : "text-secondary"}`,
+      ds && (ds.kind === "error" || ds.kind === "held") ? [ds.kind === "error" ? "\u00d7 " : "\u25cb ", ds.text] : []);
 
+    const on = file ? talkOn(S.view) : false;
     $("askcard").hidden = !file;
     if (file) {
       const as = reqState(askBody(""));
@@ -575,6 +778,7 @@
       else if (as && as.kind === "error") setStatus(status, "small mt-1 text-danger", [str(as.text).replace(/\.?$/, "."), " Your text is kept, so you can send it again."]);
       else setStatus(status, "small mt-1", []);
     }
+    renderTheme();
   }
   // Status lines are live regions, so they change only when their text does; replacing identical text can be read out again.
   function setStatus(el, cls, parts) {
@@ -586,74 +790,66 @@
   const askBody = (text) => ({ request: "ask", repo: S.view, text });
   const laneAskBody = (text) => ({ request: "ask", repo: S.view, lane: S.lane, text });
 
+  // Theme. The choice is kept in this browser; printing always uses the light palette.
+  const savedTheme = () => { try { return localStorage.getItem("foreman-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } };
+  const applyTheme = (t) => document.documentElement.setAttribute("data-bs-theme", t);
+  function renderTheme() {
+    const b = $("theme");
+    if (!b) return;
+    const t = savedTheme();
+    const next = t === "dark" ? "light" : "dark";
+    b.replaceChildren(h("span", { "aria-hidden": "true" }, t === "dark" ? "\u263c " : "\u263e "), `${next === "light" ? "Light" : "Dark"} theme`);
+    b.setAttribute("aria-label", `Switch to the ${next} theme`);
+  }
+
   function renderKpis() {
     const box = $("kpis");
-    const files = S.locked || !S.data ? []
-      : S.view === "all" ? entries().filter((e) => e.status === "ok").map((e) => e.file)
-      : fileOf(S.view) ? [fileOf(S.view)] : [];
-    box.hidden = !files.length;
-    if (!files.length) { box.replaceChildren(); return; }
-    let need = 0, red = false, waiting = 0, blocked = 0, running = 0, failing = 0, down = 0;
-    for (const f of files) {
-      for (const i of needs(f)) { need++; if (RED.has(i.kind)) red = true; }
-      for (const l of arr(f.lanes)) {
-        if (l.state === "waiting") waiting++;
-        else if (l.state === "blocked" || l.state === "failed") blocked++;
-        else if (l.state === "running") running++;
-        failing += arr(l.prs).filter((p) => num(obj(p.checks)?.failed)).length;
-      }
-      down += arr(f.environment).filter((x) => x.state === "down").length;
+    const repos = S.locked || !S.data ? [] : S.view === "all" ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(S.view) ? [S.view] : [];
+    box.hidden = !repos.length;
+    if (!repos.length) { box.replaceChildren(); return; }
+    let review = 0, blocked = 0, ready = 0, busy = 0, need = 0, act = 0, red = false;
+    for (const repo of repos) {
+      const f = fileOf(repo);
+      const g = Object.fromEntries(focusGroups(repo, f).map((x) => [x.key, x.rows.length]));
+      review += g.reviews || 0; blocked += g.blocked || 0; ready += g.ready || 0; busy += g.busy || 0; need += g.lanes || 0; act += g.items || 0;
+      if (needs(f).some((i) => RED.has(i.kind))) red = true;
     }
-    const tile = (label, n, color) => h("div", { class: "col" }, h("div", { class: "card kpi h-100" }, h("div", { class: "card-body" },
+    const tile = (label, n, color, page) => h("div", { class: "col" }, h("button", {
+      type: "button", class: "card kpi h-100 w-100 text-start", "data-key": `kpi:${label}`, disabled: S.view === "all",
+      "aria-label": `${label}: ${n}${S.view === "all" ? "" : ". Show"}`, onclick: () => selectPage(page),
+    }, h("div", { class: "card-body" },
       h("div", { class: "kpi-label" }, label), h("div", { class: `kpi-value ${n ? `c-${color}` : "zero"}` }, String(n)))));
     box.replaceChildren(
-      tile("Needs you", need, red ? "red" : "blue"), tile("Waiting on you", waiting, "yellow"), tile("Blocked or failed", blocked, "red"),
-      tile("Running", running, "green"), tile("Failing changes", failing, "red"), tile("Services down", down, "red"));
+      tile("Waiting on your review", review, "blue", "crs"), tile("Your changes blocked", blocked, "red", "crs"),
+      tile("Yours ready to merge", ready, "green", "crs"), tile("Lanes need you", need, red ? "red" : "yellow", "lanes"),
+      tile("Lanes working", busy, "green", "lanes"), tile("Your items to move", act, "blue", "items"));
   }
-  // Banners.
   function renderBanners() {
     const out = [];
-    const banner = (danger, ...text) => h("div", { class: `alert ${danger ? "alert-danger" : "alert-warning"} mb-3`, role: "status" }, ...text);
+    const banner = (danger, ...text) => h("div", { class: `alert ${danger ? "alert-danger" : "alert-warning"} mb-3`, role: "status" },
+      h("span", { "aria-hidden": "true" }, danger ? "\u00d7 " : "! "), ...text);
     if (S.offline && !S.locked) out.push(banner(true, "The dashboard server stopped responding. This page reconnects on its own, and Foreman starts the server again at its next briefing."));
     const e = S.view && S.view !== "all" ? entry(S.view) : null;
     if (e && e.status === "error") {
-      const msg = str(e.error).replace(/\.?$/, ".");
-      out.push(banner(true, `The status file for ${e.key} could not be read: ${msg} Foreman rewrites it at its next briefing.`));
+      out.push(banner(true, `The status file for ${e.key} could not be read: ${str(e.error).replace(/\.?$/, ".")} Foreman rewrites it at its next briefing.`));
     } else if (e && e.status === "newer") {
       out.push(banner(false, "This status file was written by a newer Foreman. Update Promptlings to read it."));
     } else if (e && e.status === "ok") {
       const file = e.file;
-      const stale = staleness(file);
-      if (stale) {
-        const p = obj(obj(file.refresh) && file.refresh.polling);
-        const reason = !p ? "" : p.state === "no-active-lanes" ? " Polling stopped: no active lanes."
-          : p.state === "host-cannot-schedule" ? " This host cannot schedule polls."
-          : p.state === "existing-schedule" ? " Polling is off: this session already has a schedule." : "";
-        const action = talkOn(e.key) ? " Press Refresh now." : " Ask Foreman to refresh, or select Foreman again.";
-        out.push(banner(false, `Foreman last refreshed ${nameOf(e)} at ${when(stale.at)}, ${duration(stale.age)} ago.${reason}${action}`));
-      }
-      const down = [], fine = [];
-      if (isV2(file)) {
-        for (const s of arr(file.sources)) {
-          if (s.state === "available") fine.push(sourceLabel(s));
-          else if (s.state !== "not-configured") down.push({ label: sourceLabel(s), state: (SOURCE_STATES[s.state] || [human(s.state)])[0], reason: str(s.reason), at: s.at });
-        }
-      } else {
-        for (const [name, s] of Object.entries(obj(file.sources) || {})) {
-          const st = obj(s);
-          if (!st) continue;
-          if (st.state === "unavailable") down.push({ label: name, state: "unavailable", reason: str(st.reason), at: st.at });
-          else if (st.state === "ok") fine.push(name);
-        }
-      }
-      if (down.length) {
-        const parts = down.map((d) => `${d.label} was ${d.state} in Foreman's last refresh${d.at ? ` (last read ${when(d.at)})` : ""}: ${(d.reason || "no reason was given").replace(/\.+$/, "")}.`);
-        out.push(banner(false, parts.join(" "), fine.length ? ` Read as usual: ${fine.join(", ")}.` : ""));
-      }
       if (S.talk[e.key] && !talkOn(e.key)) {
         const at = parse(obj(file.refresh)?.at) ?? briefAt(e);
         out.push(banner(false, h("strong", null, "Foreman is not running. "),
-          `This is the last data Foreman wrote${at !== null ? `, at ${when(at)} (${duration(Date.now() - at)} ago)` : ""}. Actions are turned off until Foreman runs again for ${nameOf(e)}.`));
+          `Lanes, attention and observers are the last data Foreman wrote${at !== null ? `, at ${when(at)} (${duration(Date.now() - at)} ago)` : ""}. `,
+          `Change requests, work items, deploys and the team are still read live by this dashboard. Actions are turned off until Foreman runs again for ${nameOf(e)}.`));
+      } else {
+        const stale = staleness(file);
+        if (stale) {
+          const p = obj(obj(file.refresh) && file.refresh.polling);
+          const reason = !p ? "" : p.state === "no-active-lanes" ? " Polling stopped: no active lanes."
+            : p.state === "host-cannot-schedule" ? " This host cannot schedule polls."
+            : p.state === "existing-schedule" ? " Polling is off: this session already has a schedule." : "";
+          out.push(banner(false, `Foreman last refreshed its lanes for ${nameOf(e)} at ${when(stale.at)}, ${duration(stale.age)} ago.${reason} Ask Foreman to refresh lanes from the Lanes view.`));
+        }
       }
       const cap = obj(file.capabilities);
       if (cap && (cap.schedule === false || cap.subagents === false)) {
@@ -663,27 +859,86 @@
     }
     $("banners").replaceChildren(...out);
   }
-
-  // Panels. Each panel is a Tabler card; lists and tables sit flush, other content goes in a card body.
-  function section(panel, title, count, action, ...body) {
-    const kids = [];
-    let pending = [];
-    const flush = () => { if (pending.length) { kids.push(h("div", { class: "card-body" }, pending)); pending = []; } };
-    for (const k of body.flat(Infinity)) {
-      if (k === null || k === undefined || k === false || k === "") continue;
-      if (flushKid(k)) { flush(); kids.push(k); } else pending.push(k);
-    }
-    flush();
-    return h("div", { class: "card", "data-panel": panel, role: "region", "aria-label": title },
-      h("div", { class: "card-header" },
-        h("h2", { class: "card-title" }, title, count !== null && count !== undefined ? h("span", { class: "badge bg-secondary-lt ms-2" }, String(count)) : null),
-        action ? h("div", { class: "card-actions" }, action) : null),
-      ...kids);
-  }
-  function laneButton(repo, id, text, key) {
-    return h("button", { type: "button", class: "linkish", "data-key": key, onclick: (e) => { e.stopPropagation(); openLane(repo, id, key); } }, text);
+  // A one-line strip of every source under the header, the only place a source's reason appears. Section lines repeat its state alone.
+  // The strip's Details button opens Connections, whose table lists the same sources with their reasons, so the strip stays hidden there.
+  function renderSources() {
+    const box = $("sources");
+    const file = repoView() && S.page !== "connections" ? fileOf(S.view) : null;
+    box.hidden = !file;
+    if (!file) { box.replaceChildren(); return; }
+    const line = srcLine(S.view, Object.keys(ROLES), true);
+    box.replaceChildren(h("div", { class: "card-strip d-flex flex-wrap align-items-center gap-2" },
+      h("span", { class: "small fw-medium text-secondary" }, "Sources"), line ? [...line.childNodes] : null,
+      h("span", { class: "ms-auto d-flex gap-2" },
+        h("button", { type: "button", class: "btn btn-sm btn-ghost-secondary", "data-key": "sources:details", onclick: () => selectPage("connections") }, "Details"))));
   }
 
+  // Focus: what needs you now, composed from every source. Each group says which source fed it.
+  const targetBody = (request, repo, list) => (request === "move-to-accepting" ? { request, repo, target: list[0] } : { request, repo, targets: list });
+  function verifyText(v) {
+    const env = str(v.environment) ? ` on ${str(v.environment)}` : "";
+    if (v.passed === true) return chip(["", "\u2713", "ok"], `Verified${env}${v.at ? ` ${when(v.at)}` : ""}`);
+    if (v.passed === false) return chip(["", "\u00d7", "bad"], `Verify did not pass${env}${v.at ? ` ${when(v.at)}` : ""}`);
+    return chip(["", "\u25cb", "wait"], `Verify${env}${v.deployedHead ? `, deployed at ${shortSha(v.deployedHead)}` : ""}`);
+  }
+  function crWhy(repo, c) {
+    return [
+      !c.mine && str(c.author) ? h("span", { class: "text-secondary" }, `by ${personName(repo, c.author)}`) : null,
+      stageChip(c), ciChip(c), apprChip(c), threadChip(c),
+      c.conflicts === true ? chip(["", "!", "bad"], "conflicts") : null,
+      c.changesRequested === true ? chip(["", "\u00d7", "bad"], `changes asked by ${strs(c.changers).map((l) => personName(repo, l)).join(", ") || "a reviewer"}`) : null,
+      ids(c.recheckBy).some((l) => isMe(repo, l)) ? chip(["", "\u21bb", "wait"], "re-review asked") : null,
+      c.autoMerge === true ? chip(["", "\u2713", "ok"], "merge when ready is on") : null,
+      parse(c.updatedAt) !== null ? h("span", { class: "text-secondary" }, `updated ${age(c.updatedAt)} ago`) : null,
+    ];
+  }
+  const focusCache = new WeakMap();
+  function focusGroups(repo, file) {
+    const v = viewOf(repo);
+    const cacheKey = v || file;
+    const hit = cacheKey && focusCache.get(cacheKey);
+    if (hit && hit.file === file && hit.talk === talkOn(repo)) return hit.groups;
+    const open = openCrs(repo);
+    const items = arr(V(repo).workItems);
+    const crRow = (c, verb, notEligible) => ({ id: crNum(c), name: crName(c), url: c.url, verb, notEligible: notEligible || null,
+      tag: c.mine ? "yours" : "review", why: () => crWhy(repo, c), lanes: ids(c.lanes) });
+    const itemRow = (w, verb, why, notEligible) => ({ id: str(w.id), name: itemName(w), url: w.url, verb, notEligible: notEligible || null,
+      tag: verb === "verify" ? "verify" : verb === "move-to-accepting" ? "move" : COLUMNS.find((c) => c[0] === w.column)?.[1] || "item", why, lanes: lanesFor(repo, "workItems", w.id) });
+    const reviews = open.filter((c) => c.waitingOnMe === true).sort((a, b) => (parse(a.createdAt) ?? 0) - (parse(b.createdAt) ?? 0)).map((c) => crRow(c, "review"));
+    const mine = open.filter((c) => c.mine === true);
+    const blocked = mine.filter((c) => !c.draft && (ciOf(c) === "failing" || c.conflicts === true || c.changesRequested === true)).map((c) => crRow(c, "fix"));
+    const ready = mine.filter((c) => stageOf(c) === "ready" && c.autoMerge !== true)
+      .map((c) => crRow(c, "merge-when-ready", c.draft === true ? "A draft cannot merge. Mark it ready first." : null));
+    const testing = items.filter((w) => w.column === "testing" && obj(w.verify));
+    const moves = testing.filter((w) => w.verify.passed === true)
+      .map((w) => itemRow(w, "move-to-accepting", () => [verifyText(w.verify), h("span", { class: "text-secondary" }, "Each move is confirmed on its own.")]));
+    const verify = testing.filter((w) => w.verify.passed !== true)
+      .map((w) => itemRow(w, "verify", () => [verifyText(w.verify), w.verify.lane ? h("span", { class: "text-secondary" }, `verify lane ${str(w.verify.lane)}`) : null], str(w.verify.off) || null));
+    const taken = new Set([...moves, ...verify].map((r) => r.id));
+    const acts = items.filter((w) => w.mine === true && obj(w.hint) && (w.hint.act === true || w.hint.bad === true) && !taken.has(str(w.id)) && w.inSprint !== false)
+      .sort((a, b) => (b.hint.bad === true) - (a.hint.bad === true) || (num(a.rank) ?? Infinity) - (num(b.rank) ?? Infinity))
+      .map((w) => itemRow(w, null, () => [hintChip(w), assigneeName(w) ? h("span", { class: "text-secondary" }, assigneeName(w)) : null,
+        ids(w.changeRequests).slice(0, 3).map((n) => prChip(repo, n))]));
+    const vl = obj(V(repo).lanes) || {};
+    const busy = arr(file && file.lanes).filter((l) => l.state !== "done" && low(activityOf(repo, l)?.state) === "busy");
+    const groups = [
+      { key: "reviews", title: "Waiting on your review", roles: ["codeHost"], rows: reviews, count: true },
+      { key: "blocked", title: "Your changes blocked", roles: ["codeHost"], rows: blocked, count: true },
+      { key: "ready", title: "Yours ready to merge", roles: ["codeHost"], rows: ready, count: true },
+      { key: "lanes", title: "Lanes need you", roles: ["lanes"], rows: sortNeeds(needs(file).map((item) => ({ repo, item }))), count: true },
+      { key: "moves", title: "Work items to move to Accepting", roles: ["tracker"], rows: moves, single: true, count: true },
+      { key: "verify", title: "Ready to verify", roles: ["tracker", "deploys"], rows: verify, count: true },
+      { key: "items", title: "Your work items to move along", roles: ["tracker"], rows: acts, count: true },
+      { key: "busy", title: "Lanes working now", roles: ["lanes"], rows: busy, info: true, vl },
+    ];
+    if (cacheKey) focusCache.set(cacheKey, { file, talk: talkOn(repo), groups });
+    return groups;
+  }
+  function hintChip(w) {
+    const hint = obj(w.hint);
+    if (!hint || !str(hint.text)) return null;
+    return chip(hint.bad ? ["", "!", "bad"] : hint.act ? ["", "\u2192", "act"] : ["", "\u00b7", "off"], str(hint.text), hint.act ? { "aria-label": `To do: ${str(hint.text)}` } : null);
+  }
   function needItem(repo, file, item, all) {
     const [label] = kindOf(item);
     const lane = item.lane ? laneById(file, item.lane) : null;
@@ -694,31 +949,121 @@
       else if (item.kind === "re-review") action = reqButton("Review the new head", { request: "review-new-head", repo, lane: lane.id });
       else if (item.kind === "lane-failed") action = reqButton("Recover this lane", { request: "recover-lane", repo, lane: lane.id });
     }
-    return h("li", { class: "list-group-item" },
-      h("div", { class: "d-flex align-items-start gap-3" },
-        h("span", { class: `badge bg-${TAG_COLORS[item.kind] || "secondary"}-lt flex-none mt-1` }, label),
-        h("div", { class: "flex-fill min-w-0" },
-          h("div", { class: "d-flex align-items-baseline gap-2" },
-            h("span", { class: "row-title flex-fill min-w-0" }, all ? h("span", { class: "text-secondary fw-normal" }, `${nameOf(entry(repo))}: `) : null, str(item.title)),
-            marker(file, item.source, item.since || item.at)),
-          item.detail ? h("div", { class: "row-meta" }, linkify(item.detail)) : null,
-          item.lane || action ? h("div", { class: "d-flex flex-wrap align-items-center gap-2 mt-1 small" },
-            item.lane ? [h("span", { class: "text-secondary" }, "Lane"), lane ? laneButton(repo, lane.id, str(lane.title) || lane.id, `need:${key}`) : str(item.lane)] : null,
-            action ? h("span", { class: "ms-auto" }, action) : null) : null)));
+    const tone = RED.has(item.kind) ? "bad" : item.kind === "decision" ? "act" : "wait";
+    return h("li", { class: "list-group-item dense-row" },
+      chip(["", RED.has(item.kind) ? "!" : "\u25cb", tone], label),
+      h("div", { class: "flex-fill min-w-0" },
+        h("div", { class: "d-flex align-items-baseline gap-2" },
+          h("span", { class: "row-title flex-fill min-w-0" }, all ? h("span", { class: "text-secondary fw-normal" }, `${nameOf(entry(repo))}: `) : null, linkify(item.title)),
+          stamp(item.since || item.at, `${item.since ? "Since" : "Recorded"} ${whenExact(item.since || item.at)}, from ${str(item.source) || "Foreman's record"}`)),
+        item.detail ? h("div", { class: "row-meta" }, linkify(item.detail)) : null,
+        item.lane ? h("div", { class: "row-meta" }, "Lane ", lane ? laneButton(repo, lane.id, str(lane.title) || lane.id, `need:${key}`) : str(item.lane)) : null),
+      action ? h("div", { class: "act-cell" }, action) : null);
   }
-  function needsSection(repo, file) {
-    const items = ordered(`needs:${repo}`, sortNeeds(needs(file).map((item) => ({ repo, item }))), (x) => needKey(x.repo, x.item));
-    const r = obj(file.refresh) || {};
-    return section(`needs:${repo}`, "Needs you", items.length || null, null,
-      items.length ? list(items.map((x) => needItem(repo, file, x.item, false)))
-        : empty(`Nothing needs you. Lanes report in their own sessions. Last refresh ${when(r.at) || "unknown"}.`));
+  function focusGroup(repo, file, g) {
+    const panel = `focus:${repo}|${g.key}`;
+    const src = srcLine(repo, g.roles);
+    if (g.key === "lanes") {
+      const rows = ordered(panel, g.rows, (x) => needKey(x.repo, x.item));
+      return section(panel, g.title, rows.length, null, list(rows.map((x) => needItem(repo, file, x.item, false))));
+    }
+    if (g.key === "busy") {
+      return section(panel, g.title, g.rows.length, null, list(g.rows.map((l) => {
+        const a = activityOf(repo, l);
+        return h("li", { class: "list-group-item dense-row" }, activityChip(a),
+          h("div", { class: "flex-fill min-w-0" }, laneButton(repo, l.id, str(l.title) || l.id, `busy:${repo}|${l.id}`),
+            h("div", { class: "row-meta trunc" }, activityWords(a) || str(l.note))),
+          stamp(obj(a)?.at, "Session activity read by the dashboard"));
+      })));
+    }
+    const selKey = `${repo}|${g.key}`;
+    const rows = ordered(panel, g.rows, (r) => r.id);
+    const eligible = rows.filter((r) => r.verb && !r.notEligible).map((r) => r.id);
+    const chosen = (S.sel[selKey] || []).filter((id) => eligible.includes(id));
+    const canSelect = !g.single && talkOn(repo) && eligible.length > 1;
+    const bulk = [];
+    if (!g.single) {
+      for (const verb of [...new Set(rows.map((r) => r.verb).filter(Boolean))]) {
+        const list2 = rows.filter((r) => r.verb === verb && !r.notEligible).map((r) => r.id);
+        const targets = chosen.length ? list2.filter((id) => chosen.includes(id)) : list2;
+        if (targets.length < 2) continue;
+        const body = targetBody(verb, repo, targets);
+        const over = targets.length > MAX_TARGETS ? "At most five per request. Select up to five rows." : null;
+        bulk.push(reqButton(`${VERBS[verb].label} for ${targets.length}`, body, {
+          off: offReason(body) || over, quiet: true, items: rows.filter((r) => targets.includes(r.id)).map((r) => r.name),
+        }));
+      }
+    }
+    const toggle = (id, on) => {
+      const cur = new Set(S.sel[selKey] || []);
+      if (on) cur.add(id); else cur.delete(id);
+      S.sel[selKey] = [...cur];
+      render();
+    };
+    const bar = chosen.length ? h("div", { class: "sel-bar alert-info", role: "status" },
+      h("span", null, `${chosen.length} of ${MAX_TARGETS} selected. Group actions now apply only to selected rows.`),
+      h("button", { type: "button", class: "btn btn-sm ms-auto", "data-key": `selclear:${selKey}`, onclick: () => { delete S.sel[selKey]; render(); } }, "Clear selection")) : null;
+    const lim = S.more[panel] ? rows.length : 12;
+    const items = rows.slice(0, lim).map((r) => {
+      const pick = canSelect && r.verb && !r.notEligible
+        ? h("input", { type: "checkbox", class: "form-check-input flex-none", "data-key": `sel:${selKey}|${r.id}`, "aria-label": `Select ${r.name}`,
+          checked: chosen.includes(r.id), onchange: (e) => toggle(r.id, e.target.checked) })
+        : canSelect ? h("span", { class: "sel-space flex-none", "aria-hidden": "true" }) : null;
+      return h("li", { class: "list-group-item dense-row" },
+        pick,
+        h("span", { class: "tag flex-none" }, r.tag),
+        h("div", { class: "flex-fill min-w-0" },
+          h("div", { class: "row-title trunc" }, link(r.url, r.name)),
+          h("div", { class: "chips" }, r.why(), laneLinks(repo, r.lanes, `focuslane:${selKey}|${r.id}`))),
+        r.verb ? h("div", { class: "act-cell" }, reqButton(VERBS[r.verb].label, targetBody(r.verb, repo, [r.id]), { notEligible: r.notEligible, items: [r.name], quiet: true })) : null);
+    });
+    const moreBtn = rows.length > lim || S.more[panel] && rows.length > 12 ? h("div", { class: "card-footer py-2" },
+      h("button", { type: "button", class: "linkish", "data-key": `more:${panel}`, "aria-expanded": S.more[panel] ? "true" : "false",
+        onclick: () => { S.more[panel] = !S.more[panel]; render(); } }, S.more[panel] ? "Show fewer" : `Show all ${rows.length}`)) : null;
+    return section(panel, g.title, rows.length, bulk.length ? bulk : null, src, bar, list(items), moreBtn);
+  }
+  function viewFocus(repo, file) {
+    const groups = focusGroups(repo, file);
+    const shown = groups.filter((g) => g.rows.length);
+    const out = [];
+    if (!shown.some((g) => !g.info)) {
+      out.push(section(`focus:${repo}`, "Focus", null, null, null,
+        h("p", { class: "mb-0" }, "\u2713 Nothing needs you. Lanes keep working in their own sessions, and this page reads every source while it is open.")));
+    }
+    // Two columns: change requests on the left, lanes and work items on the right.
+    const left = shown.filter((g) => ["reviews", "blocked", "ready"].includes(g.key)).map((g) => focusGroup(repo, file, g));
+    const right = shown.filter((g) => !["reviews", "blocked", "ready"].includes(g.key)).map((g) => focusGroup(repo, file, g));
+    // Source reasons, including a source never read, show once in the Sources strip above this page.
+    out.push(h("div", { class: "row g-3" },
+      h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left.length ? left : section(`focus:${repo}|crs`, "Change requests", null, null, srcLine(repo, ["codeHost"]), empty("\u2713 None of your change requests need you, and no one is waiting on your review."))),
+      h("div", { class: "col-xl-5 d-flex flex-column gap-3" }, right)));
+    return out;
   }
 
+  // Lane session activity, from the collector's lane reader, falling back to Foreman's record.
+  const activityOf = (repo, lane) => obj(obj(obj(V(repo).lanes)?.[lane.id])?.activity) || obj(obj(lane.session)?.activity);
+  function activityChip(a) {
+    const s = low(obj(a)?.state);
+    const key = ["busy", "working", "running"].includes(s) ? "busy" : ["waiting", "awaiting-input", "input", "needs-input"].includes(s) ? "waiting"
+      : s === "idle" ? "idle" : ["ended", "stopped", "closed", "archived"].includes(s) ? "stopped" : null;
+    if (!key) return chip(["no session read", "?", "off"]);
+    const since = parse(a.since);
+    const def = ACTIVITY[key];
+    return chip(def, `${def[0]}${since !== null && key !== "stopped" ? ` ${age(since)}` : ""}`, { title: since !== null ? `Since ${whenExact(since)}` : null });
+  }
+  function activityWords(a) {
+    const o = obj(a);
+    if (!o) return "";
+    const tool = obj(o.tool), intent = obj(o.intent), msg = obj(o.message);
+    if (low(o.state) === "busy" && tool && str(tool.title || tool.name)) return `${str(intent?.text) ? `${str(intent.text)}: ` : ""}${str(tool.title) || str(tool.name)}`;
+    if (str(intent?.text)) return str(intent.text);
+    return str(msg?.text);
+  }
   function activityText(activity) {
     const a = obj(activity);
     if (!a) return "";
     const since = parse(a.since);
-    const s = str(a.state).toLowerCase();
+    const s = low(a.state);
     if (["busy", "working", "running"].includes(s)) return since ? `Working for ${duration(Date.now() - since)}` : "Working";
     if (["waiting", "awaiting-input", "input", "needs-input"].includes(s)) return `Idle, waiting for your input${since ? ` since ${when(since)}` : ""}`;
     if (s === "idle") return `Idle${since ? ` since ${when(since)}` : ""}`;
@@ -728,111 +1073,92 @@
   function headMoved(lane, pr) {
     return /review/.test(str(lane.kind)) && !!pr.reviewedHead && !!pr.head && !shaEq(pr.head, pr.reviewedHead);
   }
-  function prLine(pr) {
-    const c = obj(pr.checks);
-    const t = obj(pr.threads);
-    const bits = [pr.draft ? "draft" : human(pr.state) || "state unknown"];
-    if (c) bits.push(`checks ${num(c.passed) ?? 0} passed, ${num(c.failed) ?? 0} failed, ${num(c.pending) ?? 0} pending`);
-    if (pr.reviewDecision) bits.push(human(pr.reviewDecision));
-    if (t && num(t.unresolved) !== null) bits.push(plural(t.unresolved, "unresolved thread"));
-    return [link(pr.url, `#${str(pr.number) || "?"}`), ` ${bits.join(", ")}`];
+  // Every change request and work item a lane names: the collector's links, Foreman's links and the lane's own records.
+  function laneCrs(repo, lane) {
+    const vl = obj(obj(V(repo).lanes)?.[lane.id]) || {};
+    const links = obj(lane.links) || {};
+    return [...new Set([...ids(vl.changeRequests), ...ids(links.changeRequests), ...arr(lane.prs).map((p) => str(p.number)).filter(Boolean)])];
   }
-  const kvRows = (pairs) => h("dl", { class: "row mb-0" }, pairs.map(([k, v]) => [
-    h("dt", { class: "col-sm-3 text-secondary fw-normal" }, k), h("dd", { class: "col-sm-9 mb-1" }, v)]));
-  function laneCard(repo, file, lane, extraClass) {
-    const session = obj(lane.session) || {};
-    const wi = obj(lane.workItem);
-    const wiItem = wi ? arr(file.workItems).find((w) => str(w.id) === str(wi.id)) : null;
-    const meta = [LANE_KINDS[lane.kind] || human(lane.kind) || "Lane", str(lane.domain), lane.lead ? `under ${leadName(file, lane)}` : null, str(lane.agent),
-      session.name || session.url ? link(session.url, str(session.name) || "session") : null,
-      wi ? (wiItem && wiItem.url ? link(wiItem.url, str(wi.id)) : str(wi.id)) : null,
-      lane.launchedAt ? `launched ${when(lane.launchedAt)}` : null].filter(Boolean);
-    const facts = [];
-    const fact = (label, value, mk) => {
-      const v = h("span", { class: "v" }, value);
-      if (v.textContent) v.title = v.textContent;
-      facts.push(h("span", { class: "fact" }, h("span", null, label), v, mk));
-    };
-    if (obj(session.activity)) fact("Session", activityText(session.activity), marker(file, "sessions", session.activity.at));
-    const cp = obj(lane.checkpoint);
-    if (cp && !unavailable(file, "memory")) {
-      const newer = parse(cp.at) !== null && parse(lane.at) !== null && parse(cp.at) > parse(lane.at);
-      const text = str(cp.next) || str(cp.title);
-      fact("Checkpoint", text,
-        [newer ? h("span", { class: "badge bg-blue-lt flex-none" }, "newer than note") : null,
-          marker(file, "memory", cp.read, `Checkpoint saved ${when(cp.at)}, read by Foreman at ${whenExact(cp.read)}`)]);
+  function laneItems(repo, lane) {
+    const vl = obj(obj(V(repo).lanes)?.[lane.id]) || {};
+    const links = obj(lane.links) || {};
+    return [...new Set([...ids(vl.workItems), ...ids(links.workItems), str(obj(lane.workItem)?.id)].filter(Boolean))];
+  }
+  const laneSummary = (lane) => str(lane.summary) || str(obj(lane.summary)?.text) || str(obj(lane.observation)?.changed) || "";
+  function laneSignal(repo, lane) {
+    for (const n of laneCrs(repo, lane)) {
+      const pr = index(repo).prs.get(n) || arr(lane.prs).find((p) => str(p.number) === n);
+      if (pr && ciOf(pr) === "failing") return chip(CI.failing, `${crRef(pr)} CI failing`);
     }
-    const git = obj(lane.git);
-    if (lane.branch) {
-      const bits = [];
-      if (git) {
-        if (num(git.ahead) !== null) bits.push(`${git.ahead} ahead`);
-        if (num(git.behind) !== null) bits.push(`${git.behind} behind`);
-        if (num(git.uncommitted) !== null && git.uncommitted) bits.push(`${git.uncommitted} uncommitted`);
-      }
-      fact("Branch", [mono(str(lane.branch)), bits.length ? ` ${bits.join(", ")}` : ""], marker(file, "git", git && git.read));
-    }
-    for (const pr of arr(lane.prs)) fact("Change", prLine(pr),
-      [headMoved(lane, pr) ? h("span", { class: "badge bg-yellow-lt flex-none" }, "head moved") : null, marker(file, crSource(file, pr), pr.read)]);
+    for (const pr of arr(lane.prs)) if (headMoved(lane, pr)) return chip(["", "!", "wait"], "head moved");
+    const a = activityOf(repo, lane);
+    if (a && /wait|input/.test(low(a.state))) return chip(ACTIVITY.waiting);
+    return null;
+  }
+  const laneSort = (a, b) => (STATES[a.state] || ["", 3.5])[1] - (STATES[b.state] || ["", 3.5])[1] || (parse(b.at) ?? 0) - (parse(a.at) ?? 0);
+  function laneRow(repo, file, lane) {
+    const a = activityOf(repo, lane);
+    const crs = laneCrs(repo, lane);
+    const its = laneItems(repo, lane);
     const ob = obj(lane.observation);
-    if (ob) {
-      const st = OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?"];
-      fact("Observed", [h("span", { class: ob.state === "stale" || ob.state === "failed" ? "is-stale" : null }, `${st[1]} ${st[0]}`),
-        ob.revision ? [" at ", mono(shortSha(ob.revision))] : null, ob.finishedAt ? `, ${when(ob.finishedAt)}` : "",
-        ob.state === "stale" && ob.failedStep ? `, failed at ${str(ob.failedStep)}` : "", str(ob.changed) ? `: ${str(ob.changed)}` : ""], null);
-      if (str(ob.blocker)) fact("Blocker", str(ob.blocker), null);
-      const pv = obj(ob.preview);
-      if (pv) fact("Preview", [previewLabel(pv), pv.revision ? [" at ", mono(shortSha(pv.revision))] : null, pv.at ? `, ${when(pv.at)}` : "",
-        arr(pv.screenshots).length ? `, ${plural(arr(pv.screenshots).length, "screenshot")}` : ""], null);
-    }
-    const id = lane.id;
-    const signal = laneSignal(lane);
-    return h("li", {
-      class: `list-group-item list-group-item-action lane-row${extraClass ? ` ${extraClass}` : ""}`,
-      onclick: (e) => { if (!e.target.closest("a,button,.mk")) openLane(repo, id, `lane:${repo}|${id}`); },
-    },
-      h("div", { class: "d-flex align-items-center gap-2" },
-        h("span", { class: "flex-none" }, stateBadge(lane.state)),
-        h("button", { type: "button", class: "linkish plain row-title trunc", title: str(lane.title) || id, "data-key": `lane:${repo}|${id}`, "aria-haspopup": "dialog", onclick: (e) => { e.stopPropagation(); openLane(repo, id, `lane:${repo}|${id}`); } }, str(lane.title) || id),
-        h("span", { class: "ms-auto d-flex align-items-center gap-2 small flex-none" }, signal || null, marker(file, "recorded", lane.at))),
-      lane.note ? h("div", { class: "row-meta trunc mt-1", title: str(lane.note) }, str(lane.note)) : null,
-      h("div", { class: "row-meta dotted mt-1" }, meta.map((m) => h("span", null, m))),
-      facts.length ? h("div", { class: "facts" }, facts) : null);
+    const shots = shotsOf(lane).slice(0, 2);
+    const vl = obj(obj(V(repo).lanes)?.[lane.id]) || {};
+    const branch = str(vl.branch) || str(lane.branch) || str(obj(vl.session)?.branch);
+    const key = `lane:${repo}|${lane.id}`;
+    const summary = laneSummary(lane);
+    return h("tr", { class: `lane-row${lane.state === "done" ? " done-lane" : ""}`, onclick: (e) => { if (!e.target.closest("a,button,input,.mk")) openLane(repo, lane.id, key); } },
+      h("td", { class: "w-state" }, stateBadge(lane.state)),
+      h("td", { class: "min-w-0" },
+        h("button", { type: "button", class: "linkish plain row-title text-start", "data-key": key, "aria-haspopup": "dialog", onclick: (e) => { e.stopPropagation(); openLane(repo, lane.id, key); } }, str(lane.title) || lane.id),
+        h("div", { class: "row-meta dotted" },
+          h("span", null, LANE_KINDS[lane.kind] || human(lane.kind) || "Lane"), str(lane.agent) ? h("span", null, str(lane.agent)) : null,
+          lane.lead ? h("span", null, `under ${leadName(file, lane)}`) : null,
+          branch ? h("span", { class: "font-monospace trunc" }, branch) : null),
+        lane.note ? h("div", { class: "row-meta trunc", title: str(lane.note) }, str(lane.note)) : null),
+      h("td", null, h("div", { class: "chips" }, activityChip(a), laneSignal(repo, lane)), activityWords(a) ? h("div", { class: "row-meta trunc", title: activityWords(a) }, activityWords(a)) : null),
+      h("td", null, crs.length ? crs.map((n) => {
+        const pr = index(repo).prs.get(n);
+        return h("div", { class: "chips" }, prChip(repo, n, { title: 28 }), pr && isOpen(pr) ? [ciChip(pr), apprChip(pr), threadChip(pr)] : null);
+      }) : h("span", { class: "text-secondary small" }, "none")),
+      h("td", null, its.length ? h("div", { class: "chips" }, its.map((id) => itemChip(repo, id))) : h("span", { class: "text-secondary small" }, "none")),
+      h("td", { class: "min-w-0" },
+        ob ? h("div", { class: "chips" }, chip(OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?", "off"]), obj(ob.preview) ? chip(previewDef(ob.preview), `preview ${previewDef(ob.preview)[0].toLowerCase()}`) : null) : null,
+        summary ? h("div", { class: "row-meta clamp-2", title: summary }, summary) : !ob ? h("span", { class: "text-secondary small" }, "not observed yet") : null,
+        shots.length ? h("div", { class: "thumbs" }, shots.map((s) => h("a", { href: shotUrl(repo, s.id), target: "_blank", rel: "noopener noreferrer", "aria-label": `Screenshot of ${str(s.page) || "a page"}` },
+          h("img", { src: shotUrl(repo, s.id), alt: "", loading: "lazy" })))) : null),
+      h("td", { class: "text-end" }, stamp(lane.at, `Foreman's note recorded ${whenExact(lane.at)}`)));
   }
-  const laneSort = (a, b) => (STATES[a.state] || ["", 3.5])[1] - (STATES[b.state] || ["", 3.5])[1] || (parse(a.launchedAt) ?? 0) - (parse(b.launchedAt) ?? 0);
   function lanesSection(repo, file) {
     const lanes = arr(file.lanes).filter((l) => typeof l.id === "string");
     const active = ordered(`lanes:${repo}`, lanes.filter((l) => l.state !== "done").sort(laneSort), (l) => l.id);
     const done = lanes.filter((l) => l.state === "done").sort(laneSort);
     const open = !!S.doneOpen[repo];
-    if (!lanes.length) return section(`lanes:${repo}`, "Lanes", null, null, empty("Foreman launched or recovered no lanes in its last briefing."));
-    return section(`lanes:${repo}`, "Lanes", lanes.length, null, list([
-      active.map((l) => laneCard(repo, file, l)),
-      done.length ? h("li", { class: "list-group-item py-2" },
-        h("button", { type: "button", class: "linkish text-secondary", "aria-expanded": open ? "true" : "false", "data-key": `done:${repo}`, onclick: () => { S.doneOpen[repo] = !open; render(); } },
-          `${open ? "Hide" : "Show"} done lanes (${done.length})`)) : null,
-      done.map((l) => { const li = laneCard(repo, file, l, "done-lane"); li.hidden = !open; return li; }),
-    ]));
+    const acts = [reqButton(VERBS.refresh.label, { request: "refresh", repo }, { quiet: true })];
+    if (!lanes.length) return section(`lanes:${repo}`, "Lanes", null, acts, srcLine(repo, ["lanes"]), empty("Foreman launched or recovered no lanes in its last briefing."));
+    const busy = active.filter((l) => low(activityOf(repo, l)?.state) === "busy").length;
+    return section(`lanes:${repo}`, "Lanes", lanes.length, [h("span", { class: "small text-secondary" }, `${busy} working, ${active.length - busy} not working, ${done.length} done`), acts],
+      srcLine(repo, ["lanes", "codeHost"]),
+      h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter table-hover dense-table lane-table" },
+        h("thead", null, h("tr", null, ["State", "Lane", "Session", "Change requests", "Work items", "Observer", "Noted"].map((t) => h("th", { scope: "col" }, t)))),
+        h("tbody", null, active.map((l) => laneRow(repo, file, l)), open ? done.map((l) => laneRow(repo, file, l)) : null))),
+      done.length ? h("div", { class: "card-footer py-2" },
+        h("button", { type: "button", class: "linkish", "aria-expanded": open ? "true" : "false", "data-key": `done:${repo}`, onclick: () => { S.doneOpen[repo] = !open; render(); } },
+          `${open ? "Hide" : "Show"} done lanes (${done.length})`)) : null);
   }
-
   function environmentSection(repo, file) {
     const rank = (e) => ({ down: 0, healthy: 2 }[e.state] ?? 1);
-    const items = ordered(`env:${repo}`, arr(file.environment).map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i), (x) => str(x.e.name));
-    return section(`env:${repo}`, "Environment", null, reqButton("Recheck environment", { request: "recheck-environment", repo }),
+    const items = arr(file.environment).map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i);
+    return section(`env:${repo}`, "Local environment", items.length || null, reqButton("Recheck", { request: "recheck-environment", repo }, { quiet: true }),
       items.length ? list(items.map(({ e }) => {
-        const checked = !!e.health && e.source !== "recorded";
-        const state = e.state === "healthy" ? "healthy" : e.state === "down" ? "down" : "not checked";
-        const color = state === "healthy" ? "green" : state === "down" ? "red" : "secondary";
-        return row(
-          h("div", { class: "flex-fill" }, h("div", { class: "fw-medium" }, str(e.name)),
+        const def = e.state === "healthy" ? ["healthy", "\u2713", "ok"] : e.state === "down" ? ["down", "\u00d7", "bad"] : ["not checked", "\u2013", "off"];
+        return h("li", { class: "list-group-item dense-row" },
+          chip(def),
+          h("div", { class: "flex-fill min-w-0" }, h("div", { class: "fw-medium" }, str(e.name)),
             e.address ? h("div", { class: "small" }, mono(str(e.address))) : null,
-            e.detail ? h("div", { class: "small text-secondary" }, linkify(e.detail)) : null),
-          h("div", { class: "d-flex align-items-center gap-1" },
-            h("span", { class: `status status-${color}` }, h("span", { class: "status-dot", "aria-hidden": "true" }), state),
-            checked ? marker(file, "health", e.read) : marker(file, "recorded", e.read || obj(file.refresh)?.at, "Recorded by Foreman, no health URL")));
-      })) : empty("Foreman recorded no services for this repository."));
+            e.detail ? h("div", { class: "row-meta" }, linkify(e.detail)) : null),
+          stamp(e.read, e.health && e.source !== "recorded" ? `Health checked ${whenExact(e.read)}` : "Recorded by Foreman, no health URL"));
+      })) : empty("Foreman recorded no local services for this repository."));
   }
-
   function relPath(file, path) {
     const p = str(path).replace(/\\/g, "/");
     const main = str(obj(file.repo) && file.repo.mainCheckout).replace(/\\/g, "/").replace(/\/+$/, "");
@@ -844,8 +1170,8 @@
     const lanes = arr(file.lanes);
     const laneIndex = (id) => { const i = lanes.findIndex((l) => l.id === id); return i < 0 ? 999 : i; };
     const rank = (w) => ({ main: 0, lane: 1, review: 2 }[w.kind] ?? 3);
-    const items = ordered(`wt:${repo}`, arr(file.worktrees).map((w, i) => ({ w, i }))
-      .sort((a, b) => rank(a.w) - rank(b.w) || (a.w.kind === "lane" ? laneIndex(a.w.lane) - laneIndex(b.w.lane) : 0) || a.i - b.i), (x) => str(x.w.path));
+    const items = arr(file.worktrees).map((w, i) => ({ w, i }))
+      .sort((a, b) => rank(a.w) - rank(b.w) || (a.w.kind === "lane" ? laneIndex(a.w.lane) - laneIndex(b.w.lane) : 0) || a.i - b.i);
     return section(`wt:${repo}`, "Worktrees", items.length || null, null,
       items.length ? list(items.map(({ w }) => {
         const lane = w.lane ? laneById(file, w.lane) : null;
@@ -854,452 +1180,351 @@
           : str(w.purpose) || "not from Foreman";
         const where = w.branch ? str(w.branch) : w.head ? `detached ${shortSha(w.head)}` : "";
         const cond = [num(w.uncommitted) ? plural(w.uncommitted, "uncommitted file") : null, str(w.condition) || null].filter(Boolean).join(", ");
-        const remove = REMOVABLE.has(str(w.condition)) ? reqButton("Remove worktree", { request: "remove-worktree", repo, path: str(w.path) }) : null;
-        return row(
-          h("div", { class: "flex-fill" }, mono(relPath(file, w.path)),
-            h("div", { class: "small text-secondary" }, where ? mono(where) : null, where ? ", " : "", purpose)),
-          h("div", { class: "d-flex flex-wrap align-items-center gap-1 small" },
-            cond ? h("span", { class: /removable|superseded/.test(cond) ? "text-warning" : "text-secondary" }, cond) : null,
-            marker(file, "git", sourceState(file, "git")?.at)),
-          remove ? h("div", { class: "w-100" }, remove) : null);
+        const remove = REMOVABLE.has(str(w.condition)) ? reqButton("Remove worktree", { request: "remove-worktree", repo, path: str(w.path) }, { quiet: true }) : null;
+        return h("li", { class: "list-group-item dense-row" },
+          h("div", { class: "flex-fill min-w-0" }, mono(relPath(file, w.path)),
+            h("div", { class: "row-meta" }, where ? mono(where) : null, where ? ", " : "", purpose)),
+          cond ? chip(/removable|superseded/.test(cond) ? ["", "!", "wait"] : ["", "\u00b7", "off"], cond) : null,
+          remove);
       })) : empty("Foreman recorded no worktrees for this repository."));
   }
-
-  function workItemsSection(repo, file) {
-    const items = arr(file.workItems);
-    return section(`wi:${repo}`, "Work items", items.length || null, null,
-      items.length ? list(items.map((w) => {
-        const lane = w.lane ? laneById(file, w.lane) : null;
-        return row(
-          link(w.url, str(w.id), { class: "font-monospace" }),
-          h("div", { class: "flex-fill" }, str(w.title), h("div", { class: "small text-secondary" },
-            [str(w.state), w.assignee ? `assigned to ${str(w.assignee)}` : null].filter(Boolean).join(", "),
-            lane ? [", lane ", laneButton(repo, lane.id, str(lane.title) || lane.id, `wi:${repo}|${str(w.id)}`)] : null)),
-          marker(file, str(w.source) || str(w.tracker) || "tracker", w.read));
-      })) : empty("Foreman matched no work items to today's lanes."));
-  }
-
-  function eventRow(repo, file, ev, i) {
-    const lane = ev.lane ? laneById(file, ev.lane) : null;
-    return row(
-      h("span", { class: "small text-secondary" }, when(ev.at)),
-      marker(file, ev.source, ev.at),
-      h("div", { class: "flex-fill small" }, linkify(ev.text),
-        lane ? [" ", laneButton(repo, lane.id, str(lane.title) || lane.id, `ev:${repo}|${i}`)] : null));
-  }
-  function activitySection(repo, file) {
-    const events = arr(file.events).sort((a, b) => (parse(b.at) ?? 0) - (parse(a.at) ?? 0));
-    const showAll = !!S.earlier[repo];
-    const today = events.filter((e) => isToday(e.at));
-    const shown = (showAll ? events : today).slice(0, 100);
-    const hasEarlier = !showAll && events.length > today.length;
-    return section(`act:${repo}`, "Activity", null, null,
-      shown.length ? list(shown.map((ev, i) => eventRow(repo, file, ev, i))) : empty("No activity recorded today."),
-      hasEarlier ? h("div", { class: "card-footer" }, h("button", { type: "button", class: "linkish", "data-key": `earlier:${repo}`, onclick: () => { S.earlier[repo] = true; render(); } }, "Show earlier")) : null);
-  }
-
-  // All repositories.
-  function laneSignal(lane) {
-    for (const pr of arr(lane.prs)) {
-      const failed = num(obj(pr.checks)?.failed);
-      if (failed) return h("span", { class: "text-danger" }, `CI failing: ${plural(failed, "check")}`);
-    }
-    for (const pr of arr(lane.prs)) if (headMoved(lane, pr)) return h("span", { class: "text-warning" }, "head moved");
-    const act = obj(obj(lane.session)?.activity);
-    if (act && /wait|input/.test(str(act.state))) return activityText(act);
-    for (const pr of arr(lane.prs)) {
-      const unresolved = num(obj(pr.threads)?.unresolved);
-      if (unresolved) return plural(unresolved, "unresolved thread");
-    }
-    for (const pr of arr(lane.prs)) {
-      const pending = num(obj(pr.checks)?.pending);
-      if (pending) return `${plural(pending, "check")} pending`;
-    }
-    return "";
-  }
-  function renderAllView(main) {
-    const repos = sortedEntries();
-    const col = (card) => h("div", { class: "col-12" }, card);
-    const rows = ordered("all:repos", repos, (e) => e.key).map((e) => {
-      const f = e.status === "ok" ? e.file : null;
-      const lanes = f ? arr(f.lanes) : [];
-      const counts = {};
-      for (const l of lanes) counts[l.state] = (counts[l.state] || 0) + 1;
-      const laneText = Object.keys(STATES).filter((s) => counts[s]).map((s) => `${counts[s]} ${STATES[s][0].toLowerCase()}`).join(", ") || "none";
-      const failingPrs = lanes.reduce((n, l) => n + arr(l.prs).filter((p) => num(obj(p.checks)?.failed)).length, 0);
-      const down = f ? arr(f.environment).filter((x) => x.state === "down").length : 0;
-      const r = f ? obj(f.refresh) || {} : {};
-      const stale = f ? staleness(f) : null;
-      return h("tr", { class: `cursor-pointer${isOld(e) ? " old" : ""}`, onclick: (ev) => { if (!ev.target.closest("button")) selectView(e.key); } },
-        h("td", null, h("button", { type: "button", class: "linkish fw-medium", "data-key": `allrepo:${e.key}`, onclick: () => selectView(e.key) }, nameOf(e))),
-        f ? [
-          h("td", null, `${when(obj(f.briefing)?.at)}${hostPhrase(obj(f.briefing)?.host)}`),
-          h("td", null, String(needs(f).length)),
-          h("td", null, laneText),
-          h("td", { class: failingPrs ? "text-danger" : null }, String(failingPrs)),
-          h("td", { class: down ? "text-danger" : null }, String(down)),
-          h("td", { class: stale ? "text-warning" : null }, `${when(r.at)}, ${pollingText(r.polling, true)}`),
-        ] : h("td", { colspan: "6", class: "text-warning" }, e.status === "newer" ? "Written by a newer Foreman. Update Promptlings to read it." : `Could not be read: ${str(e.error)}`));
-    });
-    main.append(col(section("all:repos", "Repositories", repos.length, null,
-      h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter table-hover" },
-        h("thead", null, h("tr", null, ["Repository", "Briefing", "Needs you", "Lanes", "Failing changes", "Services down", "Last refresh"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", null, rows))))));
-
-    const merged = [];
-    for (const e of repos) if (e.status === "ok") for (const item of needs(e.file)) merged.push({ repo: e.key, item });
-    const items = ordered("all:needs", sortNeeds(merged), (x) => needKey(x.repo, x.item));
-    main.append(col(section("all:needs", "Needs you", items.length || null, null,
-      items.length ? list(items.map((x) => needItem(x.repo, fileOf(x.repo), x.item, true)))
-        : empty("Nothing needs you. Lanes report in their own sessions."))));
-
-    const lanes = [];
-    for (const e of repos) if (e.status === "ok") for (const l of arr(e.file.lanes)) if (typeof l.id === "string") lanes.push({ repo: e.key, l });
-    const sortedLanes = ordered("all:lanes", lanes.sort((a, b) => laneSort(a.l, b.l)), (x) => `${x.repo}|${x.l.id}`);
-    main.append(col(section("all:lanes", "Lanes", lanes.length || null, null,
-      lanes.length ? list(sortedLanes.map(({ repo, l }) => row(
-        h("span", { class: "small text-secondary" }, nameOf(entry(repo))),
-        stateBadge(l.state),
-        h("div", { class: "flex-fill" }, laneButton(repo, l.id, str(l.title) || l.id, `alllane:${repo}|${l.id}`)),
-        h("span", { class: "small" }, laneSignal(l)))))
-        : empty("No lanes in any repository."))));
-  }
-
-  // Cockpit records. Schema 1 files have none, so their cockpit groups read as unavailable.
-  const crsOf = (file) => (isV2(file) ? arr(file.changeRequests).filter((c) => str(c.id)) : []);
-  const itemsOf = (file) => (isV2(file) ? arr(file.workItems).filter((w) => str(w.id)) : []);
-  // An optional field shows only when its source supplied it; an unsupplied value is never shown as zero.
-  const has = (rec, field) => (Array.isArray(rec.supplied) ? rec.supplied.includes(field) : rec[field] !== undefined && rec[field] !== null);
-  const isOpen = (c) => !str(c.state) || c.state === "open";
-  const crFailed = (c) => has(c, "checks") && (num(obj(c.checks)?.failed) ?? 0) > 0;
-  const crConflicts = (c) => has(c, "conflicts") && c.conflicts === true;
-  const crChanges = (c) => has(c, "changesRequested") && c.changesRequested === true;
-  const crAuto = (c) => has(c, "autoMerge") && c.autoMerge === true;
-  const approvalsOf = (c) => {
-    const a = has(c, "approvals") ? obj(c.approvals) : null;
-    return a && num(a.have) !== null && num(a.need) !== null ? { have: a.have, need: a.need } : null;
-  };
-  const crApproved = (c) => { const a = approvalsOf(c); return !!a && a.have >= a.need; };
-  const crRef = (c) => str(c.ref) || `#${str(c.id)}`;
-  const crName = (c) => `${crRef(c)} ${str(c.title)}`.trim();
-  const itemName = (w) => `${str(w.id)} ${str(w.title)}`.trim();
-  const byRank = (a, b) => (num(a.rank) ?? Infinity) - (num(b.rank) ?? Infinity) || str(a.id).localeCompare(str(b.id));
-  const offNote = (off, hasRows) => h("p", { class: "text-warning small mb-2" }, h("span", { "aria-hidden": "true" }, "! "), `Unavailable: ${off.replace(/\.?$/, ".")}`,
-    hasRows ? " Rows below are from the last read." : "");
-  function crFacts(c) {
-    const out = [];
-    if (c.draft === true) out.push("draft");
-    const ch = has(c, "checks") ? obj(c.checks) : null;
-    if (ch) {
-      const parts = [["passed", "passed"], ["failed", "failed"], ["pending", "pending"]].filter(([k]) => num(ch[k]) !== null).map(([k, t]) => `${ch[k]} ${t}`);
-      if (parts.length) out.push(`checks ${parts.join(", ")}`);
-    }
-    const a = approvalsOf(c);
-    if (a) out.push(`${a.have} of ${a.need} approvals`);
-    if (crChanges(c)) out.push("changes requested");
-    const t = has(c, "threads") ? num(obj(c.threads)?.unresolved) : null;
-    if (t !== null) out.push(plural(t, "unresolved thread"));
-    if (has(c, "conflicts") && typeof c.conflicts === "boolean") out.push(c.conflicts ? "has conflicts" : "no conflicts");
-    if (crAuto(c)) out.push("merge when ready is on");
-    if (has(c, "lastPushAt") && parse(c.lastPushAt) !== null) out.push(`pushed ${when(c.lastPushAt)}`);
-    if (has(c, "lastCommentAt") && parse(c.lastCommentAt) !== null) out.push(`last comment ${when(c.lastCommentAt)}`);
-    return out;
-  }
-  function iterationLine(file) {
-    const it = isV2(file) ? obj(file.iteration) : null;
-    if (!it) return null;
-    const s = parse(it.start), e = parse(it.end);
-    const all = itemsOf(file);
-    const inIt = str(it.id) && all.some((w) => str(w.iteration)) ? all.filter((w) => str(w.iteration) === str(it.id)) : all;
-    const done = inIt.filter((w) => w.column === "done").length;
-    const bits = [str(it.name) || "Current iteration"];
-    if (s !== null && e !== null && e >= s) {
-      const days = Math.max(1, Math.ceil((e - s + 1) / DAY));
-      const day = Math.min(days, Math.max(1, Math.floor((Date.now() - s) / DAY) + 1));
-      bits.push(`day ${day} of ${days}`);
-    }
-    const out = [h("div", { class: "small text-secondary mb-1" }, `${bits.join(", ")}.`, inIt.length ? ` ${done} of ${plural(inIt.length, "work item")} done.` : "")];
-    if (inIt.length) {
-      const bar = h("div", { class: "progress-bar", role: "progressbar", "aria-label": "Iteration progress", "aria-valuemin": "0", "aria-valuemax": String(inIt.length), "aria-valuenow": String(done) });
-      bar.style.width = `${Math.round((done / inIt.length) * 100)}%`;
-      out.push(h("div", { class: "progress progress-sm mb-2" }, bar));
-    }
-    return out;
-  }
-
-  // Focus: what needs you now, in fixed groups. A group whose source cannot be read says so instead of looking empty.
-  function focusGroups(repo, file) {
-    const cs = crsOf(file).filter(isOpen);
-    const its = itemsOf(file);
-    const crRow = (c, verb, why, notEligible) => ({ id: str(c.id), name: crName(c), url: c.url, why, verb, notEligible: notEligible || null,
-      tag: c.mine === true ? "yours" : "review", mk: () => marker(file, crSource(file, c), c.read) });
-    const itemRow = (w, verb, why, notEligible) => ({ id: str(w.id), name: itemName(w), url: w.url, why, verb, notEligible: notEligible || null,
-      tag: verb === "verify" ? "verify" : "move", mk: () => marker(file, str(w.source) || "tracker", w.read) });
-    const reviews = cs.filter((c) => c.reviewRequested === true && c.mine !== true)
-      .map((c) => crRow(c, "review", [str(c.author) ? `by ${str(c.author)}` : null, ...crFacts(c)].filter(Boolean).join(", ")));
-    const mine = cs.filter((c) => c.mine === true && (crFailed(c) || crChanges(c) || crConflicts(c) || (crApproved(c) && !crAuto(c))))
-      .map((c) => (crApproved(c) && !crFailed(c) && !crConflicts(c) && !crChanges(c)
-        ? crRow(c, "merge-when-ready", crFacts(c).join(", "), c.draft === true ? "A draft cannot merge. Mark it ready first." : null)
-        : crRow(c, "fix", crFacts(c).join(", "))));
-    const env = (v) => (str(v.environment) ? ` on ${str(v.environment)}` : "");
-    const moves = its.filter((w) => w.column === "testing" && obj(w.verify) && w.verify.passed === true)
-      .map((w) => itemRow(w, "move-to-accepting", `Verify passed${env(w.verify)}${w.verify.at ? ` ${when(w.verify.at)}` : ""}. Each move is confirmed on its own.`));
-    const verify = its.filter((w) => w.column === "testing" && obj(w.verify) && w.verify.passed !== true)
-      .map((w) => {
-        const v = w.verify;
-        const why = [`In Testing${str(w.state) ? ` (${str(w.state)})` : ""}.`,
-          v.deployedHead ? `Deployed${env(v)} at ${shortSha(v.deployedHead)}.` : str(v.environment) ? `Target ${str(v.environment)}.` : null,
-          v.passed === false ? "The last verify did not pass." : null, v.lane ? `Verify lane ${str(v.lane)}.` : null].filter(Boolean).join(" ");
-        return itemRow(w, "verify", why, str(v.off) || null);
-      });
-    return [
-      { key: "reviews", title: "Waiting for your review", role: "code-host", rows: reviews },
-      { key: "mine", title: "Your changes needing action", role: "code-host", rows: mine },
-      { key: "lanes", title: "Lanes needing you", role: null, rows: sortNeeds(needs(file).map((item) => ({ repo, item }))) },
-      { key: "moves", title: "Work items to move", role: "tracker", rows: moves, single: true },
-      { key: "verify", title: "Ready to verify", role: "tracker", rows: verify },
-    ];
-  }
-  const focusCount = (repo, file) => focusGroups(repo, file).reduce((n, g) => n + g.rows.length, 0);
-  const targetBody = (request, repo, ids) => (request === "move-to-accepting" ? { request, repo, target: ids[0] } : { request, repo, targets: ids });
-  function focusGroup(repo, file, g) {
-    const panel = `focus:${repo}|${g.key}`;
-    if (g.key === "lanes") {
-      const items = ordered(panel, g.rows, (x) => needKey(x.repo, x.item));
-      return section(panel, g.title, items.length, null, list(items.map((x) => needItem(repo, file, x.item, false))));
-    }
-    const off = roleOff(file, g.role);
-    const selKey = `${repo}|${g.key}`;
-    const rows = ordered(panel, g.rows, (r) => r.id);
-    const eligible = rows.filter((r) => !r.notEligible).map((r) => r.id);
-    const chosen = (S.sel[selKey] || []).filter((id) => eligible.includes(id));
-    const canSelect = !g.single && !off && talkOn(repo) && eligible.length > 1;
-    const bulk = [];
-    if (!g.single) {
-      for (const verb of [...new Set(rows.map((r) => r.verb))]) {
-        const ids = rows.filter((r) => r.verb === verb && !r.notEligible).map((r) => r.id);
-        const targets = chosen.length ? ids.filter((id) => chosen.includes(id)) : ids;
-        if (targets.length < 2) continue;
-        const body = targetBody(verb, repo, targets);
-        const over = targets.length > MAX_TARGETS ? "At most five per request. Select up to five rows." : null;
-        bulk.push(reqButton(`${VERBS[verb].label} for ${targets.length}`, body, {
-          role: g.role, off: offReason(body, g.role) || over,
-          items: rows.filter((r) => targets.includes(r.id)).map((r) => r.name),
-        }));
-      }
-    }
-    const toggle = (id, on) => {
-      const cur = new Set(S.sel[selKey] || []);
-      if (on) cur.add(id); else cur.delete(id);
-      S.sel[selKey] = [...cur];
-      render();
-    };
-    const bar = chosen.length ? h("div", { class: "alert alert-info d-flex flex-wrap align-items-center gap-2 mb-0 sel-bar", role: "status" },
-      h("span", null, `${chosen.length} of ${MAX_TARGETS} selected. Group actions now apply only to selected rows.`),
-      h("button", { type: "button", class: "btn btn-sm ms-auto", "data-key": `selclear:${selKey}`, onclick: () => { delete S.sel[selKey]; render(); } }, "Clear selection")) : null;
-    const items = rows.map((r) => {
-      const label = VERBS[r.verb].label;
-      const body = targetBody(r.verb, repo, [r.id]);
-      const pick = canSelect && !r.notEligible
-        ? h("input", { type: "checkbox", class: "form-check-input mt-1 flex-none", "data-key": `sel:${selKey}|${r.id}`, "aria-label": `Select ${r.name}`,
-          checked: chosen.includes(r.id), onchange: (e) => toggle(r.id, e.target.checked) })
-        : canSelect ? h("span", { class: "sel-space flex-none", "aria-hidden": "true" }) : null;
-      return h("li", { class: "list-group-item" },
-        h("div", { class: "d-flex flex-wrap align-items-start gap-3" },
-          pick,
-          h("span", { class: "badge bg-secondary-lt flex-none mt-1" }, r.tag),
-          h("div", { class: "flex-fill min-w-0" },
-            h("div", { class: "d-flex align-items-baseline gap-2" }, h("span", { class: "row-title flex-fill min-w-0" }, link(r.url, r.name)), r.mk()),
-            r.why ? h("div", { class: "row-meta" }, r.why) : null),
-          h("div", { class: "ms-auto flex-none act-cell" }, reqButton(label, body, { role: g.role, notEligible: r.notEligible, items: [r.name], wrapClass: "justify-content-end" }))));
-    });
-    return section(panel, g.title, rows.length || null, bulk.length ? bulk : null,
-      off ? offNote(off, rows.length > 0) : null, bar, rows.length ? list(items) : null);
-  }
-  function viewFocus(repo, file) {
-    const groups = focusGroups(repo, file);
-    const total = groups.reduce((n, g) => n + g.rows.length, 0);
-    const out = [];
-    if (!total) {
-      out.push(section(`focus:${repo}`, "Focus", null, null,
-        h("p", { class: "mb-2" }, "Nothing needs you. Lanes keep working in their own sessions."), iterationLine(file)));
-    }
-    for (const g of groups) if (g.rows.length || (g.role && roleOff(file, g.role))) out.push(focusGroup(repo, file, g));
-    return out;
-  }
-
   function viewLanes(repo, file) {
-    return h("div", { class: "row g-3" },
-      h("div", { class: "col-lg-8 d-flex flex-column gap-3" }, lanesSection(repo, file)),
-      h("div", { class: "col-lg-4 d-flex flex-column gap-3" }, environmentSection(repo, file), worktreesSection(repo, file)));
+    return [lanesSection(repo, file), h("div", { class: "row g-3" },
+      h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, environmentSection(repo, file)),
+      h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, worktreesSection(repo, file)))];
   }
 
-  function viewCrs(repo, file) {
-    const off = roleOff(file, "code-host");
-    const rank = (c) => (c.reviewRequested === true && c.mine !== true ? 0 : c.mine === true ? 1 : 2);
-    const cs = crsOf(file).slice().sort((a, b) => rank(a) - rank(b) || crRef(a).localeCompare(crRef(b), undefined, { numeric: true }));
-    const mineN = cs.filter((c) => c.mine === true).length, revN = cs.filter((c) => c.reviewRequested === true && c.mine !== true).length;
-    const rows = cs.map((c) => {
-      const lane = c.lane ? laneById(file, c.lane) : null;
-      const meta = [
-        h("span", null, "change request", str(c.nativeTerm) ? h("span", { class: "text-secondary" }, ` (${str(c.nativeTerm)})`) : null),
-        str(c.author) ? h("span", null, str(c.author)) : null,
-        h("span", null, c.mine === true ? "yours" : c.reviewRequested === true ? "waiting for your review" : "in scope"),
-        h("span", null, human(c.state) || "open"),
-        ...crFacts(c).map((t) => h("span", null, t)),
-        str(c.head) ? h("span", null, mono(shortSha(c.head))) : null,
-        str(c.base) ? h("span", null, "into ", mono(str(c.base))) : null,
-        lane ? h("span", null, "lane ", laneButton(repo, lane.id, str(lane.title) || lane.id, `cr:${repo}|${str(c.id)}`)) : null,
-      ];
-      return h("li", { class: "list-group-item" },
-        h("div", { class: "d-flex flex-wrap align-items-baseline gap-2" },
-          h("span", { class: "row-title flex-fill min-w-0" }, link(c.url, crName(c))),
-          crFailed(c) ? h("span", { class: "badge bg-red-lt" }, "\u00d7 checks failing") : null,
-          crConflicts(c) ? h("span", { class: "badge bg-yellow-lt" }, "! conflicts") : null,
-          marker(file, crSource(file, c), c.read)),
-        h("div", { class: "row-meta dotted mt-1" }, meta));
-    });
-    return section(`crs:${repo}`, "Change requests", cs.length || null,
-      cs.length ? h("span", { class: "small text-secondary" }, `${mineN} yours, ${revN} waiting for your review`) : null,
-      off ? offNote(off, cs.length > 0) : null,
-      cs.length ? list(rows) : off ? null : empty("No open change requests in scope."));
+
+  // Sortable dense tables. Headers are buttons, and aria-sort tells assistive technology the order.
+  function cmp(a, b, dir) {
+    const na = a === null || a === undefined || a === "", nb = b === null || b === undefined || b === "";
+    if (na || nb) return na && nb ? 0 : na ? 1 : -1;
+    const r = typeof a === "string" || typeof b === "string" ? String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" }) : a < b ? -1 : a > b ? 1 : 0;
+    return r * dir;
+  }
+  function sortHead(panel, cols, def) {
+    const st = S.sort[panel] || def;
+    return h("thead", null, h("tr", null, cols.map((c) => {
+      if (!c.sort) return h("th", { scope: "col", class: c.cls || null }, c.label);
+      const on = st.k === c.k;
+      const next = on ? -st.dir : c.dir || 1;
+      return h("th", { scope: "col", class: c.cls || null, "aria-sort": on ? (st.dir > 0 ? "ascending" : "descending") : "none" },
+        h("button", {
+          type: "button", class: `sort-btn${on ? " on" : ""}`, "data-key": `sort:${panel}|${c.k}`,
+          "aria-label": `${c.label}, sort ${next > 0 ? "ascending" : "descending"}`,
+          onclick: () => { S.sort[panel] = { k: c.k, dir: next }; render(); },
+        }, c.label, h("span", { class: "sort-icon", "aria-hidden": "true" }, on ? (st.dir > 0 ? "\u25b2" : "\u25bc") : "\u21c5")));
+    })));
+  }
+  function sortRows(panel, cols, rows, def) {
+    const st = S.sort[panel] || def;
+    const c = cols.find((x) => x.k === st.k && x.sort);
+    const fn = c ? c.sort : def.fn;
+    return rows.map((r, i) => [r, fn(r), i]).sort((a, b) => cmp(a[1], b[1], st.dir) || a[2] - b[2]).map((x) => x[0]);
+  }
+  const tsOf = (...vals) => { const ts = vals.map(parse).filter((t) => t !== null); return ts.length ? Math.max(...ts) : null; };
+  const lastActivity = (c) => tsOf(c.updatedAt, c.lastPushAt, c.lastCommentAt);
+  const crItems = (c) => (Array.isArray(c.workItems) ? c.workItems.map((x) => (obj(x) ? str(x.id) : str(x))).filter(Boolean) : []);
+  const crLanes = (repo, c) => [...new Set([...ids(c.lanes), ...lanesFor(repo, "changeRequests", crNum(c))])];
+  const isTeam = (repo, login) => members(repo).some((m) => low(m.login) === low(login));
+  function crRank(c) {
+    if (c.waitingOnMe === true) return 0;
+    if (c.mine === true && !c.draft && (ciOf(c) === "failing" || c.conflicts === true || c.changesRequested === true)) return 1;
+    if (c.mine === true && stageOf(c) === "ready") return 2;
+    return 3 + (STAGE_ORDER[stageOf(c)] ?? 9);
+  }
+  const FILTERS = [
+    ["all", "All", () => true],
+    ["me", "Waiting on me", (repo, c) => c.waitingOnMe === true],
+    ["mine", "Mine", (repo, c) => c.mine === true],
+    ["team", "Team", (repo, c) => c.mine !== true && isTeam(repo, c.author)],
+    ["stacks", "Stacks", (repo, c, all) => !!c.stackParent || all.some((x) => str(x.stackParent) === crNum(c))],
+  ];
+  function filterChips(repo, panel, counts) {
+    const cur = S.filter[panel] || "all";
+    return h("div", { class: "fchips", role: "group", "aria-label": "Filter change requests" }, FILTERS.map(([k, label]) =>
+      h("button", { type: "button", class: "fchip", "aria-pressed": cur === k ? "true" : "false", "data-key": `filter:${panel}|${k}`,
+        onclick: () => { S.filter[panel] = k; render(); } }, label, h("span", { class: "fchip-n" }, String(counts[k] ?? 0)))));
+  }
+  const CR_COLS = (repo) => [
+    { k: "num", label: "#", sort: (c) => Number(crNum(c)) || crNum(c), cls: "w-num" },
+    { k: "title", label: "Title, linked items and lanes", sort: (c) => low(c.title), cls: "w-title" },
+    { k: "author", label: "Author", sort: (c) => low(personName(repo, c.author)) },
+    { k: "stage", label: "Stage", sort: (c) => STAGE_ORDER[stageOf(c)] ?? 9 },
+    { k: "ci", label: "CI", sort: (c) => CI_ORDER[ciOf(c)] ?? 9 },
+    { k: "appr", label: "Approvals", sort: (c) => { const a = approvalsOf(c); return a ? a.have - a.need : null; } },
+    { k: "review", label: "Open issues", sort: (c) => (c.changesRequested === true ? 1000 : 0) + (c.conflicts === true ? 500 : 0) + (threadsOf(c) ?? 0), dir: -1 },
+    { k: "age", label: "Age", sort: (c) => parse(c.createdAt), dir: 1 },
+    { k: "activity", label: "Active", sort: (c) => lastActivity(c), dir: -1 },
+  ];
+  function crTableRow(repo, c, all) {
+    const n = crNum(c);
+    const parent = str(c.stackParent);
+    const children = all.filter((x) => str(x.stackParent) === n).map(crNum);
+    const lanes = crLanes(repo, c);
+    const items = crItems(c);
+    const last = lastActivity(c);
+    const changers = strs(c.changers).map((l) => personName(repo, l));
+    return h("tr", { class: c.waitingOnMe === true ? "row-me" : null },
+      h("td", { class: "font-monospace" }, link(c.url, crRef(c))),
+      h("td", { class: "w-title" },
+        h("div", { class: "trunc", title: str(c.title) }, str(c.title)),
+        h("div", { class: "chips" },
+          c.waitingOnMe === true ? chip(["", "\u2192", "act"], "waiting on your review") : null,
+          ids(c.recheckBy).some((l) => isMe(repo, l)) ? chip(["", "\u21bb", "wait"], "re-review asked") : null,
+          c.mine === true ? chip(["", "\u2022", "off"], "yours") : null,
+          parent ? chip(["", "\u2191", "off"], `stacked on #${parent}`) : null,
+          children.length ? chip(["", "\u2193", "off"], `base of ${children.map((x) => `#${x}`).join(", ")}`) : null,
+          c.autoMerge === true ? chip(["", "\u2713", "ok"], "auto-merge on") : null,
+          strs(c.blockers).filter((b) => !/thread|conflict|approv|check|change/i.test(b)).slice(0, 2).map((b) => chip(["", "!", "wait"], b)),
+          items.slice(0, 3).map((id) => itemChip(repo, id)), items.length > 3 ? h("span", { class: "small text-secondary" }, `+${items.length - 3}`) : null,
+          laneLinks(repo, lanes, `crlane:${repo}|${n}`))),
+      h("td", null, h("span", { class: "trunc w-person", title: personName(repo, c.author) }, personName(repo, c.author))),
+      h("td", null, stageChip(c)),
+      h("td", null, ciChip(c) || h("span", { class: "text-secondary" }, "\u2013")),
+      h("td", null, apprChip(c) || h("span", { class: "text-secondary" }, "\u2013")),
+      h("td", null, (c.changesRequested === true || threadsOf(c) || c.conflicts === true)
+        ? h("div", { class: "chips" },
+          c.changesRequested === true ? chip(["", "\u00d7", "bad"], "changes asked", { title: `Changes asked by ${changers.join(", ") || "a reviewer"}` }) : null,
+          threadChip(c),
+          c.conflicts === true ? chip(["", "!", "bad"], "conflicts") : null)
+        : h("span", { class: "text-secondary small" }, "none")),
+      h("td", { class: "text-nowrap" }, h("span", { title: c.createdAt ? `Opened ${whenExact(c.createdAt)}` : null }, age(c.createdAt))),
+      h("td", { class: "text-nowrap" }, last !== null ? h("span", { title: whenExact(last) }, `${age(last)} ago`) : ""));
+  }
+  function crTable(repo, panel, rows, cols, def, rowFn) {
+    if (!rows.length) return null;
+    const sorted = sortRows(panel, cols, rows, def);
+    const lim = S.more[panel] ? sorted.length : 40;
+    return [h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter dense-table" },
+      sortHead(panel, cols, def), h("tbody", null, sorted.slice(0, lim).map(rowFn)))),
+    sorted.length > 40 ? h("div", { class: "card-footer py-2" }, h("button", { type: "button", class: "linkish", "data-key": `more:${panel}`,
+      "aria-expanded": S.more[panel] ? "true" : "false", onclick: () => { S.more[panel] = !S.more[panel]; render(); } },
+    S.more[panel] ? "Show fewer" : `Show all ${sorted.length}`)) : null];
+  }
+  function deployCells(repo, c) {
+    const d = obj(c.deploy) || {};
+    const envs = arr(obj(obj(V(repo).config)?.deploys)?.environments).map((e) => str(e.name)).filter(Boolean);
+    const names = envs.length ? envs : [...new Set([...strs(d.on), ...strs(d.deploying), ...strs(d.missing)])];
+    if (!names.length) return h("span", { class: "text-secondary small" }, deployWords(d.stage));
+    return h("div", { class: "chips" }, names.map((env) => strs(d.on).includes(env) ? chip(["", "\u2713", "ok"], `on ${env}`)
+      : strs(d.deploying).includes(env) ? chip(["", "\u25cb", "wait"], `deploying to ${env}`)
+      : strs(d.missing).includes(env) ? chip(["", "\u2013", "off"], `not on ${env} yet`) : chip(["", "?", "off"], `${env} unknown`)));
+  }
+  function viewCrs(repo) {
+    const v = V(repo);
+    const all = openCrs(repo);
+    const panel = `crs:${repo}`;
+    const counts = Object.fromEntries(FILTERS.map(([k, , f]) => [k, all.filter((c) => f(repo, c, all)).length]));
+    const cur = S.filter[panel] || "all";
+    const f = (FILTERS.find((x) => x[0] === cur) || FILTERS[0])[2];
+    const rows = all.filter((c) => f(repo, c, all));
+    const cols = CR_COLS(repo);
+    const mine = all.filter((c) => c.mine === true).length, me = counts.me;
+    const out = [section(panel, "Open change requests", all.length,
+      h("span", { class: "small text-secondary" }, `${me} waiting on you, ${mine} yours`),
+      srcLine(repo, ["codeHost"]),
+      h("div", { class: "card-strip" }, filterChips(repo, panel, counts)),
+      crTable(repo, `${panel}|${cur}`, rows, cols, { k: "rank", dir: 1, fn: crRank }, (c) => crTableRow(repo, c, all))
+        || empty(all.length ? "No change requests match this filter." : srcOf(repo, "codeHost")?.state === "ok" ? "No open change requests." : "No change requests read yet."))];
+    const merged = arr(v.merged);
+    const mcols = [
+      { k: "num", label: "#", sort: (c) => Number(crNum(c)) || crNum(c), cls: "w-num" },
+      { k: "title", label: "Title", sort: (c) => low(c.title), cls: "w-title" },
+      { k: "author", label: "Author", sort: (c) => low(personName(repo, c.author)) },
+      { k: "merged", label: "Merged", sort: (c) => parse(c.mergedAt), dir: -1 },
+      { k: "deploy", label: "Deploy", sort: (c) => str(obj(c.deploy)?.stage) },
+      { k: "linked", label: "Linked" },
+    ];
+    out.push(section(`merged:${repo}`, "Merged", merged.length || null, h("span", { class: "small text-secondary" }, "Where each merged change is deployed"),
+      srcLine(repo, ["merged", "deploys"]),
+      crTable(repo, `merged:${repo}`, merged, mcols, { k: "merged", dir: -1 }, (c) => h("tr", null,
+        h("td", { class: "font-monospace" }, link(c.url, crRef(c))),
+        h("td", { class: "w-title" }, h("div", { class: "trunc", title: str(c.title) }, str(c.title)), c.offMain === true ? chip(["", "!", "wait"], "not on the main branch") : null),
+        h("td", { class: "text-nowrap" }, personName(repo, c.author)),
+        h("td", { class: "text-nowrap" }, h("span", { title: whenExact(c.mergedAt) }, when(c.mergedAt))),
+        h("td", null, deployCells(repo, c)),
+        h("td", null, h("div", { class: "chips" }, crItems(c).slice(0, 3).map((id) => itemChip(repo, id)), laneLinks(repo, crLanes(repo, c), `mlane:${repo}|${crNum(c)}`)))))
+        || empty("No merged change requests read yet.")));
+    return out;
   }
 
-  function verifyText(v) {
-    const env = str(v.environment) ? ` on ${str(v.environment)}` : "";
-    if (v.passed === true) return `\u2713 Verified${env}${v.at ? ` ${when(v.at)}` : ""}`;
-    if (v.passed === false) return `\u00d7 Verify did not pass${env}${v.at ? ` ${when(v.at)}` : ""}`;
-    return `Verify${env}${v.deployedHead ? `, deployed at ${shortSha(v.deployedHead)}` : ""}`;
+  // Work items: the sprint board by column, in the tracker's order.
+  function iterationLine(repo) {
+    const v = V(repo);
+    const it = obj(v.iteration);
+    const links = obj(v.trackerLinks) || {};
+    const bits = [];
+    if (it) {
+      const s = parse(it.start), e = parse(it.end);
+      let span = "";
+      if (s !== null && e !== null) {
+        const total = Math.max(1, Math.round((e - s) / DAY));
+        const day = Math.min(total, Math.max(1, Math.ceil((Date.now() - s) / DAY)));
+        span = `, day ${day} of ${total}, ends ${new Date(e).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+      }
+      bits.push(h("span", null, h("strong", null, str(it.name) || "Current iteration"), span));
+    }
+    const nx = obj(v.nextIteration);
+    if (nx && str(nx.name)) bits.push(h("span", { class: "text-secondary" }, `next: ${str(nx.name)}`));
+    const ls = [["board", "Board"], ["backlog", "Backlog"], ["sprint", "Sprint"]].filter(([k]) => safeUrl(links[k])).map(([k, t]) => link(links[k], t));
+    if (ls.length) bits.push(h("span", { class: "d-inline-flex gap-2" }, ls));
+    return bits.length ? h("div", { class: "d-flex flex-wrap gap-3 align-items-baseline small mb-2" }, bits) : null;
   }
-  function boardCard(repo, file, w) {
+  function boardCard(repo, w) {
     const v = obj(w.verify);
-    const lane = w.lane ? laneById(file, w.lane) : null;
     let act = null;
     if (w.column === "testing" && v && v.passed === true) {
-      act = reqButton(VERBS["move-to-accepting"].label, { request: "move-to-accepting", repo, target: str(w.id) }, { role: "tracker", items: [itemName(w)] });
+      act = reqButton(VERBS["move-to-accepting"].label, { request: "move-to-accepting", repo, target: str(w.id) }, { items: [itemName(w)], quiet: true });
     } else if (w.column === "testing" && v) {
-      act = reqButton(VERBS.verify.label, { request: "verify", repo, targets: [str(w.id)] }, { role: "tracker", notEligible: str(v.off) || null, items: [itemName(w)] });
+      act = reqButton(VERBS.verify.label, { request: "verify", repo, targets: [str(w.id)] }, { notEligible: str(v.off) || null, items: [itemName(w)], quiet: true });
     }
-    return h("div", { class: "board-card" },
-      h("div", { class: "d-flex gap-1 align-items-baseline" }, h("strong", { class: "flex-fill" }, link(w.url, str(w.id))), marker(file, str(w.source) || "tracker", w.read)),
-      h("div", null, str(w.title)),
-      h("div", { class: "small text-secondary" }, [str(w.type), str(w.state), str(w.assignee)].filter(Boolean).join(", ")),
-      lane ? h("div", { class: "small" }, "Lane ", laneButton(repo, lane.id, str(lane.title) || lane.id, `item:${repo}|${str(w.id)}`)) : null,
-      v ? h("div", { class: "small mt-1" }, verifyText(v)) : null,
-      act ? h("div", { class: "mt-2" }, act) : null);
+    const lanes = lanesFor(repo, "workItems", w.id);
+    const crs = ids(w.changeRequests);
+    return h("div", { class: `board-card${w.mine === true ? " mine" : ""}${obj(w.hint)?.act ? " acts" : ""}` },
+      h("div", { class: "d-flex gap-1 align-items-baseline" },
+        h("strong", { class: "flex-fill" }, link(w.url, str(w.id))),
+        h("span", { class: "small text-secondary text-truncate" }, [str(w.type), str(w.state)].filter(Boolean).join(", "))),
+      h("div", { class: "board-title", title: str(w.title) }, str(w.title)),
+      h("div", { class: "small text-secondary" }, assigneeName(w) || "unassigned", w.mine === true ? " (you)" : ""),
+      hintChip(w) ? h("div", { class: "chips" }, hintChip(w)) : null,
+      crs.length || strs(w.deployedTo).length ? h("div", { class: "chips" }, crs.slice(0, 4).map((n) => prChip(repo, n)), crs.length > 4 ? h("span", { class: "small text-secondary" }, `+${crs.length - 4}`) : null,
+        strs(w.deployedTo).map((env) => chip(["", "\u2713", "ok"], `on ${env}`))) : null,
+      v ? h("div", { class: "chips" }, verifyText(v)) : null,
+      lanes.length ? h("div", { class: "chips" }, laneLinks(repo, lanes, `wilane:${repo}|${str(w.id)}`)) : null,
+      act ? h("div", { class: "mt-1" }, act) : null);
   }
-  function viewItems(repo, file) {
-    if (!isV2(file)) {
-      return [section(`items:${repo}`, "Work items", null, null, offNote(OLDER, false)), workItemsSection(repo, file)];
-    }
-    const off = roleOff(file, "tracker");
-    const its = itemsOf(file).slice().sort(byRank);
-    const used = new Set(Object.values(obj(obj(entry(repo)?.profile)?.columns) || {}));
+  function viewItems(repo) {
+    const v = V(repo);
+    const all = arr(v.workItems).filter((w) => str(w.id));
+    const panel = `items:${repo}`;
+    const showAll = S.filter[panel] === "all";
+    const mineOnly = S.filter[`${panel}|who`] === "mine";
+    let its = showAll ? all : all.filter((w) => w.inSprint !== false);
+    if (mineOnly) its = its.filter((w) => w.mine === true);
+    its = its.slice().sort((a, b) => (num(a.rank) ?? Infinity) - (num(b.rank) ?? Infinity) || str(a.id).localeCompare(str(b.id)));
     const known = new Set(COLUMNS.map((c) => c[0]));
-    const cols = COLUMNS.filter(([k]) => (k !== "testing" && k !== "accepting") || used.has(k) || its.some((w) => w.column === k));
-    const col = (label, cards) => h("div", { class: "board-col", role: "group", "aria-label": `${label}, ${cards.length}` },
-      h("h3", null, h("span", null, label), h("span", { class: "text-secondary" }, String(cards.length))), cards.map((w) => boardCard(repo, file, w)));
-    const board = cols.map(([k, label]) => col(label, its.filter((w) => w.column === k)));
+    const col = (k, label, cards) => {
+      const key = `${panel}|${k}`;
+      const lim = S.more[key] ? cards.length : 12;
+      return h("div", { class: "board-col", role: "group", "aria-label": `${label}, ${cards.length}` },
+        h("h3", null, h("span", null, label), h("span", { class: "badge bg-secondary-lt" }, String(cards.length))),
+        cards.slice(0, lim).map((w) => boardCard(repo, w)),
+        cards.length > 12 ? h("button", { type: "button", class: "linkish small", "data-key": `more:${key}`, "aria-expanded": S.more[key] ? "true" : "false",
+          onclick: () => { S.more[key] = !S.more[key]; render(); } }, S.more[key] ? "Show fewer" : `Show ${cards.length - lim} more`) : null);
+    };
+    const board = COLUMNS.filter(([k]) => k !== "blocked" || its.some((w) => w.column === "blocked")).map(([k, label]) => col(k, label, its.filter((w) => w.column === k)));
     const unmapped = its.filter((w) => !known.has(str(w.column)));
-    if (unmapped.length) board.push(col("Not mapped", unmapped));
-    return section(`items:${repo}`, "Work items", its.length || null, null,
-      off ? offNote(off, its.length > 0) : null,
-      iterationLine(file),
-      its.length ? [h("p", { class: "small text-secondary mb-2" }, "Columns map tracker states chosen in Setup. Each column keeps the tracker's order."),
-        unmapped.length ? h("p", { class: "small text-secondary mb-2" }, "Not mapped holds items whose tracker state has no column yet. Map it in Setup.") : null,
-        h("div", { class: "board" }, board)] : off ? null : empty("No work items in scope."));
+    if (unmapped.length) board.push(col("other", "Other states", unmapped));
+    const toggle = (k, val, label, on) => h("button", { type: "button", class: "fchip", "aria-pressed": on ? "true" : "false", "data-key": `filter:${k}|${val}`,
+      onclick: () => { S.filter[k] = on ? null : val; render(); } }, label);
+    const acts = all.filter((w) => w.mine === true && obj(w.hint)?.act).length;
+    return section(panel, "Work items", its.length || null, h("span", { class: "small text-secondary" }, `${acts} of yours to move along`),
+      srcLine(repo, ["tracker"]),
+      h("div", { class: "card-strip d-flex flex-wrap gap-2 align-items-center" }, iterationLine(repo),
+        h("div", { class: "fchips ms-auto", role: "group", "aria-label": "Filter work items" },
+          toggle(`${panel}|who`, "mine", "Only mine", mineOnly), toggle(panel, "all", "Include items outside the sprint", showAll))),
+      its.length ? h("div", { class: "board" }, board)
+        : empty(all.length ? "No work items match this filter." : srcOf(repo, "tracker")?.state === "off" ? "The tracker is turned off in Foreman's profile." : srcOf(repo, "tracker")?.state === "status-file" ? "Foreman's status file lists no work items."
+          : srcOf(repo, "tracker") && srcDef(srcOf(repo, "tracker"))[2] === "bad" ? "Tracker not readable. Sources above says why." : "No work items read yet."));
   }
 
-  function viewDeploys(repo, file) {
-    const off = roleOff(file, "deployments");
-    const ds = (isV2(file) ? arr(file.deployments) : []).slice()
-      .sort((a, b) => str(a.environment).localeCompare(str(b.environment)) || (parse(b.at) ?? 0) - (parse(a.at) ?? 0));
-    return section(`deploys:${repo}`, "Deploys", ds.length || null, null,
-      off ? offNote(off, ds.length > 0) : null,
-      ds.length ? list(ds.map((d) => row(
-        h("div", { class: "flex-fill min-w-0" },
-          h("div", { class: "fw-medium" }, link(d.url, str(d.environment) || "environment")),
-          h("div", { class: "row-meta dotted" },
-            str(d.head) ? h("span", null, mono(shortSha(d.head))) : null,
-            str(d.state) ? h("span", null, human(d.state)) : null,
-            d.at ? h("span", null, `deployed ${when(d.at)}`) : null)),
-        marker(file, str(d.source) || "deployments", d.read)))) : off ? null : empty("No deployments recorded."));
-  }
-
-  function viewTeam(repo, file) {
-    const off = roleOff(file, "identity");
-    const team = isV2(file) ? arr(file.team) : [];
-    const cs = crsOf(file).filter(isOpen);
-    const its = itemsOf(file);
-    const lower = (s) => str(s).toLowerCase();
-    const matched = new Set();
-    const memberRow = (name, mine, doing, note) => row(
-      h("div", { class: "flex-fill min-w-0" },
-        h("div", { class: "fw-medium" }, name, note ? h("span", { class: "text-secondary fw-normal small" }, ` ${note}`) : null),
-        h("div", { class: "small text-secondary" }, mine.length ? ["open ", mine.map((c, i) => [i ? ", " : "", link(c.url, crRef(c))])] : "no open change requests"),
-        doing.length ? h("div", { class: "small text-secondary" }, `in progress: ${doing.map((w) => str(w.id)).join(", ")}`) : null),
-      h("span", { class: "badge bg-secondary-lt flex-none" }, plural(mine.length, "change request")));
-    const rows = team.map((m) => {
-      const keys = new Set([str(m.name), str(m.id), ...arr(m.identities).map((i) => str(i.id))].filter(Boolean).map(lower));
-      const mine = cs.filter((c) => keys.has(lower(c.author)));
-      mine.forEach((c) => matched.add(c));
-      const doing = its.filter((w) => w.column === "doing" && keys.has(lower(w.assignee)));
-      const ids = arr(m.identities).length;
-      return memberRow(str(m.name) || str(m.id), mine, doing, ids ? `(${plural(ids, "linked identity", "linked identities")})` : null);
+  // Deploys: each environment, what is on it, and what is waiting for it.
+  function viewDeploys(repo) {
+    const ds = arr(V(repo).deployments);
+    const envCfg = arr(obj(obj(V(repo).config)?.deploys)?.environments);
+    const cards = ds.map((d) => {
+      const name = str(d.name) || str(d.environment) || str(d.id) || "environment";
+      const latest = obj(d.latest) || {};
+      const state = low(d.state || latest.state);
+      const def = /succe|success|complete/.test(state) ? ["", "\u2713", "ok"] : /fail|error/.test(state) ? ["", "\u00d7", "bad"] : /progress|running|queued|pending/.test(state) ? ["", "\u25cb", "wait"] : ["", "?", "off"];
+      const run = obj(d.running);
+      const waiting = ids(d.waiting), deploying = ids(d.deploying);
+      const cfg = envCfg.find((e) => low(e.name) === low(name)) || {};
+      return section(`deploy:${repo}|${name}`, name, null,
+        [safeUrl(d.site) ? link(d.site, "Open site") : null, safeUrl(d.url) ? link(d.url, "Run") : null],
+        kv([
+          ["Last deploy", [chip(def, human(state) || "unknown"), d.at ? ` ${when(d.at)} (${ago(d.at)})` : ""]],
+          ["Head", str(d.head) ? [link(d.url, shortSha(d.head), { class: "font-monospace" }), str(d.from) ? [" from ", mono(str(d.from))] : null] : null],
+          ["Latest run", latest.sha && !shaEq(latest.sha, d.head) ? [chip(def, human(latest.state) || "unknown"), " ", link(latest.url, shortSha(latest.sha), { class: "font-monospace" }), latest.at ? ` ${when(latest.at)}` : ""] : null],
+          ["Behind", num(d.behind) !== null ? `${plural(d.behind, "commit")} behind ${str(d.from) || "the branch"}` : null],
+          ["Running now", run ? [chip(["", "\u25cb", "wait"], human(run.state) || "running"), run.sha ? [" ", mono(shortSha(run.sha))] : null, run.at ? ` since ${when(run.at)}` : "", safeUrl(run.url) ? [" ", link(run.url, "log")] : null] : null],
+          ["Workflows", strs(cfg.workflows).length ? strs(cfg.workflows).join(", ") : null],
+        ]),
+        h("h4", null, `Deploying (${deploying.length})`),
+        deploying.length ? h("div", { class: "chip-col" }, deploying.map((n) => prChip(repo, n, { title: 60 }))) : empty("Nothing deploying."),
+        h("h4", { class: "mt-2" }, `Waiting for the next deploy (${waiting.length || num(d.pendingCount) || 0})`),
+        waiting.length ? h("div", { class: "chip-col" }, waiting.map((n) => prChip(repo, n, { title: 60 }))) : empty("Every merged change is on it."));
     });
-    const others = new Map();
-    for (const c of cs) if (!matched.has(c) && str(c.author)) others.set(str(c.author), [...(others.get(str(c.author)) || []), c]);
-    for (const [name, list2] of others) rows.push(memberRow(name, list2, [], "(not in the team list)"));
-    return section(`team:${repo}`, "Team", team.length || null, h("span", { class: "small text-secondary" }, "Open change requests are counted by author"),
-      off ? offNote(off, rows.length > 0) : null,
-      rows.length ? list(rows) : off ? null : empty("No team recorded."));
+    return [section(`deploys:${repo}`, "Deploys", ds.length || null, null, srcLine(repo, ["deploys", "merged"]),
+      ds.length ? null : empty(envCfg.length ? "No deploys read yet." : "No deploy environments are configured. Ask Foreman to set up connections.")),
+    ds.length ? h("div", { class: "row g-3" }, cards.map((c) => h("div", { class: `${ds.length === 1 ? "col-12" : "col-lg-6"} d-flex flex-column` }, c))) : null];
   }
 
-  // Nudges are drafted here from the last read. Nothing is stored and nothing is sent.
-  function nudgesOf(file) {
-    const out = [];
-    for (const c of crsOf(file).filter(isOpen)) {
-      const ref = crRef(c), title = str(c.title), url = safeUrl(c.url);
-      const a = approvalsOf(c);
-      if (c.mine === true && c.draft !== true && !crFailed(c) && !crConflicts(c) && a && a.have < a.need) {
-        const left = a.need - a.have;
-        out.push({ key: `rev:${str(c.id)}`, c, to: "reviewers",
-          why: `${ref} waits on ${plural(left, "approval")}${has(c, "checks") ? ", with no failing checks" : ""}${has(c, "conflicts") ? " and no conflicts" : ""}.`,
-          text: `Hi, could you take a look at ${ref} "${title}" when you have a moment? It needs ${plural(left, "more approval")}${has(c, "checks") ? " and no checks are failing" : ""}.${url ? ` ${url}` : ""}` });
-      }
-      const push = has(c, "lastPushAt") ? parse(c.lastPushAt) : null;
-      const comment = has(c, "lastCommentAt") ? parse(c.lastCommentAt) : null;
-      if (push !== null && comment !== null && comment > push) {
-        const t = has(c, "threads") ? num(obj(c.threads)?.unresolved) : null;
-        const tt = t ? `, ${plural(t, "unresolved thread")}` : "";
-        if (c.mine === true) {
-          out.push({ key: `you:${str(c.id)}`, c, to: "you", why: `Comments on ${ref} since your last push at ${when(push)}${tt}.`,
-            text: `Reminder: ${ref} "${title}" has comments since my last push${tt}. Reply to them or push an update.${url ? ` ${url}` : ""}` });
-        } else {
-          const who = str(c.author);
-          out.push({ key: `author:${str(c.id)}`, c, to: who || "the author", why: `Comments on ${ref} since the author's last push at ${when(push)}${tt}.`,
-            text: `Hi${who ? ` ${who}` : ""}, there are comments on ${ref} "${title}" since the last push${tt}. Are you planning an update?${url ? ` ${url}` : ""}` });
-        }
-      }
-    }
-    return out;
+  // Team: each person's open changes, reviews asked of them and work items.
+  function viewTeam(repo) {
+    const team = arr(V(repo).team);
+    const panel = `team:${repo}`;
+    const rows = team.map((m) => {
+      const crs = ids(m.changeRequests), rev = ids(m.reviewing), its = ids(m.workItems);
+      const active = its.filter((id) => ["doing", "testing"].includes(index(repo).items.get(id)?.column));
+      const key = `${panel}|${str(m.login)}`;
+      const lim = S.more[key] ? its.length : 6;
+      return h("tr", { class: isMe(repo, m.login) ? "row-me" : null },
+        h("td", null, h("div", { class: "fw-medium" }, str(m.name) || str(m.login), isMe(repo, m.login) ? h("span", { class: "text-secondary fw-normal" }, " (you)") : null),
+          h("div", { class: "small text-secondary font-monospace" }, str(m.login))),
+        h("td", null, crs.length ? h("div", { class: "chip-col" }, crs.map((n) => prChip(repo, n, { title: 40 }))) : h("span", { class: "text-secondary small" }, "none")),
+        h("td", null, rev.length ? h("div", { class: "chip-col" }, rev.map((n) => prChip(repo, n, { title: 40 }))) : h("span", { class: "text-secondary small" }, "none")),
+        h("td", null, its.length ? h("div", { class: "chips" }, its.slice(0, lim).map((id) => itemChip(repo, id)),
+          its.length > 6 ? h("button", { type: "button", class: "linkish small", "data-key": `more:${key}`, "aria-expanded": S.more[key] ? "true" : "false",
+            onclick: () => { S.more[key] = !S.more[key]; render(); } }, S.more[key] ? "fewer" : `+${its.length - 6} more`) : null,
+          active.length ? h("div", { class: "small text-secondary w-100" }, `${active.length} in progress`) : null) : h("span", { class: "text-secondary small" }, "none")));
+    });
+    const cols = [{ k: "name", label: "Person" }, { k: "crs", label: "Open change requests" }, { k: "rev", label: "Reviews asked of them" }, { k: "items", label: "Work items this sprint" }];
+    return section(panel, "Team", team.length || null, h("span", { class: "small text-secondary" }, str(obj(obj(V(repo).config)?.team)?.name)),
+      srcLine(repo, ["codeHost", "tracker"]),
+      rows.length ? h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter dense-table" },
+        h("thead", null, h("tr", null, cols.map((c) => h("th", { scope: "col" }, c.label)))), h("tbody", null, rows)))
+        : empty("No team is configured. Ask Foreman to set up connections."));
   }
-  function viewNudges(repo, file) {
-    const off = roleOff(file, "code-host");
-    const ns = nudgesOf(file);
-    return section(`nudges:${repo}`, "Nudges", ns.length || null, h("span", { class: "small text-secondary" }, "Foreman drafts them. You send them."),
-      off ? offNote(off, ns.length > 0) : null,
-      ns.length ? list(ns.map((n) => h("li", { class: "list-group-item" },
-        h("div", { class: "d-flex align-items-baseline gap-2" }, h("strong", { class: "flex-fill" }, `To ${n.to}`), marker(file, crSource(file, n.c), n.c.read)),
-        h("div", { class: "row-meta" }, n.why),
-        h("div", { class: "copy-text border rounded p-2 my-2 small" }, n.text),
-        copyBtn(n.text, "Copy")))) : off ? null : empty("No nudges. Nothing is waiting on someone else."));
+
+  // Nudges: text ready to paste. Nothing here is sent; Copy only fills your clipboard.
+  function copyBlock(text, key) {
+    return [h("div", { class: "copy-text border rounded p-2 small" }, text), h("div", { class: "mt-2" }, copyBtn(text, "Copy", key))];
+  }
+  function numList(repo, nums, none) {
+    const ns = ids(nums);
+    return ns.length ? h("div", { class: "chip-col" }, ns.map((n) => prChip(repo, n, { title: 60 }))) : empty(none);
+  }
+  function viewNudges(repo) {
+    const v = V(repo);
+    const n = obj(v.nudges) || {};
+    const acc = obj(v.acceptance) || {};
+    const chase = arr(n.chase);
+    const left = [
+      section(`nudges:${repo}|all`, "Review nudges", null, h("span", { class: "small text-secondary" }, "Foreman drafts. You send."),
+        srcLine(repo, ["codeHost"]),
+        str(n.all) ? copyBlock(str(n.all), `copy:${repo}|nudges`) : empty("Nothing to nudge. None of your changes is waiting on someone else.")),
+      section(`nudges:${repo}|acc`, "Ready for acceptance", num(acc.count), str(acc.environment) ? h("span", { class: "small text-secondary" }, `On ${str(acc.environment)}`) : null,
+        srcLine(repo, ["tracker", "deploys"]),
+        str(acc.text) ? copyBlock(str(acc.text), `copy:${repo}|acceptance`) : empty("No items are deployed and ready for acceptance.")),
+    ];
+    const right = [
+      section(`nudges:${repo}|chase`, "Waiting on others", chase.length || null, null,
+        chase.length ? list(chase.map((c) => h("li", { class: "list-group-item dense-row" },
+          h("div", { class: "flex-fill min-w-0" }, h("div", { class: "fw-medium" }, str(c.name) || personName(repo, c.author)),
+            h("div", { class: "chip-col" }, ids(c.changeRequests).map((x) => prChip(repo, x, { title: 50 }))))))) : empty("No one has a change waiting on you to chase.")),
+      section(`nudges:${repo}|myturn`, "Your turn to answer", ids(n.myTurn).length || null, null, numList(repo, n.myTurn, "No reviewer is waiting on your reply.")),
+      section(`nudges:${repo}|notready`, "Not ready to ask for review", ids(n.notReady).length || null, h("span", { class: "small text-secondary" }, "failing CI or conflicts"),
+        numList(repo, n.notReady, "None of your changes is held back.")),
+      section(`nudges:${repo}|askable`, "Ready to ask for review", ids(n.askable).length || null, null, numList(repo, n.askable, "None.")),
+    ];
+    return h("div", { class: "row g-3" }, h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left), h("div", { class: "col-xl-5 d-flex flex-column gap-3" }, right));
   }
 
   function viewUpdate(repo, file) {
-    const u = isV2(file) ? obj(file.dailyUpdate) : null;
+    const u = obj(file.dailyUpdate);
     const body = [];
-    if (!isV2(file)) body.push(offNote(OLDER, false));
     if (!u) body.push(empty("No update written yet. Write my update drafts one from Foreman's records and the last refresh."));
     else {
       body.push(kv([["Reviews", str(u.reviews)], ["Written", u.at ? whenExact(u.at) : null], ["Run", str(u.runId) ? mono(str(u.runId)) : null]]));
@@ -1310,190 +1535,191 @@
       if (str(u.text)) body.push(h("div", { class: "copy-text border rounded p-3 mb-3" }, str(u.text)));
     }
     body.push(h("div", { class: "d-flex flex-wrap gap-2 align-items-center mt-2" },
-      u && str(u.text) ? copyBtn(str(u.text), "Copy") : null,
+      u && str(u.text) ? copyBtn(str(u.text), "Copy", `copy:${repo}|update`) : null,
       reqButton(VERBS["daily-update"].label, { request: "daily-update", repo }, { always: true, primary: true }),
       h("span", { class: "small text-secondary" }, "Writes to your private Foreman storage. Posts nothing.")));
     return section(`update:${repo}`, "Daily update", null, h("span", { class: "small text-secondary" }, "Draft from Foreman's records and the last refresh"), body);
   }
 
-  // Setup. Form values live in S.setup until saved, so a re-render keeps what was typed.
-  const PREVIEW_FIELDS = [["install", "Install command"], ["start", "Start command"], ["cwd", "Working folder"], ["portVar", "Port variable"],
-    ["ready", "Ready when this path answers"], ["timeoutSec", "Timeout (seconds)"]];
-  function setupState(repo, file) {
-    if (S.setup[repo]) return S.setup[repo];
-    const p = obj(entry(repo)?.profile) || {};
-    const roles = obj(p.roles) || {};
-    const pv = obj(p.preview) || {};
-    const columns = {};
-    for (const [k, v] of Object.entries(obj(p.columns) || {})) if (typeof v === "string") columns[k] = v;
-    // The status file reports the interval only while polling, so an unknown interval stays empty and is not sent unless edited.
-    const every = num(obj(obj(file.refresh)?.polling)?.everyMin);
-    const poll = every !== null ? String(every) : "";
-    const f = { roles: {}, columns, preview: {}, autoOpen: p.autoOpen === true, poll, pollFrom: poll };
-    for (const r of SETUP_ROLES) {
-      const x = obj(roles[r]) || {};
-      f.roles[r] = { tool: str(x.tool), scope: str(x.scope), everyMin: num(x.everyMin) !== null ? String(x.everyMin) : "" };
-    }
-    for (const [k] of PREVIEW_FIELDS) f.preview[k] = k === "timeoutSec" ? (num(pv.timeoutSec) !== null ? String(pv.timeoutSec) : "") : str(pv[k]);
-    f.preview.pages = strs(pv.pages).join("\n");
-    S.setup[repo] = f;
-    return f;
-  }
-  function setupBody(repo, f) {
-    const errs = [];
-    const int = (v, lo, hi, label) => {
-      const s = String(v).trim();
-      if (!s) return undefined;
-      const n = Number(s);
-      if (!Number.isInteger(n) || n < lo || n > hi) { errs.push(`${label} must be a whole number from ${lo} to ${hi}.`); return undefined; }
-      return n;
-    };
-    const roles = {};
-    for (const r of SETUP_ROLES) {
-      const x = f.roles[r];
-      const o = { tool: x.tool };
-      if (x.scope.trim()) o.scope = x.scope.trim();
-      const e = int(x.everyMin, 1, 120, `${roleName(r)} read interval`);
-      if (e !== undefined) o.everyMin = e;
-      roles[r] = o;
-    }
-    const columns = {};
-    for (const [k, v] of Object.entries(f.columns)) if (v) columns[k] = v;
-    const preview = {};
-    for (const [k, label] of PREVIEW_FIELDS) {
-      if (k === "timeoutSec") { const t = int(f.preview.timeoutSec, 5, 600, label); if (t !== undefined) preview.timeoutSec = t; }
-      else if (f.preview[k].trim()) preview[k] = f.preview[k].trim();
-    }
-    const pages = f.preview.pages.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    if (pages.length > 10) errs.push("List at most 10 preview pages.");
-    if (pages.some((s) => s.length > 200)) errs.push("Each preview page is at most 200 characters.");
-    if (pages.length) preview.pages = pages.slice(0, 10);
-    const profile = { roles };
-    if (Object.keys(columns).length) profile.columns = columns;
-    if (Object.keys(preview).length) profile.preview = preview;
-    profile.autoOpen = !!f.autoOpen;
-    const body = { request: "setup", repo, profile };
-    const poll = String(f.poll).trim() !== f.pollFrom ? int(f.poll, 1, 120, "Poll every") : undefined;
-    if (poll !== undefined) body.pollMinutes = poll;
-    if (JSON.stringify(body).length > 4000) errs.push("This setup is too long to send. Shorten the commands or scopes.");
-    return { body, errs };
-  }
-  function viewSetup(repo, file) {
-    const f = setupState(repo, file);
-    const tools = isV2(file) ? arr(obj(file.setup)?.tools) : [];
-    const id = (s) => `set-${repo.replace(/[^A-Za-z0-9_-]/g, "_")}-${s}`;
-    const field = (key, label, input) => [h("label", { class: "form-label small mb-1 mt-2", for: id(key) }, label), input];
-    const text = (key, value, set, attrs) => h("input", { class: "form-control form-control-sm", id: id(key), "data-key": id(key), value, maxlength: "500", oninput: (e) => set(e.target.value), ...attrs });
-    const roleCols = SETUP_ROLES.map((r) => {
-      const x = f.roles[r];
-      const offered = tools.filter((t) => str(t.id) && strs(t.roles).includes(r));
-      const known = !x.tool || offered.some((t) => str(t.id) === x.tool);
-      const sel = h("select", { class: "form-select form-select-sm", id: id(`${r}-tool`), "data-key": id(`${r}-tool`), onchange: (e) => { x.tool = e.target.value; } },
-        h("option", { value: "" }, "Not configured"),
-        offered.map((t) => h("option", { value: str(t.id) }, str(t.name) || str(t.id))),
-        known ? null : h("option", { value: x.tool }, `${x.tool} (not offered by Foreman now)`));
-      sel.value = x.tool;
-      const src = isV2(file) ? arr(file.sources).find((s) => s.role === r) : null;
-      const st = src ? SOURCE_STATES[src.state] || [human(src.state) || "unknown", "?"] : null;
-      return h("div", { class: "col-12 col-md-6 col-xl-3" },
-        h("label", { class: "form-label mb-1", for: id(`${r}-tool`) }, roleName(r)), sel,
-        field(`${r}-scope`, "Scope", text(`${r}-scope`, x.scope, (v) => { x.scope = v; }, { placeholder: "for example a project or board" })),
-        field(`${r}-every`, "Read every (minutes)", text(`${r}-every`, x.everyMin, (v) => { x.everyMin = v; }, { type: "number", min: "1", max: "120", maxlength: null })),
-        st ? h("div", { class: "small text-secondary mt-1" }, h("span", { "aria-hidden": "true" }, `${st[1]} `), `Now ${st[0]}`) : null,
-        offered.length ? null : h("div", { class: "small text-secondary mt-1" }, "No connected tool offers this role."));
+  // Connections: read-only. Foreman sets them up; this page shows what was resolved and how each source reads.
+  function viewConnections(repo) {
+    const v = viewOf(repo);
+    const cfg = obj(v?.config) || {};
+    const ch = obj(cfg.codeHost), tr = obj(cfg.tracker), team = obj(cfg.team), origin = obj(cfg.origin) || {};
+    const envs = arr(obj(cfg.deploys)?.environments);
+    const from = (k) => (str(origin[k]) ? h("span", { class: "text-secondary small" }, ` (from ${str(origin[k])})`) : null);
+    const noteBox = h("input", { type: "text", class: "form-control form-control-sm", id: "connect-note", "data-key": `connect-note:${repo}`,
+      placeholder: "Optional note for Foreman, for example the tracker team to use", "aria-label": "Optional note for Foreman", maxlength: "500",
+      value: S.connectNote?.[repo] || "", oninput: (e) => { S.connectNote = { ...(S.connectNote || {}), [repo]: e.target.value }; } });
+    const connect = reqButton(VERBS.connect.label, { request: "connect", repo }, {
+      primary: true, always: true,
+      build: () => { const t = str(S.connectNote?.[repo]).trim(); return t ? { request: "connect", repo, text: t } : { request: "connect", repo }; },
     });
-    const states = [...new Set([...itemsOf(file).map((w) => str(w.state)).filter(Boolean), ...Object.keys(f.columns)])].sort();
-    const colInputs = states.map((st, i) => {
-      const s = h("select", { class: "form-select form-select-sm", id: id(`col-${i}`), "data-key": id(`col-${i}`), onchange: (e) => { f.columns[st] = e.target.value; } },
-        h("option", { value: "" }, "Not mapped"), COLUMNS.map(([k, l]) => h("option", { value: k }, l)));
-      s.value = f.columns[st] || "";
-      return h("div", { class: "col-6 col-md-4 col-xl-3" }, h("label", { class: "form-label small mb-1", for: id(`col-${i}`) }, st), s);
+    const sources = srcList(repo);
+    const srcRows = sources.map((s) => {
+      const f = srcFacts(s);
+      return h("tr", null,
+        h("td", { class: "fw-medium" }, roleName(s.role)),
+        h("td", null, str(s.provider) || h("span", { class: "text-secondary" }, "none")),
+        h("td", null, chip([f.label, f.icon, f.tone])),
+        h("td", { class: "text-nowrap" }, parse(s.at) !== null ? h("span", { title: whenExact(s.at) }, ago(s.at)) : h("span", { class: "text-secondary" }, "never")),
+        h("td", { class: "text-nowrap" }, parse(s.attemptAt) !== null ? h("span", { title: whenExact(s.attemptAt) }, ago(s.attemptAt)) : ""),
+        h("td", { class: "text-nowrap" }, num(s.everyMin) !== null ? `every ${s.everyMin < 1 ? `${Math.round(s.everyMin * 60)} s` : `${s.everyMin} min`}` : ""),
+        h("td", { class: "text-nowrap" }, parse(s.retryAt) !== null && parse(s.retryAt) > Date.now() ? when(s.retryAt) : ""),
+        h("td", { class: "src-reason-cell" }, s.state === "ok" ? "" : linkify(str(s.reason))));
     });
-    const pvInputs = PREVIEW_FIELDS.map(([k, label]) => h("div", { class: "col-6 col-md-4" },
-      field(`pv-${k}`, label, text(`pv-${k}`, f.preview[k], (v) => { f.preview[k] = v; },
-        k === "timeoutSec" ? { type: "number", min: "5", max: "600", maxlength: null } : { class: "form-control form-control-sm font-monospace" }))));
-    const errBox = h("div", { class: "small text-danger mt-2", role: "status" });
-    const saved = parse(obj(entry(repo)?.profile)?.savedAt);
-    const save = reqButton(VERBS.setup.label, { request: "setup", repo }, {
-      always: true, primary: true,
-      build: () => {
-        const { body, errs } = setupBody(repo, f);
-        errBox.textContent = errs.join(" ");
-        return errs.length ? null : body;
-      },
-    });
-    return section(`setup:${repo}`, "Setup", null, h("span", { class: "small text-secondary" }, saved !== null ? `Saved ${whenExact(obj(entry(repo).profile).savedAt)}` : "Not saved yet"),
-      h("form", { onsubmit: (e) => e.preventDefault(), "aria-label": `Setup for ${nameOf(entry(repo))}` },
-        h("p", { class: "small text-secondary" }, "Nothing is read for a role until it is saved. No credentials are stored. Tools appear here once Foreman finds them connected in its session."),
-        isV2(file) ? null : offNote(`${OLDER}, so it lists no connected tools`, false),
-        h("h3", { class: "mb-1" }, "Sources"),
-        h("div", { class: "row g-3 mb-3" }, roleCols),
-        h("h3", { class: "mb-1" }, "Tracker states to columns"),
-        states.length ? h("div", { class: "row g-2 mb-3" }, colInputs)
-          : h("p", { class: "small text-secondary" }, "No tracker states read yet. They appear here after the tracker is saved and read."),
-        h("h3", { class: "mb-1" }, "Local preview"),
-        h("p", { class: "small text-secondary mb-1" }, "Observers start the lane's app with these commands, wait for the ready path, then capture each page. Leave Start empty to turn previews off."),
-        h("div", { class: "row g-2" }, pvInputs),
-        field("pv-pages", "Pages to capture, one path per line (at most 10)",
-          h("textarea", { class: "form-control form-control-sm font-monospace", id: id("pv-pages"), "data-key": id("pv-pages"), rows: "3", oninput: (e) => { f.preview.pages = e.target.value; } }, f.preview.pages)),
-        h("h3", { class: "mb-1 mt-3" }, "Polling"),
-        h("div", { class: "setup-narrow" }, field("poll", "Poll every (minutes)", text("poll", f.poll, (v) => { f.poll = v; }, { type: "number", min: "1", max: "120", maxlength: null, placeholder: f.pollFrom ? null : "Unchanged" }))),
-        h("label", { class: "form-check mt-2" },
-          h("input", { type: "checkbox", class: "form-check-input", "data-key": id("auto"), checked: f.autoOpen, onchange: (e) => { f.autoOpen = e.target.checked; } }),
-          h("span", { class: "form-check-label" }, "Open this page on the first Foreman session of the day")),
-        h("div", { class: "d-flex flex-wrap gap-2 align-items-center mt-3" }, save,
-          h("button", { type: "button", class: "btn btn-sm", "data-key": id("reset"), onclick: () => { delete S.setup[repo]; render(); } }, "Discard changes")),
-        errBox));
+    const out = [];
+    out.push(section(`conn:${repo}|sources`, "Sources", sources.length || null, readButton(repo, "Read all now", `read:${repo}|conn`),
+      h("p", { class: "small text-secondary mb-0" }, "This dashboard reads each source on its own schedule while a page is open. Read all now asks for an immediate read of every source; a source still waiting for its retry time is skipped."),
+      sources.length ? h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter dense-table" },
+        h("thead", null, h("tr", null, ["Role", "Provider", "State", "Last read", "Last attempt", "Schedule", "Next retry", "Reason"].map((t) => h("th", { scope: "col" }, t)))),
+        h("tbody", null, srcRows))) : srcLine(repo, [])));
+    const cfgRows = [];
+    if (ch) cfgRows.push(["Code host", [h("strong", null, str(ch.provider) || "unknown"), " ", mono([str(ch.host), str(ch.owner) && str(ch.name) ? `/${str(ch.owner)}/${str(ch.name)}` : ""].join("")),
+      str(ch.main) ? [", main branch ", mono(str(ch.main))] : null, num(ch.requiredApprovals) !== null ? `, ${plural(ch.requiredApprovals, "required approval")}` : null, from("codeHost")]]);
+    else cfgRows.push(["Code host", h("span", { class: "text-secondary" }, "not configured")]);
+    if (tr) cfgRows.push(["Tracker", [h("strong", null, str(tr.provider) || "unknown"), " ", [str(tr.org), str(tr.project), str(tr.team)].filter(Boolean).join(" / "),
+      str(tr.areaPath) ? [", area ", mono(str(tr.areaPath))] : null, from("tracker")]]);
+    else cfgRows.push(["Tracker", h("span", { class: "text-secondary" }, cfg.trackerOff === true
+      ? "turned off in Foreman's profile, so the dashboard shows no work items"
+      : "no built-in reader, so work items come from Foreman's status file when it writes them")]);
+    cfgRows.push(["Deploy environments", envs.length ? h("div", { class: "chip-col" }, envs.map((e) => h("div", null, h("strong", null, str(e.name)),
+      strs(e.workflows).length ? h("span", { class: "text-secondary" }, ` via ${strs(e.workflows).join(", ")}${str(e.job) ? `, job ${str(e.job)}` : ""}`) : null,
+      safeUrl(e.url) ? [" ", link(e.url, "site")] : null))) : h("span", { class: "text-secondary" }, "none configured")]);
+    cfgRows.push(["Team", team ? [str(team.name) ? h("strong", null, str(team.name)) : null, ` ${plural(arr(team.members).length, "member")}: `,
+      arr(team.members).map((m, i) => [i ? ", " : "", str(m.name) || str(m.login)])] : h("span", { class: "text-secondary" }, "none configured")]);
+    cfgRows.push(["You", str(v?.me) ? mono(str(v.me)) : null]);
+    cfgRows.push(["Settings file", origin.profile === true ? "Foreman's profile for this repository" : origin.profile === false ? "No Foreman profile yet, so values are detected from the checkout" : null]);
+    const otherOrigins = Object.entries(origin).filter(([k, val]) => !["codeHost", "tracker", "profile"].includes(k) && str(val));
+    if (otherOrigins.length) cfgRows.push(["Also read from", h("div", { class: "chip-col" }, otherOrigins.map(([k, val]) => h("div", null, h("span", { class: "text-secondary" }, `${human(k)}: `), mono(str(val)))))]);
+    out.push(section(`conn:${repo}|config`, "Resolved settings", null, null,
+      v ? kv(cfgRows) : empty("The dashboard's collector has not read this repository yet. It reads while this page is open.")));
+    out.push(section(`conn:${repo}|connect`, "Set up connections", null, null,
+      h("p", { class: "mb-2" }, "Foreman sets up connections: it finds the code host, tracker, deploy workflows and team for this repository, and writes them to its own profile. This page never posts settings and stores no credentials."),
+      h("p", { class: "small text-secondary mb-2" }, "Ask when a source shows sign-in expired, not configured or the wrong team. Sign-in itself stays in your terminal; the reason above names the command."),
+      h("div", { class: "d-flex flex-wrap gap-2 align-items-center" }, h("div", { class: "flex-fill connect-note" }, noteBox), connect)));
+    return h("div", { class: "row g-3" },
+      h("div", { class: "col-12" }, out[0]),
+      h("div", { class: "col-lg-7 d-flex flex-column" }, out[1]),
+      h("div", { class: "col-lg-5 d-flex flex-column" }, out[2]));
   }
 
+  // Activity: Foreman's events, with repeated health ticks folded into one row.
+  const tickPattern = (text) => str(text).replace(/https?:\/\/\S+/g, "").replace(/[0-9][0-9.,:%]*\s*(?:[kmgt]i?b|ms|s|min|h|%)?/gi, "#").replace(/\s+/g, " ").trim().toLowerCase();
+  function foldEvents(events) {
+    const out = [];
+    for (const ev of events) {
+      const last = out[out.length - 1];
+      const pat = tickPattern(ev.text);
+      if (last && last.pat === pat && str(last.ev.lane) === str(ev.lane) && str(last.ev.source) === str(ev.source)) { last.count++; last.first = ev; continue; }
+      out.push({ ev, pat, count: 1, first: ev });
+    }
+    return out;
+  }
+  function eventRow(repo, file, g, i) {
+    const ev = g.ev;
+    const lane = ev.lane ? laneById(file, ev.lane) : null;
+    return h("li", { class: "list-group-item dense-row" },
+      h("span", { class: "small text-secondary text-nowrap ev-time" }, when(ev.at)),
+      str(ev.source) ? h("span", { class: "tag flex-none" }, str(ev.source)) : null,
+      h("div", { class: "flex-fill small min-w-0" }, linkify(ev.text),
+        lane ? [" ", laneButton(repo, lane.id, str(lane.title) || lane.id, `ev:${repo}|${i}`)] : null),
+      g.count > 1 ? h("span", { class: "chip tone-off flex-none", title: `${g.count} similar events from ${when(g.first.at)} to ${when(ev.at)}` },
+        `\u00d7${g.count}`, h("span", { class: "visually-hidden" }, ` similar events since ${when(g.first.at)}`)) : null);
+  }
+  function activitySection(repo, file) {
+    const events = arr(file.events).sort((a, b) => (parse(b.at) ?? 0) - (parse(a.at) ?? 0));
+    const showAll = !!S.earlier[repo];
+    const today = events.filter((e) => isToday(e.at));
+    const shown = foldEvents(showAll ? events : today).slice(0, 150);
+    const hasEarlier = !showAll && events.length > today.length;
+    return section(`act:${repo}`, "Activity", events.length || null, h("span", { class: "small text-secondary" }, "Repeated events are folded into one row"),
+      shown.length ? list(shown.map((g, i) => eventRow(repo, file, g, i))) : empty("No activity recorded today."),
+      hasEarlier ? h("div", { class: "card-footer py-2" }, h("button", { type: "button", class: "linkish", "data-key": `earlier:${repo}`, onclick: () => { S.earlier[repo] = true; render(); } }, "Show earlier")) : null);
+  }
   function viewActivity(repo, file) { return activitySection(repo, file); }
 
-  const VIEW_FN = { focus: viewFocus, lanes: viewLanes, crs: viewCrs, items: viewItems, deploys: viewDeploys, team: viewTeam, nudges: viewNudges, update: viewUpdate, setup: viewSetup, activity: viewActivity };
+  // All repositories.
+  function renderAllView(main) {
+    const repos = sortedEntries();
+    const col = (card) => h("div", { class: "col-12" }, card);
+    const rows = ordered("all:repos", repos, (e) => e.key).map((e) => {
+      const f = e.status === "ok" ? e.file : null;
+      const lanes = f ? arr(f.lanes) : [];
+      const counts = {};
+      for (const l of lanes) counts[l.state] = (counts[l.state] || 0) + 1;
+      const laneText = Object.keys(STATES).filter((s) => counts[s]).map((s) => `${counts[s]} ${STATES[s][0].toLowerCase()}`).join(", ") || "none";
+      const g = f ? Object.fromEntries(focusGroups(e.key, f).map((x) => [x.key, x.rows.length])) : {};
+      const r = f ? obj(f.refresh) || {} : {};
+      const stale = f ? staleness(f) : null;
+      return h("tr", { class: `cursor-pointer${isOld(e) ? " old" : ""}`, onclick: (ev) => { if (!ev.target.closest("button,a")) selectView(e.key); } },
+        h("td", null, h("button", { type: "button", class: "linkish fw-medium", "data-key": `allrepo:${e.key}`, onclick: () => selectView(e.key) }, nameOf(e))),
+        f ? [
+          h("td", null, `${when(obj(f.briefing)?.at)}${hostPhrase(obj(f.briefing)?.host)}`),
+          h("td", null, String(needsCount(e.key))),
+          h("td", null, String(g.reviews || 0)),
+          h("td", null, g.blocked ? chip(["", "\u00d7", "bad"], String(g.blocked)) : "0"),
+          h("td", null, laneText),
+          h("td", null, h("span", { class: stale ? "c-yellow" : null }, stale ? "! " : "", `${when(r.at)}, ${pollingText(r.polling, true)}`)),
+        ] : h("td", { colspan: "6", class: "text-warning" }, e.status === "newer" ? "Written by a newer Foreman. Update Promptlings to read it." : `Could not be read: ${str(e.error)}`));
+    });
+    main.append(col(section("all:repos", "Repositories", repos.length, null,
+      h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter table-hover dense-table" },
+        h("thead", null, h("tr", null, ["Repository", "Briefing", "Needs you", "Your reviews", "Yours blocked", "Lanes", "Lanes refreshed"].map((t) => h("th", { scope: "col" }, t)))),
+        h("tbody", null, rows))))));
+    const merged = [];
+    for (const e of repos) if (e.status === "ok") for (const item of needs(e.file)) merged.push({ repo: e.key, item });
+    const items = ordered("all:needs", sortNeeds(merged), (x) => needKey(x.repo, x.item));
+    main.append(col(section("all:needs", "Lanes need you", items.length || null, null,
+      items.length ? list(items.map((x) => needItem(x.repo, fileOf(x.repo), x.item, true))) : empty("No lane needs you. Lanes report in their own sessions."))));
+    const lanes = [];
+    for (const e of repos) if (e.status === "ok") for (const l of arr(e.file.lanes)) if (typeof l.id === "string" && l.state !== "done") lanes.push({ repo: e.key, l });
+    const sorted = ordered("all:lanes", lanes.sort((a, b) => laneSort(a.l, b.l)), (x) => `${x.repo}|${x.l.id}`);
+    main.append(col(section("all:lanes", "Active lanes", lanes.length || null, null,
+      lanes.length ? list(sorted.map(({ repo, l }) => {
+        const a = activityOf(repo, l);
+        return h("li", { class: "list-group-item dense-row" },
+          h("span", { class: "small text-secondary flex-none" }, nameOf(entry(repo))), stateBadge(l.state), activityChip(a),
+          h("div", { class: "flex-fill min-w-0" }, laneButton(repo, l.id, str(l.title) || l.id, `alllane:${repo}|${l.id}`),
+            activityWords(a) ? h("div", { class: "row-meta trunc" }, activityWords(a)) : null),
+          laneSignal(repo, l));
+      })) : empty("No active lanes in any repository."))));
+  }
+
+
+  const VIEW_FN = { focus: viewFocus, lanes: viewLanes, crs: viewCrs, items: viewItems, deploys: viewDeploys, team: viewTeam, nudges: viewNudges, update: viewUpdate, connections: viewConnections, activity: viewActivity };
   function selectPage(k) {
     if (S.page === k) return;
-    S.page = k;
+    S.page = PAGES.has(k) ? k : "focus";
     writeHash();
     render();
+    window.scrollTo(0, 0);
+  }
+  // Small counts on the page tabs, so each tab says whether it holds something for you.
+  function pageBadge(k) {
+    const repo = S.view;
+    const v = V(repo);
+    if (k === "focus") { const n = needsCount(repo); return n ? [String(n), "bg-blue text-blue-fg", "waiting"] : null; }
+    if (k === "crs") { const n = openCrs(repo).filter((c) => c.waitingOnMe === true).length; return n ? [String(n), "bg-blue-lt", "waiting on you"] : null; }
+    if (k === "lanes") { const n = arr(fileOf(repo)?.lanes).filter((l) => l.state !== "done").length; return n ? [String(n), "bg-secondary-lt", "active"] : null; }
+    if (k === "nudges") { const n = arr(obj(v.nudges)?.chase).length; return n ? [String(n), "bg-secondary-lt", "people to chase"] : null; }
+    if (k === "connections") {
+      const bad = srcList(repo).filter((s) => srcDef(s)[2] === "bad").length;
+      return bad ? [`! ${bad}`, "bg-yellow-lt", "sources need attention"] : null;
+    }
+    return null;
   }
   function renderViews() {
     const ul = $("views");
     const show = repoView();
     ul.parentElement.hidden = !show;
     if (!show) { ul.replaceChildren(); return; }
-    const n = focusCount(S.view, fileOf(S.view));
-    ul.replaceChildren(...VIEWS.map(([k, label]) => h("li", { class: "nav-item" },
-      h("button", { type: "button", class: `nav-link${S.page === k ? " active" : ""}`, "data-key": `page:${k}`, "aria-current": S.page === k ? "page" : null, onclick: () => selectPage(k) },
-        label, k === "focus" && n ? h("span", { class: "badge bg-blue text-blue-fg ms-2" }, h("span", { class: "visually-hidden" }, ", waiting: "), String(n)) : null))));
-  }
-  function renderSources() {
-    const box = $("sources");
-    const file = repoView() ? fileOf(S.view) : null;
-    box.hidden = !file;
-    if (!file) { box.replaceChildren(); return; }
-    const ago = (at) => { const t = parse(at); return t !== null ? `read ${duration(Date.now() - t)} ago` : "not read yet"; };
-    let rows;
-    if (isV2(file)) {
-      rows = arr(file.sources).map((s) => {
-        const st = SOURCE_STATES[s.state] || [human(s.state) || "unknown", "?"];
-        return h("div", { class: "src-row" },
-          h("span", { class: "src-role" }, roleName(s.role)),
-          h("span", { class: "src-tool" }, str(s.tool) || "built in"),
-          h("span", { class: s.state === "available" ? "src-state" : "src-state is-off" }, h("span", { "aria-hidden": "true" }, `${st[1]} `), st[0]),
-          h("span", { class: "text-secondary" }, ago(s.at), num(s.everyMin) ? `, every ${s.everyMin} min` : ""),
-          s.state !== "available" && str(s.reason) ? h("span", { class: "src-reason small text-secondary" }, str(s.reason)) : null);
-      });
-    } else {
-      rows = Object.entries(obj(file.sources) || {}).filter(([, s]) => obj(s)).map(([name, s]) => h("div", { class: "src-row" },
-        h("span", { class: "src-tool" }, name),
-        h("span", { class: s.state === "unavailable" ? "src-state is-off" : "src-state" }, h("span", { "aria-hidden": "true" }, s.state === "unavailable" ? "! " : "\u2713 "), human(s.state) || "unknown"),
-        h("span", { class: "text-secondary" }, ago(s.at)),
-        s.state === "unavailable" && str(s.reason) ? h("span", { class: "src-reason small text-secondary" }, str(s.reason)) : null));
-      rows.unshift(h("p", { class: "small text-secondary mb-2" }, `${OLDER}. Change requests, work items, deploys and the team are not read until Foreman is updated.`));
-    }
-    box.replaceChildren(
-      h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Sources"),
-        h("div", { class: "card-actions small text-secondary" }, "Readers run each poll for sources that are due")),
-      h("div", { class: "card-body" }, rows.length ? h("div", { class: "src-list" }, rows) : empty("No sources recorded.")));
+    ul.replaceChildren(...VIEWS.map(([k, label]) => {
+      const b = pageBadge(k);
+      return h("li", { class: "nav-item" },
+        h("button", { type: "button", class: `nav-link${S.page === k ? " active" : ""}`, "data-key": `page:${k}`, "aria-current": S.page === k ? "page" : null, onclick: () => selectPage(k) },
+          label, b ? h("span", { class: `badge ${b[1]} ms-2` }, h("span", { class: "visually-hidden" }, `, ${b[2]}: `), b[0]) : null));
+    }));
   }
 
   function renderMain() {
@@ -1511,7 +1737,7 @@
       main.append(h("div", { class: "col-12" }, h("div", { class: "card" }, h("div", { class: "card-body" },
         h("h2", { class: "card-title" }, "Start your first briefing"),
         h("p", null, "Select Foreman in your agent host, for example ", h("code", null, "copilot --agent foreman"), ". This page updates on its own when the first briefing is written."),
-        kvRows([["Address", mono(str(s.url))], ["Version", str(s.version)], ["Status directory", mono(str(s.statusDir))]])))));
+        kv([["Address", mono(str(s.url))], ["Version", str(s.version)], ["Status directory", mono(str(s.statusDir))]])))));
       return;
     }
     if (S.view === "all") { renderAllView(main); return; }
@@ -1523,25 +1749,24 @@
 
   function renderLegend() {
     const legend = $("legend");
-    legend.hidden = !entries().length;
-    const file = S.view && S.view !== "all" ? fileOf(S.view) : null;
-    const key = (cls, word, text) => h("span", null, h("span", { class: `mk legend ${cls} me-1` }, word), text);
+    legend.hidden = !entries().length || S.locked;
+    const key = (tone, icon, text) => h("span", null, h("span", { class: `chip tone-${tone} me-1` }, h("span", { class: "chip-icon", "aria-hidden": "true" }, icon), ` ${text}`));
     legend.replaceChildren(
-      key("mk-rec", "recorded", "Foreman's own record"),
-      key("mk-chk", "checked", "read from its source at Foreman's last refresh"),
-      key("mk-un", "unavailable", "Foreman could not read the source, so the last value read is shown"),
-      h("span", null, "Each marker shows its time; hover or focus it for the source."),
-      ...(file ? [h("span", null, `Polling: ${pollingText(obj(file.refresh)?.polling)}`)] : []));
+      h("span", null, "Every state shows an icon and words:"),
+      key("ok", "\u2713", "done, read or passing"), key("wait", "\u25cb", "in progress or waiting"), key("bad", "!", "needs attention"),
+      key("bad", "\u00d7", "failed"), key("off", "\u2013", "off or not applicable"), key("act", "\u2192", "your move"),
+      h("span", null, "Times with a dotted underline show their source when hovered or focused."));
   }
 
   // Lane detail, shown in a Tabler offcanvas.
   function part(title, mk, ...body) { return h("section", { class: "mb-4" }, h("h3", { class: "d-flex align-items-center gap-2 mb-2" }, title, mk), ...body); }
-  const kv = (pairs) => h("dl", { class: "row mb-2" }, pairs.filter((p) => p && p[1] !== null && p[1] !== undefined && p[1] !== "").map(([k, v]) => [
-    h("dt", { class: "col-sm-4 text-secondary fw-normal" }, k), h("dd", { class: "col-sm-8 mb-1" }, v)]));
+  const kv = (pairs) => h("dl", { class: "kv mb-2" }, pairs.filter((p) => p && p[1] !== null && p[1] !== undefined && p[1] !== "" && !(Array.isArray(p[1]) && !p[1].flat(Infinity).some((x) => x !== null && x !== undefined && x !== ""))).map(([k, v]) => [
+    h("dt", { class: "text-secondary fw-normal" }, k), h("dd", null, v)]));
   const cut = (text) => { const s = str(text); return s.length > 600 ? [s.slice(0, 600), h("span", { class: "text-secondary" }, " ... more in the note")] : s; };
   const plainList = (items) => h("ul", { class: "list-unstyled mb-2" }, items);
   const plainRow = (...kids) => h("li", { class: "d-flex flex-wrap align-items-start gap-2 py-1 border-bottom" }, ...kids);
-  const unavailNote = (text) => h("p", { class: "text-warning small" }, text);
+  const unavailNote = (s, what) => h("p", { class: "text-warning small" }, h("span", { "aria-hidden": "true" }, "! "),
+    `${what} could not be read at Foreman's last refresh${str(s.reason) ? `: ${str(s.reason).replace(/\.?$/, ".")}` : "."} Values below are from the last read.`);
   function checkDuration(v) {
     if (typeof v === "string") return v;
     const s = num(v);
@@ -1551,46 +1776,72 @@
   function detailBody(repo, file, d) {
     const lane = d.lane;
     const session = obj(lane.session) || {};
-    const wi = obj(lane.workItem);
-    const wiItem = wi ? arr(file.workItems).find((w) => str(w.id) === str(wi.id)) : null;
+    const vl = obj(obj(V(repo).lanes)?.[lane.id]) || {};
+    const vs = obj(vl.session) || {};
+    const a = activityOf(repo, lane);
     const prs = arr(lane.prs);
     const moved = prs.some((pr) => headMoved(lane, pr));
-    const acts = [reqButton("Refresh this lane", { request: "refresh-lane", repo, lane: lane.id })];
+    const acts = [reqButton(VERBS["refresh-lane"].label, { request: "refresh-lane", repo, lane: lane.id })];
     // A lead's lanes are steered from the lead's session, so only refresh is offered here.
     if (!lane.lead) {
-      if (lane.state === "failed" || lane.state === "blocked") acts.push(reqButton("Recover this lane", { request: "recover-lane", repo, lane: lane.id }));
-      if (lane.state === "prepared") acts.push(reqButton("Launch this lane", { request: "launch-lane", repo, lane: lane.id }));
-      if (moved) acts.push(reqButton("Review the new head", { request: "review-new-head", repo, lane: lane.id }));
+      if (lane.state === "failed" || lane.state === "blocked") acts.push(reqButton(VERBS["recover-lane"].label, { request: "recover-lane", repo, lane: lane.id }));
+      if (lane.state === "prepared") acts.push(reqButton(VERBS["launch-lane"].label, { request: "launch-lane", repo, lane: lane.id }));
+      if (moved) acts.push(reqButton(VERBS["review-new-head"].label, { request: "review-new-head", repo, lane: lane.id }));
     }
     const lead = leadOf(file, lane);
     const leadSession = lead ? obj(lead.session) || {} : {};
+    const branch = str(vl.branch) || str(lane.branch) || str(vs.branch);
 
     const out = [];
-    out.push(part("Summary", marker(file, "recorded", lane.at),
+    out.push(part("Summary", stamp(lane.at, `Foreman's note recorded ${whenExact(lane.at)}`),
       kv([
         ["Recorded", [str(lane.note), lane.at ? h("span", { class: "text-secondary" }, ` ${when(lane.at)}`) : null]],
+        ["Summary", laneSummary(lane) || null],
         ["Agent", str(lane.agent)],
         ["Domain", str(lane.domain)],
         ["Lead", lane.lead ? (leadSession.url ? link(leadSession.url, leadName(file, lane)) : leadName(file, lane)) : null],
-        ["Session", session.name || session.url ? [link(session.url, str(session.name) || "session"), obj(session.activity) ? h("span", { class: "text-secondary" }, `, ${activityText(session.activity)}`) : null] : null],
-        ["Work item", wi ? [wiItem && wiItem.url ? link(wiItem.url, str(wi.id)) : str(wi.id), wiItem && wiItem.title ? ` ${str(wiItem.title)}` : ""] : null],
+        ["Session", session.name || session.url || vs.name ? link(session.url, str(session.name) || str(vs.name) || "session") : null],
         ["Launched", lane.launchedAt ? `${when(lane.launchedAt)}${hostPhrase(obj(file.briefing)?.host)}` : null],
-        ["Worktree", lane.worktree ? mono(str(lane.worktree)) : null],
+        ["Worktree", lane.worktree || vs.cwd ? mono(str(lane.worktree) || str(vs.cwd)) : null],
       ]),
       h("div", { class: "d-flex flex-wrap gap-2" }, acts)));
 
-    out.push(part("Observation", lane.observation ? h("span", { class: "badge bg-secondary-lt" }, "observer") : null, ...observationParts(repo, file, lane)));
+    const tool = obj(a?.tool), intent = obj(a?.intent), msg = obj(a?.message);
+    out.push(part("Session activity", a?.read ? stamp(a.read, `Read from the lane session ${whenExact(a.read)}`) : null,
+      a ? kv([
+        ["State", [activityChip(a), " ", h("span", { class: "text-secondary" }, activityText(a))]],
+        ["Intent", str(intent?.text) ? [str(intent.text), h("span", { class: "text-secondary" }, ` ${when(intent.at)}`)] : null],
+        ["Tool", tool && str(tool.title || tool.name) ? [str(tool.title) || str(tool.name), str(tool.name) && str(tool.title) ? h("span", { class: "text-secondary" }, ` (${str(tool.name)})`) : null, h("span", { class: "text-secondary" }, ` ${when(tool.at)}`)] : null],
+        ["Last message", str(msg?.text) ? [h("span", { class: "msg-text" }, str(msg.text)), h("span", { class: "text-secondary" }, ` ${when(msg.at)}`)] : null],
+        ["Branch", branch ? mono(branch) : null],
+      ]) : empty("The dashboard has not read this lane's session yet.")));
+
+    const crs = laneCrs(repo, lane), its = laneItems(repo, lane);
+    out.push(part("Linked records", null,
+      crs.length || its.length ? kv([
+        ["Change requests", crs.length ? crs.map((n) => {
+          const pr = index(repo).prs.get(n);
+          return h("div", { class: "chips mb-1" }, prChip(repo, n, { title: 50 }), pr && isOpen(pr) ? [ciChip(pr), apprChip(pr), threadChip(pr), pr.conflicts === true ? chip(["", "!", "bad"], "conflicts") : null] : null);
+        }) : null],
+        ["Work items", its.length ? its.map((id) => {
+          const w = index(repo).items.get(id);
+          return h("div", { class: "chips mb-1" }, itemChip(repo, id), w ? h("span", { class: "small" }, clip(str(w.title), 60)) : null, w && hintChip(w) ? hintChip(w) : null);
+        }) : null],
+      ]) : empty("No change request or work item linked to this lane yet.")));
+
+    out.push(part("Observation", lane.observation ? h("span", { class: "badge bg-secondary-lt" }, "observer") : null, ...observationParts(repo, lane)));
 
     const cp = obj(lane.checkpoint);
-    if (unavailable(file, "memory")) {
-      out.push(part("Latest checkpoint", marker(file, "memory", cp && cp.read),
-        unavailNote(`Checkpoints were unavailable at Foreman's last refresh: ${str(sourceState(file, "memory")?.reason) || "no reason given"}.`)));
+    const memOff = fileSrcOff(file, "memory");
+    if (!cp && memOff) {
+      out.push(part("Latest checkpoint", null, unavailNote(memOff, "Checkpoints")));
     } else if (!cp) {
       out.push(part("Latest checkpoint", null, empty("No checkpoint saved for this lane yet. Lanes save one at decisions, verified outcomes and handoffs.")));
     } else {
       const sections = obj(cp.sections) || {};
       const before = cp.match === "branch" && parse(cp.at) !== null && parse(lane.launchedAt) !== null && parse(cp.at) < parse(lane.launchedAt);
-      out.push(part("Latest checkpoint", marker(file, "memory", cp.read, `Checkpoint saved ${when(cp.at)}, read by Foreman at ${whenExact(cp.read)}`),
+      out.push(part("Latest checkpoint", stamp(cp.read || cp.at, `Checkpoint saved ${when(cp.at)}${cp.read ? `, read by Foreman at ${whenExact(cp.read)}` : ""}`),
+        memOff ? unavailNote(memOff, "Checkpoints") : null,
         h("h4", null, str(cp.title) || "Untitled checkpoint"),
         kv([
           ["Saved", [when(cp.at), before ? note("saved before this lane launched", "bg-yellow-lt") : null]],
@@ -1602,51 +1853,47 @@
     }
 
     const git = obj(lane.git);
-    if (lane.branch || git) {
-      const commits = arr(git && git.commits).slice(0, 20);
-      const paths = (git && Array.isArray(git.paths) ? git.paths.filter((p) => typeof p === "string") : []).slice(0, 20);
-      const total = num(git && git.uncommitted) ?? paths.length;
-      out.push(part("Branch", marker(file, "git", git && git.read),
-        unavailable(file, "git") ? unavailNote(`git was unavailable at Foreman's last refresh: ${str(sourceState(file, "git")?.reason)}. Values below are from the last read.`) : null,
+    if (git) {
+      const gitOff = fileSrcOff(file, "git");
+      const commits = arr(git.commits).slice(0, 20);
+      const paths = (Array.isArray(git.paths) ? git.paths.filter((p) => typeof p === "string") : []).slice(0, 20);
+      const total = num(git.uncommitted) ?? paths.length;
+      out.push(part("Branch", stamp(git.read, git.read ? `Read by Foreman ${whenExact(git.read)}` : null),
+        gitOff ? unavailNote(gitOff, "git") : null,
         kv([
-          ["Branch", lane.branch ? [mono(str(lane.branch)), lane.base ? [" from ", mono(str(lane.base))] : null] : null],
-          ["Ahead, behind", git && (num(git.ahead) !== null || num(git.behind) !== null) ? `${num(git.ahead) ?? "?"} ahead, ${num(git.behind) ?? "?"} behind` : null],
-          ["Last commit", git && git.lastCommitAt ? when(git.lastCommitAt) : null],
-          ["Uncommitted", git && num(git.uncommitted) !== null ? plural(git.uncommitted, "file") : null],
+          ["Branch", branch ? [mono(branch), lane.base ? [" from ", mono(str(lane.base))] : null] : null],
+          ["Ahead, behind", num(git.ahead) !== null || num(git.behind) !== null ? `${num(git.ahead) ?? "?"} ahead, ${num(git.behind) ?? "?"} behind` : null],
+          ["Last commit", git.lastCommitAt ? when(git.lastCommitAt) : null],
+          ["Uncommitted", num(git.uncommitted) !== null ? plural(git.uncommitted, "file") : null],
         ]),
         commits.length ? [h("h4", null, "Commits since base"), plainList(commits.map((c) => plainRow(
-          mono(shortSha(c.sha)),
-          h("span", { class: "flex-fill" }, str(c.subject)), h("span", { class: "text-secondary small" }, when(c.at)))))] : null,
+          mono(shortSha(c.sha)), h("span", { class: "flex-fill" }, str(c.subject)), h("span", { class: "text-secondary small" }, when(c.at)))))] : null,
         paths.length ? [h("h4", null, "Uncommitted files"), plainList([paths.map((p) => plainRow(mono(p))),
           total > paths.length ? plainRow(h("span", { class: "text-secondary" }, `and ${total - paths.length} more`)) : null])] : null));
     }
 
-    if (prs.length) {
-      out.push(part("Change requests", null, prs.map((pr) => prDetail(file, lane, pr))));
-    } else {
-      out.push(part("Change requests", null, empty("No change request for this lane yet.")));
-    }
+    if (prs.length) out.push(part("Change request details from Foreman", null, prs.map((pr) => prDetail(file, lane, pr))));
 
     const timeline = arr(d.events).map((e) => ({ at: e.at, source: e.source, text: e.text }));
-    if (cp && cp.at && !unavailable(file, "memory")) timeline.push({ at: cp.at, source: "memory", text: `Checkpoint saved: ${str(cp.title)}` });
+    if (cp && cp.at) timeline.push({ at: cp.at, source: "memory", text: `Checkpoint saved: ${str(cp.title)}` });
     for (const c of arr(git && git.commits)) timeline.push({ at: c.at, source: "git", text: `Commit ${shortSha(c.sha)} ${str(c.subject)}` });
-    timeline.sort((a, b) => (parse(b.at) ?? 0) - (parse(a.at) ?? 0));
+    timeline.sort((x, y) => (parse(y.at) ?? 0) - (parse(x.at) ?? 0));
     out.push(part("Timeline", null, timeline.length
-      ? plainList(timeline.slice(0, 50).map((e) => plainRow(h("span", { class: "text-secondary small" }, when(e.at)), marker(file, e.source, e.at), h("span", { class: "flex-fill small" }, linkify(e.text)))))
+      ? plainList(foldEvents(timeline).slice(0, 50).map((g) => plainRow(h("span", { class: "text-secondary small" }, when(g.ev.at)),
+        str(g.ev.source) ? h("span", { class: "tag" }, str(g.ev.source)) : null, h("span", { class: "flex-fill small" }, linkify(g.ev.text)),
+        g.count > 1 ? h("span", { class: "chip tone-off" }, `\u00d7${g.count}`) : null)))
       : empty("No events recorded for this lane.")));
 
     return { lane, body: out };
   }
   function prDetail(file, lane, pr) {
-    const source = crSource(file, pr);
     const c = obj(pr.checks) || {};
     const t = obj(pr.threads);
     const failing = arr(c.failing);
     const passing = Array.isArray(c.passing) ? c.passing : [];
     const reviews = arr(pr.reviews);
     return h("div", { class: "mb-3" },
-      h("h4", { class: "d-flex flex-wrap align-items-center gap-1" }, link(pr.url, `#${str(pr.number) || "?"} ${str(pr.title)}`), marker(file, source, pr.read)),
-      unavailable(file, source) ? unavailNote(`Change request details were unavailable at Foreman's last refresh: ${str(sourceState(file, source)?.reason)}. Values below are from the last read.`) : null,
+      h("h4", { class: "d-flex flex-wrap align-items-center gap-1" }, link(pr.url, `#${str(pr.number) || "?"} ${str(pr.title)}`), stamp(pr.read, pr.read ? `Read by Foreman ${whenExact(pr.read)}` : null)),
       kv([
         ["State", [pr.draft ? "draft, " : "", human(pr.state)].join("")],
         ["Branches", pr.headRef || pr.base ? [mono(str(pr.headRef) || "?"), " into ", mono(str(pr.base) || "?")] : null],
@@ -1657,15 +1904,15 @@
         ["Merge", pr.mergeable || pr.mergeState ? [human(pr.mergeable), pr.mergeState ? `, ${human(pr.mergeState)}` : ""].join("") : null],
         ["Reviewed head", pr.reviewedHead ? [mono(shortSha(pr.reviewedHead)), ", current ", mono(shortSha(pr.head)),
           headMoved(lane, pr) ? note("head moved", "bg-yellow-lt") : h("span", { class: "text-success" }, ", matches")] : null],
-        ["Checks", `${num(c.passed) ?? 0} passed, ${num(c.failed) ?? 0} failed, ${num(c.pending) ?? 0} pending`],
+        ["Checks", num(c.passed) !== null || num(c.failed) !== null || num(c.pending) !== null ? `${num(c.passed) ?? 0} passed, ${num(c.failed) ?? 0} failed, ${num(c.pending) ?? 0} pending` : null],
       ]),
       failing.map((f) => h("div", { class: "border rounded p-2 mb-2" },
         h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
           h("span", { class: "fw-medium" }, str(f.name)), f.workflow ? h("span", { class: "text-secondary" }, str(f.workflow)) : null,
-          h("span", { class: "text-danger" }, human(f.conclusion) || "failed"), f.duration !== undefined ? h("span", { class: "text-secondary" }, checkDuration(f.duration)) : null,
+          chip(["", "\u00d7", "bad"], human(f.conclusion) || "failed"), f.duration !== undefined ? h("span", { class: "text-secondary" }, checkDuration(f.duration)) : null,
           f.url ? h("span", { class: "ms-auto" }, link(f.url, "log")) : null),
-        arr(f.annotations).slice(0, 5).map((a) => h("div", { class: "small mt-1" },
-          link(a.url, `${str(a.path)}${a.line ? `:${str(a.line)}` : ""}`, { class: "font-monospace" }), " ", str(a.message))))),
+        arr(f.annotations).slice(0, 5).map((an) => h("div", { class: "small mt-1" },
+          link(an.url, `${str(an.path)}${an.line ? `:${str(an.line)}` : ""}`, { class: "font-monospace" }), " ", str(an.message))))),
       passing.length ? h("details", null, h("summary", null, plural(passing.length, "passing check")),
         plainList(passing.map((p) => plainRow(typeof p === "string" ? p : [str(p.name), p.url ? [" ", link(p.url, "log")] : null])))) : null);
   }
@@ -1681,7 +1928,13 @@
     const file = fileOf(S.view);
     const body = $("detail-body");
     const scroll = body.scrollTop;
-    if (!file || !S.detail || S.detail.lane?.id !== S.lane) {
+    if (file && S.detail && S.detail.error && S.detail.for === S.lane) {
+      const lane = laneById(file, S.lane);
+      $("detail-kind").textContent = lane ? LANE_KINDS[lane.kind] || human(lane.kind) || "Lane" : "Lane";
+      $("dtitle").textContent = lane ? str(lane.title) || lane.id : S.lane;
+      $("detail-state").replaceChildren();
+      body.replaceChildren(h("div", { class: "alert alert-danger", role: "alert" }, `${S.detail.error} It retries on the next update.`));
+    } else if (!file || !S.detail || S.detail.lane?.id !== S.lane) {
       $("detail-kind").textContent = "";
       $("dtitle").textContent = "Loading lane detail";
       $("detail-state").replaceChildren();
@@ -1690,7 +1943,7 @@
       const { lane, body: parts } = detailBody(S.view, file, S.detail);
       $("detail-kind").textContent = LANE_KINDS[lane.kind] || human(lane.kind) || "Lane";
       $("dtitle").textContent = str(lane.title) || lane.id;
-      $("detail-state").replaceChildren(stateBadge(lane.state));
+      $("detail-state").replaceChildren(stateBadge(lane.state), " ", activityChip(activityOf(S.view, lane)));
       body.replaceChildren(...parts);
     }
     body.scrollTop = scroll;
@@ -1734,7 +1987,7 @@
     const ok = sortedEntries().filter((e) => e.status === "ok");
     if (!entries().length) return null;
     let best = null;
-    for (const e of ok) if (needs(e.file).length && (!best || needs(e.file).length > needs(best.file).length)) best = e;
+    for (const e of ok) if (needsCount(e.key) && (!best || needsCount(e.key) > needsCount(best.key))) best = e;
     return (best || ok[0] || sortedEntries()[0]).key;
   }
   function resolveView() {
@@ -1743,7 +1996,7 @@
     if (S.lane && !laneById(fileOf(S.view), S.lane)) { S.lane = null; S.detail = null; }
   }
   function selectView(key) {
-    if (S.view !== key) { S.lastNeeds = null; S.order = {}; }
+    if (S.view !== key) { S.lastNeeds = null; S.order = {}; S.sel = {}; }
     S.view = key;
     S.lane = null;
     S.detail = null;
@@ -1798,9 +2051,12 @@
     if (!S.lane || !S.view) return;
     try {
       const response = await api(`/api/lane?repo=${encodeURIComponent(S.view)}&lane=${encodeURIComponent(S.lane)}`);
-      if (response.status === 404) { S.lane = null; S.detail = null; writeHash(); return; }
-      if (response.ok) S.detail = await response.json();
-    } catch {}
+      if (response.ok) { S.detail = await response.json(); return; }
+      if (response.status === 404 && !laneById(fileOf(S.view), S.lane)) { S.lane = null; S.detail = null; writeHash(); return; }
+      S.detail = { error: `The dashboard could not load this lane's detail (HTTP ${response.status}).`, for: S.lane };
+    } catch {
+      S.detail = { error: "The dashboard could not reach its server to load this lane's detail.", for: S.lane };
+    }
   }
   async function loadTalk(repo) {
     if (!repo || repo === "all") return;
@@ -1887,6 +2143,7 @@
   }
 
   // Events.
+  applyTheme(savedTheme());
   new window.tabler.Tooltip(document.body, { selector: '[data-bs-toggle="tooltip"]' });
   document.addEventListener("pointerover", (e) => {
     const panel = e.target.closest ? e.target.closest("[data-panel]") : null;
@@ -1916,7 +2173,14 @@
     e.preventDefault();
     if (S.data) selectView(defaultView());
   });
-  $("refresh-all").addEventListener("click", () => confirmAct("Refresh now", { request: "refresh", repo: S.view }));
+  // Refresh reads the sources through the dashboard server. Asking Foreman to refresh its lanes is a separate request on the Lanes page.
+  $("refresh-all").addEventListener("click", () => refreshData(S.view));
+  $("theme").addEventListener("click", () => {
+    const next = savedTheme() === "dark" ? "light" : "dark";
+    try { localStorage.setItem("foreman-theme", next); } catch {}
+    applyTheme(next);
+    render();
+  });
   $("confirm-go").addEventListener("click", () => {
     const p = S.pending;
     S.pending = null;
@@ -1964,9 +2228,10 @@
     if (hash.lane && view !== "all" && laneById(fileOf(view), hash.lane)) openLane(view, hash.lane, null);
     else if (S.lane) closeLane();
   });
-  // Print on paper in Tabler's stock light theme; the dark overrides are scoped to data-bs-theme=dark.
-  window.addEventListener("beforeprint", () => document.documentElement.setAttribute("data-bs-theme", "light"));
-  window.addEventListener("afterprint", () => document.documentElement.setAttribute("data-bs-theme", "dark"));
+  // Print on paper in the light palette, then return to the chosen theme.
+  window.addEventListener("beforeprint", () => applyTheme("light"));
+  window.addEventListener("afterprint", () => applyTheme(savedTheme()));
+  // Relative times and held buttons age on their own; a re-render every 30 seconds keeps them true.
   setInterval(() => { if (!S.locked) { loadTalk(S.view); render(); } }, 30000);
 
   if (!pageKey) lock();

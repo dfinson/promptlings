@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Foreman dashboard server: shows ~/.promptlings/foreman/status/*.json on one local page.
-// Node built-ins only. Listens on 127.0.0.1, answers GET only, starts no child processes,
-// and connects out only to probe Foreman bridge ports on 127.0.0.1. Its only writes are dashboard.json
-// and the viewer heartbeat that tells Foreman a page is open.
+// Foreman dashboard server: shows ~/.promptlings/foreman/status/*.json on one local page, joined with
+// what its collector (collector.mjs) reads from the code host, tracker and deploys the profile names.
+// Node built-ins only. Listens on 127.0.0.1 and answers GET only. The collector reads only while a page
+// is open: it runs the gh, az and git CLIs for credentials and remotes, calls those platforms' read APIs,
+// and reads lane sessions under ~/.copilot/session-state. It never writes to any platform. Its writes are
+// dashboard.json, the viewer heartbeat that tells Foreman a page is open, and the read cache under
+// ~/.promptlings/foreman/cache, which holds no credentials.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
@@ -11,6 +14,7 @@ import { readFileSync, mkdirSync, chmodSync, readdirSync, statSync, writeFileSyn
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCollector } from "./collector.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -18,7 +22,7 @@ const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
 const MAX_SHOT = 5 * 1024 * 1024;
 const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
-const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
+const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
 const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,6 +93,16 @@ const repos = new Map();
 let talkSignature = null;
 const clients = new Set();
 
+// Collector updates arrive in bursts as each source finishes, so the page hears about them once per burst.
+let pendingBroadcast = null;
+const collector = createCollector({
+  log,
+  onUpdate: () => {
+    if (pendingBroadcast) return;
+    pendingBroadcast = setTimeout(() => { pendingBroadcast = null; broadcast("state"); }, 250);
+  },
+});
+
 function readStatus(name) {
   const key = name.slice(0, -5);
   const path = join(statusDir, name);
@@ -125,7 +139,7 @@ function readStatus(name) {
   return entry;
 }
 
-// The Setup profile the bridge saved for this repository. An unreadable profile is treated as absent.
+// The connection profile Foreman wrote for this repository. An unreadable profile is treated as absent.
 function readProfile(key) {
   const path = join(profileDir, `${key}.json`);
   let stat;
@@ -175,12 +189,14 @@ function scan() {
     seen.add(entry.key);
     if (repos.get(entry.key) !== entry) {
       repos.set(entry.key, entry);
+      if (entry.status === "ok") collector.update(entry.key, entry.file, entry.profile);
       changed = true;
     }
   }
   for (const key of [...repos.keys()]) {
     if (!seen.has(key)) {
       repos.delete(key);
+      collector.forget(key);
       changed = true;
     }
   }
@@ -239,6 +255,10 @@ function summary() {
       if (entry.schema) out.schema = entry.schema;
       if (entry.profile) out.profile = entry.profile;
       if (entry.file) out.file = { ...entry.file, lanes: Array.isArray(entry.file.lanes) ? entry.file.lanes.map(summarizeLane) : [] };
+      if (entry.status === "ok") {
+        const view = collector.get(entry.key);
+        if (view) out.view = view;
+      }
       return out;
     }),
   };
@@ -250,12 +270,18 @@ function laneDetail(key, id) {
   const lane = entry.file.lanes.find((item) => item && item.id === id);
   if (!lane) return null;
   const events = Array.isArray(entry.file.events) ? entry.file.events.filter((event) => event && event.lane === id) : [];
-  return { repo: key, lane, events };
+  const session = collector.get(key)?.lanes?.[id];
+  return { repo: key, lane, events, ...(session ? { session } : {}) };
 }
 
+// Windows long-path prefixes name the same folder as the plain path, so `\\?\C:\x` and `\\?\UNC\host\share`
+// compare equal to `C:\x` and `\\host\share`.
 function normalizePath(path) {
   if (typeof path !== "string" || !path) return "";
-  let value = resolve(path).replace(/\\/g, "/").replace(/\/+$/, "");
+  let plain = path;
+  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(plain)) plain = `\\\\${plain.slice(8)}`;
+  else if (/^[\\/]{2}\?[\\/]/.test(plain)) plain = plain.slice(4);
+  let value = resolve(plain).replace(/\\/g, "/").replace(/\/+$/, "");
   if (process.platform === "win32") value = value.toLowerCase();
   return value;
 }
@@ -363,6 +389,13 @@ const server = createServer((request, response) => {
     if (detail) send(response, 200, detail); else send(response, 404, { error: "No such lane." });
     return;
   }
+  if (path === "/api/refresh") {
+    const key = target.searchParams.get("repo") || "";
+    if (!KEY.test(key) || repos.get(key)?.status !== "ok") { send(response, 404, { ok: false, reason: "No such repository." }); return; }
+    const result = collector.refresh(key);
+    send(response, result.ok ? 200 : 429, result);
+    return;
+  }
   if (path === "/api/talk") {
     const key = target.searchParams.get("repo") || "";
     if (!KEY.test(key)) { send(response, 200, { connected: false }); return; }
@@ -384,7 +417,11 @@ const server = createServer((request, response) => {
     response.write("retry: 5000\nevent: hello\ndata: {}\n\n");
     clients.add(response);
     writeViewer();
-    request.on("close", () => clients.delete(response));
+    collector.setActive(true);
+    request.on("close", () => {
+      clients.delete(response);
+      if (!clients.size) collector.setActive(false);
+    });
     return;
   }
   send(response, 404, { error: "Not found." });
