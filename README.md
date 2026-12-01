@@ -115,7 +115,8 @@ that the author can read without the review report. Both build on
 
 Both use purposeful visual explanations as well as readable prose. The shared
 [technical-illustration](skills/technical-illustration/SKILL.md) skill renders
-source-backed comparisons and sequences without starting a video workflow.
+source-backed comparisons, sequences and technical views of how parts fit
+together, choosing each figure's form from its content, without starting a video workflow.
 Real captures still establish observed behavior. Comments must make the
 trigger, mechanism, consequence and single ask understandable in ordinary diff
 context, rather than merely meeting a sentence-count target.
@@ -232,12 +233,14 @@ Only a conversation-only request or format from the user, or a tracker
 template the user's work requires, changes this; a delegating agent's brief
 sets the location only. The
 [document guidance](skills/design-writing/references/html-specifications.md)
-covers at most one left-hand contents list (one hamburger on mobile, no
-right-hand list, none for a small change), full-width content, few
+covers a left-hand table of contents only when it has two or more entries
+(one hamburger on mobile, no right-hand list), full-width content, few
 headings, deliberately designed
 components with contrast-checked colors, legible diagrams, light/dark
-appearance, bundled assets, accessible reading and printing. Screens, stepped
-diagrams and cards lead the reader; prose is the last resort, each fact
+appearance, bundled assets, accessible reading and printing. Simplicity
+comes first: the page keeps only what the approver needs, opens top down in
+plain sentences, and each figure takes the form its content needs and reads
+without its surrounding text. Each fact
 appears once and exact requirements remain visible.
 
 Existing-UI changes can use matched actual-current/proposed views. Current
@@ -247,7 +250,7 @@ Essential behavior and acceptance remain visible outside annotations.
 Every intent document begins with a clear top-down overview before its detail
 and closes with the reader's actual decision. A demo/script briefing closes with
 a shorter synthesis of the outcome, approach and commitment. A full visual
-specification's opening screen already carries that picture, and a bounded
+specification opens with the product, problem, proposal and decision, and a bounded
 correction is short enough to need no synthesis, so both close in one line. The framing helps the reader understand and own the proposal, without
 changing verbatim narration or adding boilerplate to routine comments.
 

@@ -110,7 +110,8 @@ agent, with the user's request quoted. If Spec Master cannot run, stop and
 report that, rather than authoring in its place.
 
 When you pass feedback or relayed instructions to Spec Master, pass them as
-the user's words and intent, quoted with their source. A coordinator's or
+the user's words and intent, quoted with their source, together with all
+feedback given so far on this specification. A coordinator's or
 reviewer's checklist, outline or suggested format (for example "a short list
 of files, one-line rules") is input for Spec Master to weigh, never a content
 shape the specification must take. Spec Master decides the page's content and
@@ -180,30 +181,35 @@ grants no product or approval writes and promises no measured savings.
 2. **Review the specification.** First check conformance to the artifact
    contract of the required format. For the reading site: a locally served
    build of the reviewed revision, working commenting (the comment control
-   renders and the feedback store is recorded), at most one left-hand
-   contents list (one hamburger on mobile, no right-hand list, none for a
-   small change), full-width content and light/dark appearance. For a
+   renders and the feedback store is recorded), a left-hand table of
+   contents only when it has two or more entries (one hamburger on mobile,
+   no right-hand list), full-width content and light/dark appearance. For a
    user-chosen conversation-only or
    tracker format: that destination's own contract and comment mechanism. A
    nonconforming deliverable is a finding that blocks approval. While the
    user reviews, Spec Master watches and replies to comments under that
    reference's storage and ingestion rules. Then have
    Sparring Partner challenge it with
-   `intent-alignment` and `design-analysis`. Require Sparring Partner's
+   `intent-alignment` and `design-analysis`, reading the rendered page at
+   wide (about 1800 px) and phone (320 px) widths and checking that a
+   first-time reader understands each figure without its surrounding text. Require Sparring Partner's
    proportionality and finding-disposition rules: a required correction to a
    specification names a concrete scenario in which the selected outcome
    fails as written, or a breach of an applicable contract.
    Spec Master, never you, revises for required corrections,
    including buried intent or unsupported scope growth, with the smallest
-   rule that prevents the failure. Keep advisory findings and optional notes in
+   rule that prevents the failure, rewriting or deleting the passage rather
+   than appending a caveat, legend or note. Keep advisory findings and optional notes in
    the review conversation, not the specification, acceptance criteria or an
    implied backlog. They do not trigger revision or another review round
-   unless the user selects them. The revised opening must give the product
-   context, then the change and its expected behavior, and each
+   unless the user selects them. The revised page must open with the product
+   context, then the problem, the proposal and the decision sought, and each
    added obligation must be necessary
    for the selected outcome. Require the reviewer's self-check against
    `intent-alignment`: the combined asks must still serve the original problem,
-   not merely make the latest specification internally consistent. When the user asks for team review, run Spec Master's
+   not merely make the latest specification internally consistent. When a
+   required correction survives two review rounds, stop revising and bring it
+   to the user with the reviewer's finding and Spec Master's position. When the user asks for team review, run Spec Master's
    contextual team review (the `spec-delivery` collaborative review
    reference). Present the revised specification to the user as its served
    URL (or the user-chosen destination) and reviewed revision, and wait for

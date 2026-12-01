@@ -45,7 +45,7 @@ commands. Preserve the plan's actual approval status.
 | Key | Criterion | Spec basis | Method | Owner | Critical |
 | --- | --- | --- | --- | --- | --- |
 | `amounts-match-source` | One observable statement. | [Task explanation](<slug>.md#meaningful-task-name) | `exact command that exits 0 when it holds` | report-amounts | no |
-| `report-end-to-end` | One observable end-to-end statement. | [Validation](<slug>.md#validation) | `exact end-to-end command` | integration | no |
+| `report-end-to-end` | One observable end-to-end statement. | [Acceptance](<slug>.md#acceptance) | `exact end-to-end command` | integration | no |
 | `layout-approved` | One observable statement a person must judge. | [Decision](<slug>.md#decisions) | `human` | integration | no |
 
 ## Task graph

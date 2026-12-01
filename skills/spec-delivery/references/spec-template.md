@@ -6,10 +6,12 @@ path only when the user explicitly authorizes it. Content approval is separate
 from permission to commit the artifact. Preserve an accessible approved
 snapshot with its immutable version or exact-byte SHA-256 and approval reference.
 The reader must understand and judge the proposal without the conversation,
-source tickets, or execution plan. Size the specification to what the
-approver needs to judge the change, not to the template or a word count:
-scale detail to consequential behavior and real forks, and never fill a slot
-because the template offers it. Proportionality has a floor as well as a
+source tickets, or execution plan. Simplicity comes first and wins over the
+rest of this template: keep only what the approver needs to judge the
+change, plus every decision they must make. A template slot, review finding
+or process note (approval status, review history, how the page was made)
+earns no place by itself, and decisions sit on the page, never in a chat
+menu. Proportionality has a floor as well as a
 ceiling. Trimming removes implementer-facing detail first (code, mechanism
 internals, proof, unfeared cases) and keeps reviewer-facing material: the
 product context, the screens described below and the rules the reviewer
@@ -30,8 +32,10 @@ never cut as background and survives every trim, including a revision that
 shortens the page, and nothing after it restates it. A change to visible
 behavior also shows the screen as it is today beside the proposed screen,
 true to form, including each state the change makes newly reachable. That
-comparison survives every trim too, in either shape. Then state the
-reported problem and expected behavior, before design detail. Omit empty
+comparison survives every trim too, in either shape. Then, top down in plain
+sentences that name who acts and use everyday words, state the reported
+problem, the proposal and the decision sought, before design detail. Name
+revisions by number; a hash never appears in visible text. Omit empty
 decision sections and a changelog for a new draft rather than inventing
 content to fill the template.
 
@@ -46,7 +50,9 @@ Describe behavior in product terms. File, module, function and field names,
 per-file change lists, code-path walkthroughs and how values are resolved
 internally belong to delivery and the conversation, not this page. An exact
 interface appears only when it is itself what the reader approves: a public
-API, schema or contract that consumers outside the change rely on.
+API, schema or contract that consumers outside the change rely on. A change
+that alters how parts fit together is drawn in `technical-illustration`'s
+technical views, not narrated in paragraphs.
 
 A delegating brief is evidence, not the shape of the page. When it prescribes
 content (a number of journeys, sections or components, design questions to
@@ -56,13 +62,17 @@ and why.
 
 A review finding adds content to the specification only when it names a
 concrete scenario in which the selected outcome fails as written. The
-correction then changes or adds the smallest rule that prevents that failure.
-Coverage, completeness and edge-case findings without such a failure, and
+correction then changes or adds the smallest rule that prevents that failure,
+rewriting or deleting the text it concerns, never appending a caveat, legend
+or note beside it. Coverage, completeness and edge-case findings without such a failure, and
 reviewer suggestions without an explicit user scope decision, stay in the
 review record, not this specification.
 
 When revising a rejected or criticized specification, change only what the
-feedback names and keep everything else. A complaint about length removes
+feedback names and keep everything else. Trace a complaint about the page's
+form to the rule that allowed it, correct every passage that rule produced,
+and name that rule in the review record so later specifications do not
+repeat it. A complaint about length removes
 implementer-facing detail, never the product context or the screens. A
 complaint about missing context, clarity or UI adds the named material, not
 the removed detail. Do not swing to the opposite extreme. A revision that
@@ -87,9 +97,9 @@ Starlight's look carried over, by default, following
 unless the user, or a tracker template the user's work requires, specifies
 another format. A delegating agent's brief sets the location only; a path or
 extension in it is never a format request. Build and serve
-the reading site locally with at most one high-level left-hand contents list
-(one hamburger on mobile, never a right-hand list, none for a small
-change), full-width content, designed
+the reading site locally with a left-hand table of contents only when it has
+at least two entries (one hamburger on mobile, never a right-hand list, none
+for a small change), full-width content, designed
 components and complete static/print content. An explicitly required offline
 copy needs a verified supported export.
 The structure
@@ -109,7 +119,9 @@ competing specifications. Record disposition and the resulting revision,
 not just whether a thread was resolved.
 
 Use representative views, comparisons and sequences to make consequential
-design and mechanisms judgeable before implementation. Keep the precise
+design and mechanisms judgeable before implementation, each in the form
+`technical-illustration` chooses from the content's shape and readable
+without its surrounding text. Keep the precise
 contract visible beside the explanation. Do not add a summary or decorative
 images above an unchanged text wall. State each fact once and link to it
 rather than restating it. Bounded interactions may let the reader
@@ -120,7 +132,7 @@ Use no tables unless there is no other way to present necessary information.
 Being shorter, conventional, agent-parseable, or useful for tracking is not
 sufficient. This template needs no tables, and no disguised table of labelled
 fragments. When a sentence or short list cannot carry shaped content (cases,
-options, steps, states, variants), use the interactive component that
+options, steps, states, variants), use the component that
 design-writing's HTML specification guidance maps to that shape. Prose
 connects and explains them. A list of one-line rules carries a small change's
 cases without one.
@@ -149,18 +161,18 @@ dependency stays unknown rather than being invented.
 
 ### Small-change shape
 
-Each section is a sentence or two, and each rule is one line. A page this
-short has no contents list: leave the right-hand list off as every
+Each section is a sentence or two, and each rule is one line. A small change
+has no table of contents: leave the right-hand list off as every
 specification does (no `toc: true`), and also hide the left sidebar
-(`sidebar: { hide: true }` in the page's front matter) instead of carrying the
-list the full shape requires. It has no tabs, switchers or playgrounds beyond
-the proposal animation and, for a visible change, the screens today and
-proposed. It has no design or implementation section and no decision section.
+(`sidebar: { hide: true }` in the page's front matter). Its only figures are,
+for a visible change, the screens today and proposed and, when the change
+crosses a component boundary, one technical view. It has no tabs, switchers
+or playgrounds, no design or implementation section and no decision section.
 
 ```markdown
 # <Meaningful outcome>
 
-<One-line header: status, version, owner, review round.>
+<One-line header: status, revision number, owner, review round.>
 
 <Product context, with no heading of its own: two to four sentences on the
 product, its users, what this change means for them and the business
@@ -170,10 +182,9 @@ reason.>
 
 For a bug: what the user sees, where, how to reproduce it, and the product
 rule it breaks (not a code location). For a small feature: what the user
-cannot do today and will be able to do. Then the expected behavior, with the
-proposal animation playing it in true-to-form product UI and holding its
-final frame. For a visible change, show the screen today beside the proposed
-screen, including each state the change makes newly reachable.
+cannot do today and will be able to do. Then the expected behavior. For a
+visible change, show the screen today beside the proposed screen, including
+each state the change makes newly reachable.
 
 ## Rules
 
@@ -184,8 +195,9 @@ change breaks, and what the user sees in a newly reachable state. End with
 
 ## Acceptance
 
-One live journey through the real entry point for the main behavior, in the
-acceptance-journeys record form with no status until it runs. Then the
+One live journey through the real entry point for the main behavior, titled
+in words and drawn as numbered steps in the acceptance-journeys record form,
+with no status until it runs. Then the
 focused unit tests that prove the remaining rules, each named by the rule it
 proves, including the original failure for a bug. Add a journey only for a
 rule that no unit test can observe.
@@ -200,17 +212,15 @@ after Acceptance, before this line.>
 ```markdown
 # <Meaningful outcome>
 
-<One-line header: status, version, owner, review round.>
+<One-line header: status, revision number, owner, review round.>
 
 <Product context, with no heading of its own: two to four sentences on the
 product, its users, what this change means for them and the business reason.>
 
-<Opening, with no heading of its own: the outcome in one sentence, an
-animated key visual that plays the proposed change in true-to-form product UI
-and holds its final frame, the selected change in three
-steps or fewer, the decision sought, and a compact in-scope and out-of-scope
-pair with the reason for each material exclusion. This is the only overview.
-Nothing below repeats it.>
+<Opening, with no heading of its own, in plain sentences that name who acts:
+the problem, the proposal and the decision sought, then a compact in-scope
+and out-of-scope pair with the reason for each material exclusion. This is
+the only overview. Nothing below repeats it.>
 
 ## Why
 
@@ -247,7 +257,8 @@ decision. Omit this section when there is no real fork.
 ## How
 
 Explain the overall mechanism, why it addresses the problem and how the named
-tasks work together, ideally through one stepped diagram. Keep the level of
+tasks work together, drawn in `technical-illustration`'s technical views when
+the change alters how parts fit together. Keep the level of
 detail sufficient to judge feasibility and consequential tradeoffs. Describe
 only established prerequisites.
 Reuse current functionality before introducing new abstractions or services.
@@ -271,19 +282,17 @@ Preserve existing scenarios and constraints when revising. This is a precise
 behavioral contract, not a command list, file walkthrough or implementation
 recipe.
 
-## Validation
+## Acceptance
 
-Present observable success as an acceptance checklist linked both ways to the
-requirements it proves, including the complete user journey when required,
-and the important failure cases. Keep planned checks distinct from results.
-Use existing evidence mechanisms where sufficient. Do not let acceptance
-silently require a new coordination, metrics or evidence framework outside
-the selected change. Do not claim that a planned check has run.
-Write each required end-to-end journey in the acceptance-journeys record form
-(entry point, tool, environment and cost, steps, expected result, failure
-cases and evidence), with no status until it runs. Size the set by that
-skill's rule: one journey per changed user-facing flow, with failure and edge
-rules proven by focused unit tests unless only the live path can observe them.
+Acceptance is the end-to-end journeys alone, each in the acceptance-journeys
+record form (entry point, tool, environment and cost, steps, expected result,
+failure cases and evidence), titled in words, drawn as numbered illustrated
+steps and with no status until it runs. Do not repeat the page's rules as
+acceptance cards or codes. Size the set by that skill's rule: one journey per
+changed user-facing flow, with failure and edge rules proven by focused unit
+tests unless only the live path can observe them. Keep planned checks
+distinct from results, and do not let acceptance silently require a new
+coordination, metrics or evidence framework outside the selected change.
 
 <Close in one line with the real fork or next action.>
 
@@ -300,7 +309,7 @@ Do not repeat full requirements, ownership and acceptance machinery for each.
 ## Changelog (only for post-approval changes)
 
 Record post-approval changes with their dates, reasons, and prior approved
-artifact version or content hash.
+revision number.
 Do not invent amendment history for a new draft.
 ```
 
@@ -329,12 +338,12 @@ settled choices posed as decisions. Remove them rather than changing shape.
 A page too thin for the reviewer to judge the change fails as surely as a
 padded one: restore the reviewer-facing material it lacks, not the removed
 detail.
-Use at most one high-level left-hand contents list (none for a small
-change), few headings and meaningful section and
+Show a left-hand table of contents only with at least two entries (none for
+a small change), few headings and meaningful section and
 question names. Each fact appears once. Beyond the product context, supply
 the background this audience needs without repeating its product knowledge.
 Introduce relevant context before actions and use connected complete
-sentences, not fragments or a legend for internal labels. Question answers
+sentences that name who acts, not fragments or a legend for internal labels. Question answers
 belong in their own UI, with options and consequences beside the affected
 behavior. Annotating text, exploring a scenario and picking an option do not
 establish approval.
@@ -352,8 +361,9 @@ or choice. Revise when decisions are buried, a settled choice is posed as a
 decision, files, functions or fields appear outside a public contract,
 paragraphs mix independently assessable rules, a paragraph enumerates more
 cases, options, steps, states or variants than a single sentence holds and
-neither one-line rules nor an interaction carries them, the proposal
-animation is missing or does not play the proposal, a visible change lacks
+neither one-line rules nor an interaction carries them, a figure needs its
+surrounding text, a legend or a caption to be understood, a change to how
+parts fit together is narrated instead of drawn, a visible change lacks
 the screen today beside the proposed one, a product frame differs from the real product, or
 repeated qualifications hide the point.
 An executive summary above an unchanged dense body does not pass. Neither a

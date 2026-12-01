@@ -21,8 +21,8 @@ visual specification guidance describes, unless
 the user, or a tracker template the user's work requires, chose another. For
 the reading site, check a locally served build of the reviewed revision,
 working commenting (the comment control renders and the feedback store is
-recorded), at most one left-hand contents list (one hamburger on mobile, no
-right-hand list, none for a small change), full-width content and
+recorded), a left-hand table of contents only when it has two or more
+entries (one hamburger on mobile, no right-hand list), full-width content and
 light/dark appearance. For a
 user-chosen conversation-only or tracker format, check that destination's own
 contract and comment mechanism. A nonconforming deliverable is a finding that
