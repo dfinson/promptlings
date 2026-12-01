@@ -39,6 +39,8 @@ CONTROL_TOOLS = frozenset({"memory_queue_status", "memory_queue_resolve"})
 RECEIPT = "promptlings_operation_id"
 # Basic Memory's SQLite busy_timeout is 10 seconds. Leave time for lock recovery.
 WRITE_TIMEOUT = 600.0
+# Periodic readback of a title-only target is limited because a missing title can take a minute to resolve.
+TITLE_READBACK_INTERVAL = 300.0
 QUEUE_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -347,6 +349,7 @@ class WritePolicy(Middleware):
         self.proxy = None
         self.retry_delays = (30.0, 30.0)
         self.retry_interval = 30.0
+        self.title_readbacks = {}
         self.wake = asyncio.Event()
         self.recovery_ready = asyncio.Event()
         self.resolved = asyncio.Event()
@@ -428,6 +431,7 @@ class WritePolicy(Middleware):
         if not isinstance(project_id, str):
             return None
         directory = arguments.get("directory", arguments.get("folder", arguments.get("dir", arguments.get("path"))))
+        exact_write_path = None
         if name == "write_note":
             if not isinstance(arguments.get("title"), str) or not isinstance(directory, str):
                 return None
@@ -439,10 +443,14 @@ class WritePolicy(Middleware):
             return None
         guard = {"project_id": project_id, "identifier": identifier, "file_path": None,
                  "aliases": [identifier], "arguments": dict(arguments), "retry_safe": False, "response_lost": False}
-        note = await self.read_target(guard)
-        if name == "write_note" and (not exact_write_path or note.get("file_path") != exact_write_path):
+        if name == "write_note" and not exact_write_path:
             # Title resolution is only a receipt discovery hint, never a path precondition.
+            # A missing title falls through to slow backend searches, so it is not read before dispatch.
             note = {"error": "NOTE_NOT_FOUND"}
+        else:
+            note = await self.read_target(guard)
+            if name == "write_note" and note.get("file_path") != exact_write_path:
+                note = {"error": "NOTE_NOT_FOUND"}
         if not note.get("error") and not authoritative(note):
             raise ToolError("RECONCILIATION_PARTIAL_STATE: accepted content and checksum disagree. Request was not dispatched.")
         if authoritative(note):
@@ -491,6 +499,12 @@ class WritePolicy(Middleware):
     async def reconcile(self, operation_id, guard):
         if not guard or not self.proxy or self.failed:
             return None
+        if not guard["file_path"] and not guard["identifier"].lower().endswith((".md", ".markdown")):
+            # A missing title falls through to slow backend searches that hold the mutation lane.
+            now = time.monotonic()
+            if now - self.title_readbacks.get(operation_id, -math.inf) < TITLE_READBACK_INTERVAL:
+                return None
+            self.title_readbacks[operation_id] = now
         try:
             note = await self.read_target(guard)
         except Exception as cause:
@@ -508,6 +522,7 @@ class WritePolicy(Middleware):
                 "file_path": note["file_path"], "checksum": note["checksum"], "receipt": operation_id,
                 "scope": "accepted note content, not completion of derived indexing or materialization",
             }, result, automatic=True)
+            self.title_readbacks.pop(operation_id, None)
             self.resolved.set()
             return result
         return None
@@ -599,10 +614,12 @@ class WritePolicy(Middleware):
         accepted = {"operation_id": operation_id, "accepted": True, "applied": False, "state": "queued"}
         return self.result(operation_id, ToolResult(content=json.dumps(accepted), structured_content=accepted))
 
-    def defer(self, operation_id, reason):
-        LOG.warning("Delivery deferred for %s: %s", operation_id, reason)
+    def defer(self, operation_id, reason, attempts=None):
+        # Transient backend failures back off 1, 2, 4, 8 and 16 seconds, then settle at the retry interval.
+        delay = self.retry_interval if attempts is None else min(self.retry_interval, 2.0 ** min(attempts, 5))
+        LOG.warning("Delivery deferred for %s for %.1f s: %s", operation_id, delay, reason)
         try:
-            self.journal.defer(operation_id, reason, self.retry_interval)
+            self.journal.defer(operation_id, reason, delay)
         except (sqlite3.Error, OSError) as cause:
             raise self.persistence_failure(operation_id) from cause
 
@@ -639,7 +656,7 @@ class WritePolicy(Middleware):
                 self.transition(operation_id, "rejected", self.result(operation_id, f"WRITE_REJECTED: {cause}", True))
                 return
             except Exception as cause:
-                self.defer(operation_id, f"UPSTREAM_DISCOVERY_FAILED: {type(cause).__name__}: {cause}")
+                self.defer(operation_id, f"UPSTREAM_DISCOVERY_FAILED: {type(cause).__name__}: {cause}", record["attempts"])
                 return
             if tool is None:
                 self.transition(operation_id, "rejected", self.result(operation_id, "WRITE_REJECTED: unknown tool.", True))
@@ -653,7 +670,7 @@ class WritePolicy(Middleware):
                     raise
                 if str(cause).startswith(("RECONCILIATION_READ_FAILED:", "RECONCILIATION_PROJECT_FAILED:",
                                           "RECONCILIATION_PARTIAL_STATE:")):
-                    self.defer(operation_id, str(cause))
+                    self.defer(operation_id, str(cause), record["attempts"])
                 else:
                     self.transition(operation_id, "rejected", self.result(operation_id, str(cause), True))
                 return
@@ -825,6 +842,7 @@ class WritePolicy(Middleware):
                 if self.failed or self.active_operation == operation_id:
                     raise ToolError("QUEUE_UNSAFE_RESOLUTION: persistence failed or this operation is still active.")
                 self.journal.resolve(operation_id, outcome, evidence)
+                self.title_readbacks.pop(operation_id, None)
                 self.resolved.set()
                 return self.read_journal(self.journal.status, operation_id)
         except (sqlite3.Error, OSError) as cause:

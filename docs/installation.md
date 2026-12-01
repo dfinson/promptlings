@@ -477,8 +477,12 @@ for the mutation lane without consuming an admission capacity or waiting deadlin
 Transient discovery, note/project lookup, partially materialized preflight state,
 and definite safe lock refusals stay queued with their original operation ID and
 arguments. The worker records `last_error`, `next_attempt` and `attempts`, then
-retries delivery after 30 seconds. Permanent validation or tool-not-found errors
-are durable rejections, not silently retried.
+retries delivery. Discovery and lookup failures, such as a backend that is
+still indexing after a restart, back off after 1, 2, 4, 8 and 16 seconds, then
+every 30 seconds. Lock refusals and barrier conflicts retry after 30 seconds.
+Queued work never expires and is never replayed with an unknown outcome.
+Permanent validation or tool-not-found errors are durable rejections, not
+silently retried.
 A dispatched write has a ten-minute response budget, well above Basic Memory's
 ten-second SQLite lock timeout. The upstream transport allows another minute
 so it does not expire before the proxy. Transport failure or a
@@ -502,7 +506,9 @@ Existing-note edits and guarded explicit overwrites reuse the original accepted
 checksum on retries. For `write_note`, the proxy adds a checksum only when an
 exact path read resolves an unchanged lowercase slug filename. Other titles
 retain caller-supplied checksums, but fuzzy title matches never become path
-preconditions. Explicit `overwrite=false` creates can retry a returned lock
+preconditions. Those titles are not read before dispatch, because a missing
+title falls through to Basic Memory's title and vector searches, which can
+outlast the 30-second read limit and stall the queue. Explicit `overwrite=false` creates can retry a returned lock
 refusal without replacing an existing note. They are not replayed after lost
 or uncertain responses: a delayed creator could otherwise recreate a note
 after a later deletion. Definite returned lock refusals on safe writes are
@@ -522,7 +528,8 @@ mutation lane. Unknown tools or unresolved identities retain a conservative
 broader barrier rather than risking duplicate edits. This includes title-derived
 write targets whose filenames cannot be established exactly. receipts are checked
 at recovery and every five seconds while uncertainty
-remains. Implicit project-bearing edit identifiers keep Basic Memory's native
+remains. A target known only by title is read back at most once every five
+minutes, so slow title searches cannot monopolize the mutation lane. Implicit project-bearing edit identifiers keep Basic Memory's native
 routing and ambiguity checks instead of being pinned to a guessed default
 project. Use an explicit project UUID to make those targets reconcilable.
 Admission remains available despite these delivery barriers. Deferred queued
