@@ -477,9 +477,14 @@ for the mutation lane without consuming an admission capacity or waiting deadlin
 Transient discovery, note/project lookup, partially materialized preflight state,
 and definite safe lock refusals stay queued with their original operation ID and
 arguments. The worker records `last_error`, `next_attempt` and `attempts`, then
-retries delivery. Discovery and lookup failures, such as a backend that is
-still indexing after a restart, back off after 1, 2, 4, 8 and 16 seconds, then
-every 30 seconds. Lock refusals and barrier conflicts retry after 30 seconds.
+retries delivery. Backend discovery failures, such as a backend that is still
+indexing after a restart, retry after 1, 2 and 4 seconds, then every 5 seconds,
+so queued work resumes within about 5 seconds of the backend accepting
+connections. Note and project lookup failures and partially materialized
+preflight state back off after 1, 2, 4, 8 and 16 seconds, then every 30
+seconds. The step is based on the operation's total deferral count, so work
+that has already waited starts at the longer interval. Lock refusals and
+barrier conflicts retry after 30 seconds.
 Queued work never expires and is never replayed with an unknown outcome.
 Permanent validation or tool-not-found errors are durable rejections, not
 silently retried.
@@ -529,7 +534,9 @@ broader barrier rather than risking duplicate edits. This includes title-derived
 write targets whose filenames cannot be established exactly. receipts are checked
 at recovery and every five seconds while uncertainty
 remains. A target known only by title is read back at most once every five
-minutes, so slow title searches cannot monopolize the mutation lane. Implicit project-bearing edit identifiers keep Basic Memory's native
+minutes, so slow title searches cannot monopolize the mutation lane. That
+interval is held in memory, so a proxy restart reads each such target once
+during recovery before the interval applies again. Implicit project-bearing edit identifiers keep Basic Memory's native
 routing and ambiguity checks instead of being pinned to a guessed default
 project. Use an explicit project UUID to make those targets reconcilable.
 Admission remains available despite these delivery barriers. Deferred queued

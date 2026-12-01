@@ -41,6 +41,7 @@ RECEIPT = "promptlings_operation_id"
 WRITE_TIMEOUT = 600.0
 # Periodic readback of a title-only target is limited because a missing title can take a minute to resolve.
 TITLE_READBACK_INTERVAL = 300.0
+DISCOVERY_RETRY_CAP = 5.0
 QUEUE_OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -614,9 +615,10 @@ class WritePolicy(Middleware):
         accepted = {"operation_id": operation_id, "accepted": True, "applied": False, "state": "queued"}
         return self.result(operation_id, ToolResult(content=json.dumps(accepted), structured_content=accepted))
 
-    def defer(self, operation_id, reason, attempts=None):
-        # Transient backend failures back off 1, 2, 4, 8 and 16 seconds, then settle at the retry interval.
-        delay = self.retry_interval if attempts is None else min(self.retry_interval, 2.0 ** min(attempts, 5))
+    def defer(self, operation_id, reason, attempts=None, cap=None):
+        # Transient backend failures back off exponentially from one second up to the cap.
+        cap = self.retry_interval if cap is None else min(cap, self.retry_interval)
+        delay = self.retry_interval if attempts is None else min(cap, 2.0 ** min(attempts, 5))
         LOG.warning("Delivery deferred for %s for %.1f s: %s", operation_id, delay, reason)
         try:
             self.journal.defer(operation_id, reason, delay)
@@ -656,7 +658,9 @@ class WritePolicy(Middleware):
                 self.transition(operation_id, "rejected", self.result(operation_id, f"WRITE_REJECTED: {cause}", True))
                 return
             except Exception as cause:
-                self.defer(operation_id, f"UPSTREAM_DISCOVERY_FAILED: {type(cause).__name__}: {cause}", record["attempts"])
+                # A refused connection fails fast, so short retries pick up a warming backend promptly.
+                self.defer(operation_id, f"UPSTREAM_DISCOVERY_FAILED: {type(cause).__name__}: {cause}",
+                           record["attempts"], DISCOVERY_RETRY_CAP)
                 return
             if tool is None:
                 self.transition(operation_id, "rejected", self.result(operation_id, "WRITE_REJECTED: unknown tool.", True))
