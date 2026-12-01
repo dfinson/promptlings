@@ -218,8 +218,8 @@
     return { icon, tone, label, text: bits.join(", "), reason, never: at === null };
   }
   // One compact line per section: which sources fed it, how fresh, and why one cannot be read.
-  // brief omits the reason when the Sources strip above already states it.
-  function srcLine(repo, roles, brief) {
+  // Only the Sources strip passes full: every other line states the source's state and leaves the reason to that strip.
+  function srcLine(repo, roles, full) {
     const v = viewOf(repo);
     if (!v) {
       return h("div", { class: "card-src" }, h("span", { class: "src-chip tone-wait" }, h("span", { class: "src-icon", "aria-hidden": "true" }, "\u25cb"),
@@ -232,7 +232,7 @@
       return h("span", { class: `src-chip tone-${f.tone}` },
         h("span", { class: "src-icon", "aria-hidden": "true" }, f.icon), " ",
         h("span", { class: "fw-medium" }, roleName(s.role)), str(s.provider) ? h("span", { class: "text-secondary" }, ` (${str(s.provider)})`) : null,
-        `: ${f.text}`, f.reason && !brief ? h("span", { class: "src-reason" }, `. ${f.reason.replace(/\.?$/, ".")}`) : null);
+        `: ${f.text}`, f.reason && full ? h("span", { class: "src-reason" }, `. ${f.reason.replace(/\.?$/, ".")}`) : null);
     }));
   }
   // A Foreman status file may also list its own sources (git, memory, health); those notes stay in the lane detail.
@@ -859,13 +859,14 @@
     }
     $("banners").replaceChildren(...out);
   }
-  // A one-line strip of every source under the header, with a read-now button. Each view repeats its own sources inline.
+  // A one-line strip of every source under the header, the only place a source's reason appears. Section lines repeat its state alone.
+  // The strip's Details button opens Connections, whose table lists the same sources with their reasons, so the strip stays hidden there.
   function renderSources() {
     const box = $("sources");
-    const file = repoView() ? fileOf(S.view) : null;
+    const file = repoView() && S.page !== "connections" ? fileOf(S.view) : null;
     box.hidden = !file;
     if (!file) { box.replaceChildren(); return; }
-    const line = srcLine(S.view, Object.keys(ROLES));
+    const line = srcLine(S.view, Object.keys(ROLES), true);
     box.replaceChildren(h("div", { class: "card-strip d-flex flex-wrap align-items-center gap-2" },
       h("span", { class: "small fw-medium text-secondary" }, "Sources"), line ? [...line.childNodes] : null,
       h("span", { class: "ms-auto d-flex gap-2" },
@@ -961,7 +962,7 @@
   }
   function focusGroup(repo, file, g) {
     const panel = `focus:${repo}|${g.key}`;
-    const src = srcLine(repo, g.roles, true);
+    const src = srcLine(repo, g.roles);
     if (g.key === "lanes") {
       const rows = ordered(panel, g.rows, (x) => needKey(x.repo, x.item));
       return section(panel, g.title, rows.length, null, list(rows.map((x) => needItem(repo, file, x.item, false))));
@@ -1034,7 +1035,7 @@
     const right = shown.filter((g) => !["reviews", "blocked", "ready"].includes(g.key)).map((g) => focusGroup(repo, file, g));
     // Source reasons, including a source never read, show once in the Sources strip above this page.
     out.push(h("div", { class: "row g-3" },
-      h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left.length ? left : section(`focus:${repo}|crs`, "Change requests", null, null, srcLine(repo, ["codeHost"], true), empty("\u2713 None of your change requests need you, and no one is waiting on your review."))),
+      h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left.length ? left : section(`focus:${repo}|crs`, "Change requests", null, null, srcLine(repo, ["codeHost"]), empty("\u2713 None of your change requests need you, and no one is waiting on your review."))),
       h("div", { class: "col-xl-5 d-flex flex-column gap-3" }, right)));
     return out;
   }
@@ -1424,7 +1425,8 @@
         h("div", { class: "fchips ms-auto", role: "group", "aria-label": "Filter work items" },
           toggle(`${panel}|who`, "mine", "Only mine", mineOnly), toggle(panel, "all", "Include items outside the sprint", showAll))),
       its.length ? h("div", { class: "board" }, board)
-        : empty(all.length ? "No work items match this filter." : srcOf(repo, "tracker")?.state === "off" ? "The tracker is turned off in Foreman's profile." : srcOf(repo, "tracker")?.state === "status-file" ? "Foreman's status file lists no work items." : "No work items read yet."));
+        : empty(all.length ? "No work items match this filter." : srcOf(repo, "tracker")?.state === "off" ? "The tracker is turned off in Foreman's profile." : srcOf(repo, "tracker")?.state === "status-file" ? "Foreman's status file lists no work items."
+          : srcOf(repo, "tracker") && srcDef(srcOf(repo, "tracker"))[2] === "bad" ? "Tracker not readable. Sources above says why." : "No work items read yet."));
   }
 
   // Deploys: each environment, what is on it, and what is waiting for it.
