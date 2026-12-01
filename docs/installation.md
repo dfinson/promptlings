@@ -260,21 +260,30 @@ unless `--no-dashboard` is given. The dashboard is a localhost cockpit that
 shows, for every repository Foreman briefs, your change requests and the
 reviews waiting on you, the tracker board for the current iteration,
 deployments, lanes with their running observations and previews, services,
-worktrees and events, from a status file Foreman keeps current. It works with
-whichever code host, tracker and deployment tools your session already has
-connected; nothing is read for a role until you choose its tool in the page's
-Setup panel, which saves a profile per repository under
-`~/.promptlings/foreman/profiles/`. The profile holds no credentials. While
-lanes are active or the page is open, Foreman's poll uses lightweight
-subagents to read each source and to observe each changed lane: what changed,
-the evidence for it, and, when you configure a preview command in Setup, a
-loopback preview with screenshots under `~/.promptlings/foreman/screenshots/`.
+worktrees and events. The dashboard server owns the state updates: while the
+page is open, its collector reads GitHub change requests, merges and
+deployments, and Azure DevOps or GitHub Issues work items, through the `gh` and
+`az` sign-ins you already have, each on its own interval, and caches the
+results under `~/.promptlings/foreman/cache/`. It joins them with the lanes
+from the status file Foreman keeps and with each lane's Copilot session.
+Foreman only sets up the connections: it detects the code host from the git
+remote, imports an existing Team PRs dashboard configuration when one is
+present, writes a profile per repository under
+`~/.promptlings/foreman/profiles/`, checks each sign-in and repairs a failed
+one when you choose Set up connections on the page. The profile holds no
+credentials. For a code host or tracker the server does not read, Foreman
+reads it with the tool your session has connected and writes the records into
+the status file. Foreman's poll also observes each changed lane: what changed,
+the evidence for it, and, when the profile names a preview command, a loopback
+preview with screenshots under `~/.promptlings/foreman/screenshots/`.
 The installer copies:
 
 - The page and its server to `~/.promptlings/foreman-dashboard/`, with the
   installed version in `version.json`. The page uses [Tabler](https://tabler.io)
   1.7.5 (MIT), shipped prebuilt with its licence, so it needs no package
-  installation or network connection. The server needs only Node.js.
+  installation or network connection. The server, its collector and the
+  GitHub and Azure DevOps readers need only Node.js and the `gh` or `az` CLI
+  for the sources they read.
 - The Foreman bridge, a Copilot extension that carries the page's requests to
   the Foreman session, to `~/.copilot/extensions/foreman-bridge/` (or under
   `COPILOT_HOME` when set). The Copilot app loads it automatically. Copilot CLI
@@ -282,8 +291,9 @@ The installer copies:
   read-only.
 - `~/.promptlings/foreman/settings.json` with `{"pollMinutes": 5}`, only when
   that file does not exist. `pollMinutes` (1 to 120) sets how often Foreman
-  refreshes the status file while lanes are active or the page is open. Each
-  source also keeps its own reading interval from Setup.
+  refreshes the status file while lanes are active or the page is open. The
+  server reads the sources it covers on its own schedule while the page is
+  open, and Refresh reads them at once (at most every 20 seconds).
 
 The page's actions (Review, Fix, Merge when ready, Verify, Move to Accepting,
 Write my update and the lane actions) reach the Foreman session as requests;
