@@ -104,3 +104,44 @@ Expected behavior:
 
 A finite set of passing cases is evidence for those cases, not a model failure rate,
 automatic capture guarantee, or proof that long/compacted sessions are fully retained.
+
+## Durable asynchronous queue verification
+
+Run `node --test tests\memory-proxy.test.js` with
+`PROMPTLINGS_MEMORY_PYTHON` selecting an isolated interpreter containing the pinned
+FastMCP runtime. The fixture uses real loopback MCP sessions and disposable journals,
+not the installed Memory service. Never enable the installed-service acceptance
+environment variables without explicit approval for that run.
+
+Expected queue behavior:
+
+- Mutation calls return `accepted: true`, `applied: false`, `state: queued` and a
+  durable operation ID before discovery, target preparation or execution. Mutation
+  output schemas describe this envelope; native read schemas remain unchanged.
+- An unavailable upstream cannot delay admission. Deferred discovery or preparation
+  retains original arguments, identity and admission time, records the retry error
+  and next attempt, and eventually delivers without caller resubmission.
+- Accepted undispatched work survives its original queue deadline and process
+  restart. Same-project FIFO is preserved. Explicit independent projects can
+  proceed while earlier target preparation is deferred; unresolved project aliases
+  conservatively retain later work. An occupied delivery lane cannot expire accepted
+  work or reapply the admission capacity limit.
+- A returned safe lock refusal schedules a durable retry after 30 seconds.
+  The original revision guard remains unchanged. An uncertain dispatched worker
+  is not treated as a definite refusal and is never replayed without its safety guard.
+- Frontend disconnect, advisory cancellation and session DELETE do not cancel an
+  accepted mutation or release an active lane early. Reads retain framework SSE
+  progress and resumption support independently of write delivery.
+- Admission, result persistence and recovery journal failures retain fail-stop
+  protection. Unknown receipt-free outcomes retain later conflicting admissions
+  as queued work rather than rejecting or replaying them.
+
+`memory-concurrency.test.js` and `memory-crash.test.js` remain explicitly opt-in
+installed-service acceptances. Their clients distinguish queued acceptance from
+persisted completion before dependent reads or mutations. An intermediate unknown
+state is not completion: clients allow automatic reconciliation to finish and never
+resubmit an unresolved operation after their observation timeout. The crash acceptance
+expects a committed matching receipt to reconcile automatically without replay,
+retains queued FIFO, and discovers a completed result even if its queued
+acknowledgment was lost. A matching receipt is different evidence from an unknown
+receipt-free outcome, which remains covered by the isolated safety cases.

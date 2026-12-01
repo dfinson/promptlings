@@ -39,6 +39,19 @@ CONTROL_TOOLS = frozenset({"memory_queue_status", "memory_queue_resolve"})
 RECEIPT = "promptlings_operation_id"
 # Basic Memory's SQLite busy_timeout is 10 seconds. Leave time for lock recovery.
 WRITE_TIMEOUT = 600.0
+# Periodic readback of a title-only target is limited because a missing title can take a minute to resolve.
+TITLE_READBACK_INTERVAL = 300.0
+DISCOVERY_RETRY_CAP = 5.0
+QUEUE_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "operation_id": {"type": "string"},
+        "accepted": {"type": "boolean", "const": True},
+        "applied": {"type": "boolean", "const": False},
+        "state": {"type": "string", "const": "queued"},
+    },
+    "required": ["operation_id", "accepted", "applied", "state"],
+}
 
 
 class WriteJournal:
@@ -70,7 +83,7 @@ class WriteJournal:
                 os.chmod(path, 0o600)
             with self.connection:
                 schema = self.connection.execute("PRAGMA user_version").fetchone()[0]
-                if schema not in (0, 1, 2):
+                if schema not in (0, 1, 2, 3):
                     raise RuntimeError(f"Unsupported write journal schema: {schema}")
                 self.connection.execute("""CREATE TABLE IF NOT EXISTS writes (
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,7 +96,15 @@ class WriteJournal:
                     raise RuntimeError("Write journal schema lacks target summaries. Preserve it and inspect before migration.")
                 if "reconciliation" not in {row[1] for row in self.connection.execute("PRAGMA table_info(writes)")}:
                     self.connection.execute("ALTER TABLE writes ADD COLUMN reconciliation TEXT")
-                self.connection.execute("PRAGMA user_version=2")
+                columns = {row[1] for row in self.connection.execute("PRAGMA table_info(writes)")}
+                for column, definition in (
+                    ("next_attempt", "REAL NOT NULL DEFAULT 0"),
+                    ("attempts", "INTEGER NOT NULL DEFAULT 0"),
+                    ("last_error", "TEXT"),
+                ):
+                    if column not in columns:
+                        self.connection.execute(f"ALTER TABLE writes ADD COLUMN {column} {definition}")
+                self.connection.execute("PRAGMA user_version=3")
                 # A persisted dispatch cannot be distinguished from a committed write.
                 self.connection.execute(
                     "UPDATE writes SET state='unknown', updated=? WHERE state='dispatched'", (time.time(),),
@@ -102,7 +123,7 @@ class WriteJournal:
 
     def queued(self):
         return self.connection.execute(
-            "SELECT operation_id,name,deadline,sequence FROM writes WHERE state='queued' ORDER BY sequence",
+            "SELECT sequence,operation_id,target,next_attempt FROM writes WHERE state='queued' ORDER BY sequence",
         ).fetchall()
 
     def unknown(self):
@@ -122,8 +143,9 @@ class WriteJournal:
 
     def enqueue(self, name, arguments, timeout, capacity):
         with self.connection:
-            waiting = self.connection.execute("SELECT count(*) FROM writes WHERE state='queued'").fetchone()[0]
-            if waiting >= capacity:
+            if capacity is not None and self.connection.execute(
+                "SELECT count(*) FROM writes WHERE state='queued'",
+            ).fetchone()[0] >= capacity:
                 raise ToolError("QUEUE_FULL: mutation queue is full. Request was not admitted or dispatched.")
             operation_id = str(uuid4())
             now = time.time()
@@ -160,6 +182,20 @@ class WriteJournal:
                 (state, time.time(), result.model_dump_json() if result is not None else None, operation_id),
             )
 
+    def defer(self, operation_id, reason, delay):
+        with self.connection:
+            self.connection.execute(
+                "UPDATE writes SET state='queued', updated=?, next_attempt=?, attempts=attempts+1, last_error=? WHERE operation_id=?",
+                (time.time(), time.time() + delay, reason, operation_id),
+            )
+
+    def start_deadline(self, operation_id, timeout):
+        with self.connection:
+            self.connection.execute(
+                "UPDATE writes SET deadline=? WHERE operation_id=? AND state='queued'",
+                (time.time() + timeout, operation_id),
+            )
+
     def status(self, operation_id=None, before_sequence=None):
         if before_sequence is not None and before_sequence < 1:
             raise ToolError("QUEUE_INVALID_CURSOR: before_sequence must be positive.")
@@ -167,7 +203,7 @@ class WriteJournal:
         if operation_id:
             records = [self.get(operation_id)]
         else:
-            columns = "sequence,operation_id,name,state,created,updated,deadline,target"
+            columns = "sequence,operation_id,name,state,created,updated,deadline,target,next_attempt,attempts,last_error"
             recent = self.connection.execute(
                 f"SELECT {columns} FROM writes WHERE (? IS NULL OR sequence < ?) ORDER BY sequence DESC LIMIT 50",
                 (before_sequence, before_sequence),
@@ -180,6 +216,10 @@ class WriteJournal:
         for record in records:
             value = {key: record[key] for key in ("sequence", "operation_id", "name", "state", "created", "updated", "deadline")}
             value["target"] = json.loads(record["target"])
+            value.update({
+                "next_attempt": record["next_attempt"], "attempts": record["attempts"],
+                "last_error": record["last_error"],
+            })
             if operation_id:
                 value["arguments"] = json.loads(record["arguments"])
                 value["result"] = json.loads(record["result"]) if record["result"] else None
@@ -293,11 +333,11 @@ def authoritative(note):
 
 
 class WritePolicy(Middleware):
-    def __init__(self, queue_timeout=300.0, write_timeout=WRITE_TIMEOUT, max_queue=1000, journal_path=":memory:"):
+    def __init__(self, queue_timeout=300.0, write_timeout=WRITE_TIMEOUT, max_queue=None, journal_path=":memory:"):
         for timeout in (queue_timeout, write_timeout):
             if not math.isfinite(timeout) or timeout <= 0:
                 raise ValueError("Write and queue deadlines must be finite and positive.")
-        if isinstance(max_queue, bool) or not isinstance(max_queue, int) or max_queue < 0:
+        if max_queue is not None and (isinstance(max_queue, bool) or not isinstance(max_queue, int) or max_queue < 0):
             raise ValueError("Maximum waiting writes must be a nonnegative integer.")
         self.queue_timeout = queue_timeout
         self.write_timeout = write_timeout
@@ -308,7 +348,10 @@ class WritePolicy(Middleware):
         self.failed = False
         self.active_operation = None
         self.proxy = None
-        self.retry_delays = (0.25, 1.0)
+        self.retry_delays = (30.0, 30.0)
+        self.retry_interval = 30.0
+        self.title_readbacks = {}
+        self.wake = asyncio.Event()
         self.recovery_ready = asyncio.Event()
         self.resolved = asyncio.Event()
         try:
@@ -389,6 +432,7 @@ class WritePolicy(Middleware):
         if not isinstance(project_id, str):
             return None
         directory = arguments.get("directory", arguments.get("folder", arguments.get("dir", arguments.get("path"))))
+        exact_write_path = None
         if name == "write_note":
             if not isinstance(arguments.get("title"), str) or not isinstance(directory, str):
                 return None
@@ -400,10 +444,14 @@ class WritePolicy(Middleware):
             return None
         guard = {"project_id": project_id, "identifier": identifier, "file_path": None,
                  "aliases": [identifier], "arguments": dict(arguments), "retry_safe": False, "response_lost": False}
-        note = await self.read_target(guard)
-        if name == "write_note" and (not exact_write_path or note.get("file_path") != exact_write_path):
+        if name == "write_note" and not exact_write_path:
             # Title resolution is only a receipt discovery hint, never a path precondition.
+            # A missing title falls through to slow backend searches, so it is not read before dispatch.
             note = {"error": "NOTE_NOT_FOUND"}
+        else:
+            note = await self.read_target(guard)
+            if name == "write_note" and note.get("file_path") != exact_write_path:
+                note = {"error": "NOTE_NOT_FOUND"}
         if not note.get("error") and not authoritative(note):
             raise ToolError("RECONCILIATION_PARTIAL_STATE: accepted content and checksum disagree. Request was not dispatched.")
         if authoritative(note):
@@ -452,6 +500,12 @@ class WritePolicy(Middleware):
     async def reconcile(self, operation_id, guard):
         if not guard or not self.proxy or self.failed:
             return None
+        if not guard["file_path"] and not guard["identifier"].lower().endswith((".md", ".markdown")):
+            # A missing title falls through to slow backend searches that hold the mutation lane.
+            now = time.monotonic()
+            if now - self.title_readbacks.get(operation_id, -math.inf) < TITLE_READBACK_INTERVAL:
+                return None
+            self.title_readbacks[operation_id] = now
         try:
             note = await self.read_target(guard)
         except Exception as cause:
@@ -469,6 +523,7 @@ class WritePolicy(Middleware):
                 "file_path": note["file_path"], "checksum": note["checksum"], "receipt": operation_id,
                 "scope": "accepted note content, not completion of derived indexing or materialization",
             }, result, automatic=True)
+            self.title_readbacks.pop(operation_id, None)
             self.resolved.set()
             return result
         return None
@@ -486,17 +541,19 @@ class WritePolicy(Middleware):
     async def mutation(self, allow_blocked=False, deadline=None, recovering=False):
         if self.blocked and not allow_blocked:
             raise ToolError("QUEUE_BLOCKED: prior write outcome is unknown. Request was not dispatched. Use memory_queue_status and explicitly reconcile it.")
-        capacity = self.max_queue + (0 if self.lock.locked() else 1)
-        if self.waiting >= capacity:
+        capacity = None if recovering or self.max_queue is None else self.max_queue + (0 if self.lock.locked() else 1)
+        if capacity is not None and self.waiting >= capacity:
             raise ToolError("QUEUE_FULL: mutation queue is full. Request was not dispatched.")
         self.waiting += 1
         try:
             try:
-                remaining = self.queue_timeout if deadline is None else max(0, deadline - time.time())
-                async with asyncio.timeout(remaining):
-                    if not recovering:
-                        await self.recovery_ready.wait()
+                if recovering:
                     await self.lock.acquire()
+                else:
+                    remaining = self.queue_timeout if deadline is None else max(0, deadline - time.time())
+                    async with asyncio.timeout(remaining):
+                        await self.recovery_ready.wait()
+                        await self.lock.acquire()
             except TimeoutError:
                 LOG.error("Mutation queue wait exceeded %s seconds. Request was not dispatched.", self.queue_timeout)
                 raise ToolError("QUEUE_TIMEOUT: mutation queue wait expired. Request was not dispatched.") from None
@@ -514,6 +571,17 @@ class WritePolicy(Middleware):
             return await self.admit(context, call_next)
         except (sqlite3.Error, OSError) as cause:
             raise self.persistence_failure() from cause
+
+    async def on_list_tools(self, context, call_next):
+        tools = await call_next(context)
+        return [
+            tool if tool.name in READ_TOOLS or tool.name in CONTROL_TOOLS else tool.model_copy(update={
+                "output_schema": QUEUE_OUTPUT_SCHEMA,
+                "description": (tool.description or "") + "\nReturns durable queued acceptance, not a saved note. "
+                "Inspect memory_queue_status with operation_id for delivery and errors. Do not resubmit accepted work.",
+            })
+            for tool in tools
+        ]
 
     def persistence_failure(self, operation_id=None):
         self.failed = True
@@ -535,48 +603,91 @@ class WritePolicy(Middleware):
     async def admit(self, context, call_next):
         if context.message.name in READ_TOOLS or context.message.name in CONTROL_TOOLS:
             return await call_next(context)
-        operation_id = None
+        if self.failed:
+            raise ToolError("QUEUE_BLOCKED: journal persistence failed. Request was not admitted or dispatched.")
+        arguments = context.message.arguments or {}
+        metadata = arguments.get("metadata")
+        if isinstance(metadata, dict) and RECEIPT in metadata:
+            raise ToolError(f"QUEUE_RESERVED_METADATA: {RECEIPT} is reserved for proxy recovery.")
+        operation_id = self.journal.enqueue(context.message.name, arguments, self.queue_timeout, self.max_queue)
+        LOG.info("Durably admitted mutation %s (%s)", operation_id, context.message.name)
+        self.wake.set()
+        accepted = {"operation_id": operation_id, "accepted": True, "applied": False, "state": "queued"}
+        return self.result(operation_id, ToolResult(content=json.dumps(accepted), structured_content=accepted))
+
+    def defer(self, operation_id, reason, attempts=None, cap=None):
+        # Transient backend failures back off exponentially from one second up to the cap.
+        cap = self.retry_interval if cap is None else min(cap, self.retry_interval)
+        delay = self.retry_interval if attempts is None else min(cap, 2.0 ** min(attempts, 5))
+        LOG.warning("Delivery deferred for %s for %.1f s: %s", operation_id, delay, reason)
         try:
-            if self.failed:
-                raise ToolError("QUEUE_BLOCKED: prior write outcome is unknown. Request was not dispatched. Admission was refused.")
-            capacity = self.max_queue + (0 if self.lock.locked() else 1)
-            operation_id = self.journal.enqueue(
-                context.message.name, context.message.arguments or {}, self.queue_timeout, capacity,
-            )
-            LOG.info("Durably admitted mutation %s (%s)", operation_id, context.message.name)
-            deadline = self.read_journal(self.journal.get, operation_id)["deadline"]
-            async with self.mutation(deadline=deadline, allow_blocked=True):
-                if time.time() >= deadline:
-                    raise TimeoutError
-                if self.failed:
-                    raise ToolError("QUEUE_BLOCKED: journal persistence failed. Request was not dispatched.")
-                async with asyncio.timeout(max(0, deadline - time.time())):
-                    guard = await self.prepare(operation_id, context.message.name, context.message.arguments or {})
-                    for row in self.read_journal(self.journal.uncertain):
-                        saved = json.loads(row["reconciliation"]) if row["reconciliation"] else None
-                        await self.reconcile(row["operation_id"], saved)
-                if self.conflicts(guard):
-                    raise ToolError("QUEUE_BLOCKED: this target has an unresolved write. Request was not dispatched.")
-                forwarded = context if guard is None else context.copy(
-                    message=context.message.model_copy(update={"arguments": guard["arguments"]}),
+            self.journal.defer(operation_id, reason, delay)
+        except (sqlite3.Error, OSError) as cause:
+            raise self.persistence_failure(operation_id) from cause
+
+    def queued_conflict(self, record):
+        arguments = json.loads(record["arguments"])
+        for earlier in self.read_journal(self.journal.queued):
+            if earlier["sequence"] >= record["sequence"]:
+                break
+            other = json.loads(earlier["target"])
+            project = arguments.get("project_id")
+            other_project = other.get("project_id")
+            # Without canonical targets, later work must not overtake an earlier
+            # project creation, alias-based mutation or transient preparation.
+            if not isinstance(project, str) or not isinstance(other_project, str):
+                return True
+            if not project or not other_project or len(other_project) >= 256 or project.casefold() == other_project.casefold():
+                return True
+        return False
+
+    async def deliver(self, record):
+        operation_id = record["operation_id"]
+        async with self.mutation(allow_blocked=True, recovering=True):
+            record = self.read_journal(self.journal.get, operation_id)
+            if self.failed or record["state"] != "queued" or record["next_attempt"] > time.time():
+                return
+            if self.queued_conflict(record):
+                self.defer(operation_id, "Earlier queued work has a dependent or unresolved project identity.")
+                return
+            arguments = json.loads(record["arguments"])
+            try:
+                async with asyncio.timeout(min(30, self.write_timeout)):
+                    tool = await self.proxy.get_tool(record["name"])
+            except (NotFoundError, ValidationError) as cause:
+                self.transition(operation_id, "rejected", self.result(operation_id, f"WRITE_REJECTED: {cause}", True))
+                return
+            except Exception as cause:
+                # A refused connection fails fast, so short retries pick up a warming backend promptly.
+                self.defer(operation_id, f"UPSTREAM_DISCOVERY_FAILED: {type(cause).__name__}: {cause}",
+                           record["attempts"], DISCOVERY_RETRY_CAP)
+                return
+            if tool is None:
+                self.transition(operation_id, "rejected", self.result(operation_id, "WRITE_REJECTED: unknown tool.", True))
+                return
+            try:
+                guard = json.loads(record["reconciliation"]) if record["reconciliation"] else await self.prepare(
+                    operation_id, record["name"], arguments,
                 )
-                return await self.execute(operation_id, lambda: call_next(forwarded), guard)
-        except (TimeoutError, ToolError) as cause:
-            if operation_id is None or self.failed:
-                raise
-            message = "QUEUE_TIMEOUT: wait expired. Request was not dispatched." if isinstance(cause, TimeoutError) else str(cause)
-            result = self.result(operation_id, message, True)
-            if self.read_journal(self.journal.get, operation_id)["state"] == "queued":
-                expired = isinstance(cause, TimeoutError) or "QUEUE_TIMEOUT:" in message
-                self.transition(operation_id, "expired" if expired else "rejected", result)
-            return result
-        except asyncio.CancelledError:
-            if operation_id is not None and self.read_journal(self.journal.get, operation_id)["state"] == "queued":
-                self.transition(operation_id, "cancelled", self.result(operation_id, "Cancelled before dispatch.", True))
-            raise
+            except ToolError as cause:
+                if self.failed:
+                    raise
+                if str(cause).startswith(("RECONCILIATION_READ_FAILED:", "RECONCILIATION_PROJECT_FAILED:",
+                                          "RECONCILIATION_PARTIAL_STATE:")):
+                    self.defer(operation_id, str(cause), record["attempts"])
+                else:
+                    self.transition(operation_id, "rejected", self.result(operation_id, str(cause), True))
+                return
+            if self.conflicts(guard):
+                self.defer(operation_id, "Affected target has an unresolved dispatched write. No replay was sent.")
+                return
+            await self.execute(operation_id, lambda: self.proxy.call_tool(
+                record["name"], guard["arguments"] if guard else arguments, run_middleware=False,
+            ), guard)
 
     async def execute(self, operation_id, call, guard=None):
         had_uncertainty = self.read_journal(self.journal.get, operation_id)["state"] == "unknown"
+        self.read_journal(self.journal.start_deadline, operation_id, self.write_timeout)
         self.transition(operation_id, "dispatched")
         self.active_operation = operation_id
         try:
@@ -616,6 +727,11 @@ class WritePolicy(Middleware):
                             # A conflict after a lost response does not prove the first attempt failed.
                             return self.block(operation_id, "Guarded retry rejected without an operation receipt")
                         self.transition(operation_id, "completed", result)
+                        return result
+                    if guard and not uncertain and not guard["response_lost"] and guard["retry_safe"] and lock_timeout(result):
+                        # Every dispatched worker returned a definite lock refusal.
+                        # Retain the original guard and let other projects run.
+                        self.defer(operation_id, "WRITE_LOCK_REFUSED: upstream worker returned a lock refusal.")
                         return result
                     if not uncertain:
                         self.transition(operation_id, "unknown", result)
@@ -662,57 +778,8 @@ class WritePolicy(Middleware):
                         await self.execute(row["operation_id"], lambda record=record, guard=guard: proxy.call_tool(
                             record["name"], guard["arguments"], run_middleware=False,
                         ), guard)
-            for record in self.recovery_records:
-                if record["deadline"] <= time.time():
-                    self.transition(record["operation_id"], "expired", self.result(
-                        record["operation_id"], "QUEUE_TIMEOUT: persisted wait expired before recovery dispatch.", True,
-                    ))
-                    continue
-                try:
-                    # Discovery failures are safe to retry: no mutation has been dispatched.
-                    async with asyncio.timeout(max(0, record["deadline"] - time.time())):
-                        while True:
-                            try:
-                                tool = await proxy.get_tool(record["name"])
-                                if tool is None:
-                                    raise NotFoundError(f"Unknown tool {record['name']}")
-                                break
-                            except NotFoundError as cause:
-                                self.transition(record["operation_id"], "rejected", self.result(record["operation_id"], str(cause), True))
-                                tool = None
-                                break
-                            except Exception as cause:
-                                LOG.warning("Backend discovery failed before recovery dispatch: %s", cause)
-                                await asyncio.sleep(1)
-                    if tool is None:
-                        continue
-                    async with self.mutation(deadline=record["deadline"], recovering=True, allow_blocked=True):
-                        saved = self.read_journal(self.journal.get, record["operation_id"])
-                        arguments = json.loads(saved["arguments"])
-                        if time.time() >= record["deadline"]:
-                            raise TimeoutError
-                        try:
-                            async with asyncio.timeout(max(0, record["deadline"] - time.time())):
-                                guard = await self.prepare(record["operation_id"], record["name"], arguments)
-                        except ToolError as cause:
-                            if self.failed:
-                                raise
-                            self.transition(record["operation_id"], "rejected", self.result(record["operation_id"], str(cause), True))
-                            continue
-                        if self.conflicts(guard):
-                            self.transition(record["operation_id"], "rejected", self.result(
-                                record["operation_id"], "QUEUE_BLOCKED: affected target has an unresolved write. Not dispatched.", True,
-                            ))
-                            continue
-                        await self.execute(record["operation_id"], lambda: proxy.call_tool(
-                            record["name"], guard["arguments"] if guard else arguments, run_middleware=False,
-                        ), guard)
-                except (TimeoutError, ToolError) as cause:
-                    if not isinstance(cause, TimeoutError) and not str(cause).startswith("QUEUE_TIMEOUT:"):
-                        raise
-                    self.transition(record["operation_id"], "expired", self.result(
-                        record["operation_id"], "QUEUE_TIMEOUT: persisted wait expired before recovery dispatch.", True,
-                    ))
+            for record in self.read_journal(self.journal.queued):
+                await self.deliver(record)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -720,6 +787,32 @@ class WritePolicy(Middleware):
             LOG.exception("Durable queue recovery failed; mutation admission is blocked.")
         finally:
             self.recovery_ready.set()
+
+    async def worker(self, proxy):
+        await self.recover(proxy)
+        while not self.failed:
+            self.wake.clear()
+            try:
+                for record in self.read_journal(self.journal.queued):
+                    await self.deliver(record)
+                records = self.read_journal(self.journal.queued)
+                delay = min((max(0, row["next_attempt"] - time.time()) for row in records), default=None)
+                if delay is None:
+                    await self.wake.wait()
+                else:
+                    try:
+                        await asyncio.wait_for(self.wake.wait(), delay)
+                    except TimeoutError:
+                        pass
+            except asyncio.CancelledError:
+                raise
+            except (sqlite3.Error, OSError):
+                self.persistence_failure()
+                return
+            except Exception:
+                self.failed = True
+                LOG.exception("Durable delivery worker failed. Accepted work remains journaled.")
+                return
 
     async def reconcile_pending(self):
         while True:
@@ -753,6 +846,7 @@ class WritePolicy(Middleware):
                 if self.failed or self.active_operation == operation_id:
                     raise ToolError("QUEUE_UNSAFE_RESOLUTION: persistence failed or this operation is still active.")
                 self.journal.resolve(operation_id, outcome, evidence)
+                self.title_readbacks.pop(operation_id, None)
                 self.resolved.set()
                 return self.read_journal(self.journal.status, operation_id)
         except (sqlite3.Error, OSError) as cause:
@@ -796,14 +890,6 @@ class RequestPolicy:
                 return await receive()
 
             return await self.app(scope, replay_body, send)
-        if scope["method"] == "DELETE":
-            try:
-                # Closing a frontend session does not mutate SQLite, even after a blocked write.
-                async with self.policy.mutation(allow_blocked=True):
-                    with anyio.CancelScope(shield=True):
-                        return await self.app(scope, receive, send)
-            except ToolError as cause:
-                return await JSONResponse({"error": str(cause), "dispatched": False}, status_code=503)(scope, receive, send)
         return await self.app(scope, receive, send)
 
 
@@ -848,14 +934,14 @@ def create_app(backend_url, policy=None, max_body_bytes=64 * 1024 * 1024):
     @asynccontextmanager
     async def lifespan(app):
         async with original_lifespan(app) as state:
-            recovery = asyncio.create_task(policy.recover(proxy))
+            delivery = asyncio.create_task(policy.worker(proxy))
             reconciliation = asyncio.create_task(policy.reconcile_pending())
             try:
                 yield state
             finally:
-                recovery.cancel()
+                delivery.cancel()
                 reconciliation.cancel()
-                await asyncio.gather(recovery, reconciliation, return_exceptions=True)
+                await asyncio.gather(delivery, reconciliation, return_exceptions=True)
                 policy.journal.close()
 
     app.router.lifespan_context = lifespan

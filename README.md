@@ -64,8 +64,11 @@ Memory Manager can help set up Basic Memory project routing. Agents access
 Basic Memory only through MCP, never its CLI, database or note files. The
 installer runs one pinned SQLite server behind a shared FIFO write proxy.
 FastMCP owns MCP transport and session handling, with a small custom write-safety
-policy. Reads remain concurrent. A separate SQLite journal preserves queued
-requests, completed outcomes and uncertain-write protection across gateway crashes.
+policy. Reads remain concurrent. Mutations return durable queued acceptance
+without waiting for the backend. A background worker retries transient delivery
+failures after 30 seconds. A separate SQLite journal preserves accepted requests
+without a waiting deadline, completed outcomes and uncertain-write protection
+across gateway crashes. Queued acceptance is not confirmation that a note was saved.
 See [Basic Memory setup](docs/installation.md#basic-memory-setup)
 for ports, failure handling and concurrency measurements.
 
