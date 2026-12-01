@@ -22,7 +22,7 @@ const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
 const MAX_SHOT = 5 * 1024 * 1024;
 const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
-const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
+const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
 const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const here = dirname(fileURLToPath(import.meta.url));

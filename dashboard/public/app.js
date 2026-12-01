@@ -218,7 +218,8 @@
     return { icon, tone, label, text: bits.join(", "), reason, never: at === null };
   }
   // One compact line per section: which sources fed it, how fresh, and why one cannot be read.
-  function srcLine(repo, roles) {
+  // brief omits the reason when the Sources strip above already states it.
+  function srcLine(repo, roles, brief) {
     const v = viewOf(repo);
     if (!v) {
       return h("div", { class: "card-src" }, h("span", { class: "src-chip tone-wait" }, h("span", { class: "src-icon", "aria-hidden": "true" }, "\u25cb"),
@@ -231,7 +232,7 @@
       return h("span", { class: `src-chip tone-${f.tone}` },
         h("span", { class: "src-icon", "aria-hidden": "true" }, f.icon), " ",
         h("span", { class: "fw-medium" }, roleName(s.role)), str(s.provider) ? h("span", { class: "text-secondary" }, ` (${str(s.provider)})`) : null,
-        `: ${f.text}`, f.reason ? h("span", { class: "src-reason" }, `. ${f.reason.replace(/\.?$/, ".")}`) : null);
+        `: ${f.text}`, f.reason && !brief ? h("span", { class: "src-reason" }, `. ${f.reason.replace(/\.?$/, ".")}`) : null);
     }));
   }
   // A Foreman status file may also list its own sources (git, memory, health); those notes stay in the lane detail.
@@ -960,7 +961,7 @@
   }
   function focusGroup(repo, file, g) {
     const panel = `focus:${repo}|${g.key}`;
-    const src = srcLine(repo, g.roles);
+    const src = srcLine(repo, g.roles, true);
     if (g.key === "lanes") {
       const rows = ordered(panel, g.rows, (x) => needKey(x.repo, x.item));
       return section(panel, g.title, rows.length, null, list(rows.map((x) => needItem(repo, file, x.item, false))));
@@ -1025,17 +1026,15 @@
     const shown = groups.filter((g) => g.rows.length);
     const out = [];
     if (!shown.some((g) => !g.info)) {
-      out.push(section(`focus:${repo}`, "Focus", null, null, srcLine(repo, Object.keys(ROLES)),
+      out.push(section(`focus:${repo}`, "Focus", null, null, null,
         h("p", { class: "mb-0" }, "\u2713 Nothing needs you. Lanes keep working in their own sessions, and this page reads every source while it is open.")));
     }
     // Two columns: change requests on the left, lanes and work items on the right.
     const left = shown.filter((g) => ["reviews", "blocked", "ready"].includes(g.key)).map((g) => focusGroup(repo, file, g));
     const right = shown.filter((g) => !["reviews", "blocked", "ready"].includes(g.key)).map((g) => focusGroup(repo, file, g));
-    // A source that has never been read leaves its groups empty, so its reason shows once here instead.
-    const never = srcList(repo).filter((s) => s.state !== "ok" && s.state !== "status-file" && s.state !== "off" && parse(s.at) === null);
-    if (never.length) out.push(section(`focus:${repo}|never`, "Not read yet", null, null, srcLine(repo, never.map((s) => s.role))));
+    // Source reasons, including a source never read, show once in the Sources strip above this page.
     out.push(h("div", { class: "row g-3" },
-      h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left.length ? left : section(`focus:${repo}|crs`, "Change requests", null, null, srcLine(repo, ["codeHost"]), empty("\u2713 None of your change requests need you, and no one is waiting on your review."))),
+      h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left.length ? left : section(`focus:${repo}|crs`, "Change requests", null, null, srcLine(repo, ["codeHost"], true), empty("\u2713 None of your change requests need you, and no one is waiting on your review."))),
       h("div", { class: "col-xl-5 d-flex flex-column gap-3" }, right)));
     return out;
   }
@@ -1135,7 +1134,7 @@
     const open = !!S.doneOpen[repo];
     const acts = [reqButton(VERBS.refresh.label, { request: "refresh", repo }, { quiet: true })];
     if (!lanes.length) return section(`lanes:${repo}`, "Lanes", null, acts, srcLine(repo, ["lanes"]), empty("Foreman launched or recovered no lanes in its last briefing."));
-    const busy = lanes.filter((l) => low(activityOf(repo, l)?.state) === "busy").length;
+    const busy = active.filter((l) => low(activityOf(repo, l)?.state) === "busy").length;
     return section(`lanes:${repo}`, "Lanes", lanes.length, [h("span", { class: "small text-secondary" }, `${busy} working, ${active.length - busy} not working, ${done.length} done`), acts],
       srcLine(repo, ["lanes", "codeHost"]),
       h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter table-hover dense-table lane-table" },
@@ -1927,7 +1926,13 @@
     const file = fileOf(S.view);
     const body = $("detail-body");
     const scroll = body.scrollTop;
-    if (!file || !S.detail || S.detail.lane?.id !== S.lane) {
+    if (file && S.detail && S.detail.error && S.detail.for === S.lane) {
+      const lane = laneById(file, S.lane);
+      $("detail-kind").textContent = lane ? LANE_KINDS[lane.kind] || human(lane.kind) || "Lane" : "Lane";
+      $("dtitle").textContent = lane ? str(lane.title) || lane.id : S.lane;
+      $("detail-state").replaceChildren();
+      body.replaceChildren(h("div", { class: "alert alert-danger", role: "alert" }, `${S.detail.error} It retries on the next update.`));
+    } else if (!file || !S.detail || S.detail.lane?.id !== S.lane) {
       $("detail-kind").textContent = "";
       $("dtitle").textContent = "Loading lane detail";
       $("detail-state").replaceChildren();
@@ -2043,10 +2048,13 @@
   async function loadDetail() {
     if (!S.lane || !S.view) return;
     try {
-      const response = await api(`/api/lane?repo=${encodeURIComponent(S.view)}&id=${encodeURIComponent(S.lane)}`);
-      if (response.status === 404) { S.lane = null; S.detail = null; writeHash(); return; }
-      if (response.ok) S.detail = await response.json();
-    } catch {}
+      const response = await api(`/api/lane?repo=${encodeURIComponent(S.view)}&lane=${encodeURIComponent(S.lane)}`);
+      if (response.ok) { S.detail = await response.json(); return; }
+      if (response.status === 404 && !laneById(fileOf(S.view), S.lane)) { S.lane = null; S.detail = null; writeHash(); return; }
+      S.detail = { error: `The dashboard could not load this lane's detail (HTTP ${response.status}).`, for: S.lane };
+    } catch {
+      S.detail = { error: "The dashboard could not reach its server to load this lane's detail.", for: S.lane };
+    }
   }
   async function loadTalk(repo) {
     if (!repo || repo === "all") return;

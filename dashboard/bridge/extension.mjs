@@ -16,7 +16,7 @@ const cacheDir = join(base, "cache");
 const infoFile = join(base, "dashboard.json");
 
 const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
-const LANE_ID = /^[A-Za-z0-9._-]{1,120}$/;
+const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
 const MAX_BODY = 4096;
 const MAX_TEXT = 1000;
 const MAX_TARGETS = 5;
