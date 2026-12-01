@@ -23,7 +23,7 @@ When no journey applies, such as a documentation-only change or an internal refa
 
 Record each journey with these fields. Keep them short and concrete enough that another agent could run the journey without asking.
 
-- **ID**: a descriptive slug, such as `install-fresh-home`.
+- **Title**: what the journey proves, in plain words, such as "Install into a fresh home folder".
 - **Demonstrates**: the requirement, acceptance criterion or claim it checks, and whether it is required end-to-end acceptance.
 - **Entry point**: the real surface a user or caller reaches: a URL, command, API endpoint, installer or host invocation.
 - **Tool**: what drives it (see below).
@@ -77,7 +77,7 @@ Only `passed` counts as verified. Report planned journeys as planned, never as r
 
 ## Use by role
 
-- **Specification authors** write the journeys in the specification's acceptance section in this record form, sized by the rule above, mark which ones are required end-to-end acceptance, and leave status empty. A delegating brief's journey count does not override that sizing.
+- **Specification authors** write the journeys as the specification's whole acceptance section, sized by the rule above: each titled in words and drawn as numbered illustrated steps that carry this record's fields, marked when it is required end-to-end acceptance, with status left empty. A delegating brief's journey count does not override that sizing.
 - **Delivery** runs the required journeys at final integration on the tested revision, repeats them after repairs and reports each status with its evidence.
 - **Reviewers** list the journeys the change needs in their review map, apply the gate, run what it allows within their review boundary and report every journey's status. A failed journey is a defect candidate: confirm it against the bound revision and source, ruling out environmental causes such as a stale build or missing service, before reporting it as a defect. A journey that did not run is a coverage gap, not a pass.
 

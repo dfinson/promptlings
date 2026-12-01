@@ -205,7 +205,7 @@ installer-managed design-tool requirements.
 Specifications and media approval briefings use the
 [document guidance](../skills/design-writing/references/html-specifications.md).
 Specifications default to a Hugo-built reading site with Starlight's look and deliberately
-designed components, full-width content and at most one left-hand contents list (one hamburger on mobile, no right-hand list, none for a small change). Other proposals and media briefings retain self-contained HTML. Selected libraries
+designed components, full-width content and a left-hand table of contents only when it has two or more entries (one hamburger on mobile, no right-hand list). Other proposals and media briefings retain self-contained HTML. Selected libraries
 are version-pinned in the producing agent's authorized external workspace,
 not added as global installer dependencies. Readers need no package installation.
 An explicit offline copy needs a verified supported export.

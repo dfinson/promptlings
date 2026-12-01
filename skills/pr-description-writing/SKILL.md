@@ -41,11 +41,11 @@ Write PR text from the final diff and its verification only. A specification's d
 
 Media comes first because it lets a reviewer judge the result before reading code.
 
-Use pictures and plain prose together to make the change immediate. A useful
-figure need not wait for prose to fail or the implementation to cross a
-complexity threshold. Invoke `technical-illustration` when a comparison,
-sequence or relationship helps the reviewer understand the change. Put it
-beside the behavior it explains, with a clear caption and accessible text.
+Use pictures and plain prose together to make the change immediate. After
+the before/after media, add one concise technical view drawn from the final
+diff, following `technical-illustration`'s views standard (a small change
+gets one only when it crosses a component boundary). Put each figure beside
+the behavior it explains, readable without its surrounding text.
 Keep the result and its significance in readable prose rather than turning
 paragraphs into images or adding a gallery above a text wall.
 
@@ -53,8 +53,8 @@ paragraphs into images or adding a gallery above a text wall.
 - **Behavior without a screen** (APIs, data handling, jobs, libraries): show one concrete before/after example as text, such as input and output, a request and response, or a log line, in a fenced code block.
 - **Mechanical change** (refactor, rename, dependency bump, CI): media is not needed. Say what stays identical and how that was confirmed.
 
-Explanatory figures supplement these cases. For example, a before/after request
-path can show which step moved, while the concrete request/response example
+The technical view supplements these cases. For example, it can show which
+step of a request path moved, while the concrete request/response example
 retains the observable contract. A figure that merely decorates or repeats the
 text should be removed. A trivial change can remain brief.
 
@@ -81,7 +81,7 @@ Keep it to one line. No trailing period, emoji, or `WIP` unless the repository u
 Load `reasoning-first-writing` and apply it. Then follow this shape unless the template defines another:
 
 1. **Opening.** One or two short paragraphs: what someone can now do or see, and why it matters. A choice that matters to the reviewer belongs here, as part of why the change works as it does. Use concrete examples from the actual change, quoting real labels, values, or messages, for example: two columns used to read out as "Edit Plan charge, Alex"; each now reads as its own heading.
-2. **Media.** The screenshots, videos, or example from step 3, placed right after the opening.
+2. **Media.** The screenshots, videos, or example from step 3, placed right after the opening, followed by the technical view when the change has one.
 3. **Separate behavior changes.** When the PR changes several distinct things, list each as a bullet that states the behavior, not the file.
 4. **Verification.** How the change was verified: what an executed regression test or manual check demonstrates about this change. Distinguish the two. Omit routine check inventories and pass/pending/fail dashboards. State an action the reviewer must take, such as a rollout step, or a genuine limitation as a plain fact in the body, not in a notes section.
 5. **Links.** The issue or work item reference in the form the repository uses, such as `Fixes #123` or `AB#672904`, and any PR this one depends on.

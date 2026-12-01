@@ -24,18 +24,39 @@ Distinguish these uses:
 - **Observed behavior:** a real capture shows what actually happened at the
   recorded revision. An authored imitation cannot replace it.
 
-Prefer pictures and plain prose together when they make the reader's task
-easier. Do not require prose to fail first or an implementation to cross a
-complexity threshold. A trivial change may need only a few sentences.
-Remove figures that merely decorate or repeat prose.
+Every figure explains itself: a first-time reader understands it from its
+title, labels and line words alone, without the surrounding text, and each
+step control is named by what it shows, never by position. A figure that
+fails is redesigned, never dropped and never patched with a legend or an
+explanatory caption. Remove only figures that decorate or repeat prose.
+
+Choose the form from the content's shape: share of a whole as a donut,
+comparison as bars, before and after side by side, a trend as a line, steps
+or states as a Mermaid sequence or state diagram or a stepper, flow or
+allocation as a sankey, history as a timeline and branching as a gitgraph.
+Animate only when motion carries order, cause or change over time; a figure
+whose final frame says everything is drawn still. The shared spec-site
+template the host's environment memory records provides Mermaid code blocks
+and donut, bars and line shortcodes. Fix a site figure or component in that
+shared template first, then rebuild each site from it.
+
+When a change alters how parts fit together, draw it in up to three views,
+each titled with what it shows: where it lands in the stack (layers), what
+calls what (dependency edges) and how a run proceeds (a sequence with
+lifelines, alternate branches as an "if / otherwise" fragment). Draw only the
+views the change needs, and label each changed part added, changed or
+removed in words on the drawing, never by colour alone. A small change gets
+one view, and only when it crosses a component boundary. Each view carries an
+SVG `title` and `desc` and scrolls sideways on narrow screens rather than
+shrinking its labels. Only the sequence view moves: it steps through the run,
+then offers a replay. Specifications and PR descriptions use this standard.
 
 For specification sites, follow the caller's presentation contract: map figure
 colors to the site's contrast-checked tokens so they stay legible in light and
 dark, and split or step-reveal a dense mechanism rather than adding nodes.
 Keep one screen and its explanation together, with consequential questions
 beside it. Present screen sequences through the caller's screen journey
-component. Static figures remain this skill's output, not permission to
-build a separate interactive application.
+component.
 
 ## Compose the useful view
 
@@ -58,7 +79,7 @@ Use the [rendering guidance](references/rendering.md) for the selected route.
 Prefer established components for controls and document chrome. Reuse the
 caller's composition, assets and styling when available. Choose a simple
 diagram when it answers the question, and composed stills when visual treatment
-is itself the decision. Build only the selected static views before approval.
+is itself the decision. Build only the selected views before approval.
 Do not construct working mini-apps, a full timeline, narration or video merely
 to obtain them.
 
@@ -79,7 +100,7 @@ viewing size. Check its meaning against the source as well as legibility,
 hierarchy, clipping, label accuracy and focal point. Full-size inspection must
 remain possible when the destination reduces a diagram.
 
-Return the inspected visual, a useful caption or text alternative, editable
+Return the inspected visual, its title and text alternative, editable
 source and the design/source revision information needed to reproduce it.
 Place the visual beside the passage or decision it explains. Keep the claim,
 important qualifications and requested action in readable text too. Complex
@@ -119,8 +140,8 @@ caller's established toolchain recovery procedure. Do not repair global tools,
 switch to a paid service, fabricate a screenshot or start a full media job
 as an automatic fallback.
 
-An optional figure may be omitted when the remaining communication fully
-answers the reader's question. A required approval preview or essential
+Omit a figure only when the text alone fully answers the reader's question,
+never because the figure failed to explain itself. A required approval preview or essential
 explanation remains blocked until supplied or its scope is explicitly changed.
 Retain unfinished sources as drafts and hold the approval request when
 required rendering or visual inspection failed. Do not present an approval

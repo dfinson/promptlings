@@ -71,8 +71,10 @@ reply on that exact thread.
    `reply` request. Replying to a reply nests under it.
 4. Run `node <skill>/scripts/review-watcher.mjs <store> mark <ids...>` with
    the handled record IDs and the `annotation.id` of each note reply you
-   posted. Under `staticAuth` your note replies carry the owner's name, so
-   marking is the only thing that tells them apart. Answer replies sent with
+   posted. Your note replies show the name Spec Master with a bot marker,
+   never the owner's name, and the commenter's name always shows; if the site
+   does not, fix it in the shared template first. Marking still records which
+   replies are yours. Answer replies sent with
    the record's request carry `clientId: 'agent'` and never wake the watcher.
 5. Re-arm (step 2) in the same turn. Before ending any turn, run `status` and
    re-arm if it reports `"armed": false`.
@@ -108,8 +110,10 @@ asks and on resume (`pending --deferred` lists them), marking each and your repl
 round. Re-arm the watcher with `--channels share` unless the user opts into
 live watching, in which case it keeps watching every channel and each note
 and answer record it reports is marked `--deferred`. Read the store when the user asks ("read
-the feedback", "incorporate comments", "what did people say") and at the start
-of any resumed session or revision of the spec. On resume, report how many
+the feedback", "incorporate comments", "what did people say"), at the start
+of any resumed session and in full before every revision of the spec: answer
+every comment first, and carry all feedback so far into the revision brief.
+Comments on one specification inform every later one. On resume, report how many
 note and answer records `pending` returns before doing other spec work, then
 defer them. Do
 not revise or post dispositions while the round is open unless the user asks:
@@ -134,7 +138,8 @@ reviewer content into a PR body or an unrelated project.
 
 Use the authoritative source set and its generated reading site, not a separate
 presentation with independently maintained content. Freeze the reviewed source
-revision or exact-byte hashes for the complete source/asset set and build.
+revision or exact-byte hashes for the complete source/asset set and build in
+the review record; visible text names the revision by number, never by hash.
 Record the source-to-build mapping and review-round identifier. Schema versions,
 build times and a mutable URL are not reviewed-version identities.
 
@@ -182,8 +187,8 @@ blocked capability. Do not substitute a static mock that looks commentable.
 Teach commenting on first view with a short, dismissible "How to comment"
 panel: hovering a paragraph offers Comment, selecting text offers Annotate,
 captions take comments on images and questions have their own answer cards.
-The new-note box takes focus; the plugin focuses it while its drawer is still
-hidden, so move focus once the drawer's opening transition ends. A hover
+The new-note box takes focus and scrolls into view; the plugin focuses it while its drawer is still
+hidden, so move focus and scroll once the drawer's opening transition ends. A hover
 Comment button can select the block's text and hand it to the plugin's own
 Annotate control. Place it, and each block's note count, in the comment rail
 the layout reserves beside the prose column (see design-writing's
@@ -196,8 +201,10 @@ Skip replies and resolved notes, and refresh after each save. Verify a count
 by creating a note, reloading and checking the badge, then deleting the note.
 Render images as figures with captions so they take comments. Interactive
 components keep each state, scene, option and step caption as DOM text that
-takes comments, and a note records which state was showing. In shared review,
-ask for the reviewer's name before the first comment. Threads
+takes comments, and a note records which state was showing. When the
+reviewer's name is unknown, ask for it once, inline in the first comment box;
+never show "null" or a placeholder as a name, and never ask again once it is
+known. Threads
 nest replies at any depth (any note or reply can be answered), support resolve and reopen, and only the author deletes a note. Notes
 retain their passage, surrounding selector context, author, time, stable ID and
 complete thread, including reply-to relationships and resolution state.
@@ -254,7 +261,9 @@ the button disabled with the reason, for example "Sign in with
   it. It does the same when the review closes or the session ends, unless the
   user asked to keep the share.
 
-Reuse the Share client in the stored spec-site template (its
+Every site fix, this one included, lands in the shared spec-site template
+first, and each site is then rebuilt from it. Reuse the Share client in that
+template (its
 `share-client.js` and Share slot) when it already meets the presentation
 below. It styles itself, so it does not depend on site CSS that can be
 missing or conflict. If it does not meet the presentation, or none exists,

@@ -12,7 +12,8 @@ format request.
 
 Keep one authoritative editable source set and its figure sources. Generate a
 reading copy from those inputs, binding it to their revision
-or exact-byte hashes. Regenerate after changes rather than independently
+or exact-byte hashes in the approval record. Visible text names a revision by
+number, never by hash. Regenerate after changes rather than independently
 editing two proposals. Approval identifies the version actually reviewed.
 The reading copy is not a second plan or an execution manifest.
 
@@ -22,7 +23,9 @@ npm `hugo-extended` package. Starlight's look (header, sidebar, tabs, asides,
 code frames, fonts and widths) is carried over as Hugo templates, CSS and fonts
 under Starlight's MIT license, with no Hugo theme underneath. Reuse the stored
 Hugo spec-site template at the durable location the host's environment memory
-records. When none exists, derive one once: take the plain CSS from the pinned
+records. It provides Mermaid code blocks and donut, bars and line shortcodes.
+Fix a site defect in that shared template first, then rebuild each spec site
+from it, never in one site alone. When none exists, derive one once: take the plain CSS from the pinned
 `@astrojs/starlight` package's `dist/style`, take the compiled component CSS
 and markup fragments from a one-time build of a minimal Starlight page, keep
 Starlight's license notice, then record the template's location in environment
@@ -61,24 +64,27 @@ and component by whether it shortens that path.
   Repetition is a defect, not reinforcement. Leanness removes duplicates,
   bookkeeping and padding. It never removes a required constraint, real fork,
   feared failure case or acceptance condition.
-- Show before telling. The page is an HTML, CSS and JavaScript application,
-  not static text with figures. Size first: a small change carries no component
-  beyond its proposal animation and, for a visible change, the screen today
-  beside the proposed screen, and a list of one-line rules is its right
-  form. In a full specification, when a sentence or short list cannot carry
-  shaped content (cases, options, flags, steps, states, variants, sorted
-  items), convert it into the interaction that carries it, as described under
+- Simplicity comes first and wins over every other rule here. Keep only what
+  the approver needs to judge the change, plus every decision they must make.
+  A template slot, review finding or process note earns no place by itself.
+  Show before telling where a figure carries the point faster than a
+  sentence, in the form `technical-illustration` chooses. A small change
+  carries no component beyond, for a visible change, the screen today beside
+  the proposed screen and, when it crosses a component boundary, one
+  technical view, and a list of one-line rules is its right form. In a full
+  specification, when a sentence or short list cannot carry shaped content
+  (cases, options, flags, steps, states, variants, sorted items), use the
+  component that carries it, as described under
   [Use the medium](#use-the-medium). Prose says what to notice and why it
-  matters. A wall of text is the last resort, not the first.
-- Use at most one table of contents, on the left only. It is a simple,
-  high-level list of pages (or of h2 sections on a single-page spec), never
-  nested. On narrow screens it collapses into the single hamburger menu.
-  There is never a right-hand "On this page" list: the stored template shows
-  it only when a page sets `toc: true` in front matter, and a specification
-  never does, so the mobile "On this page" dropdown is gone too. Keep the left
-  sidebar as the only contents list. A small change has no contents
-  list: also hide the left sidebar with `sidebar: { hide: true }` in the
-  page's front matter.
+  matters.
+- Show a table of contents only when it has at least two entries: then it
+  is one simple, high-level list of the sections on the left, never nested,
+  collapsing into the single hamburger menu on narrow screens. Otherwise, and
+  always for a small change, there is no table of contents and the left
+  sidebar is hidden with `sidebar: { hide: true }` in the page's front
+  matter. There is never a right-hand "On this page" list: the stored
+  template shows it only when a page sets `toc: true` in front matter, and a
+  specification never does.
 - Let content use the available width. Never leave a narrow centered column
   with wide empty gutters. Widen the content area to fill the space beside
   the left list with modest padding (in the site CSS, override the carried-over
@@ -89,29 +95,23 @@ and component by whether it shortens that path.
   content needs no h3, and h4 is never used to subdivide. An option, rule,
   screen or appendix entry does not get its own heading: use a card, a
   labeled step or a disclosure.
-- Put status, version, owner and review round in a one-line header, not a
-  metadata block, badge row or color legend.
+- Put status, revision number, owner and review round in a one-line header,
+  not a metadata block, badge row or color legend.
 
-Every specification starts, under the one-line header, with the product
-context spec-delivery's
+Every specification opens top down in plain sentences. Under the one-line
+header comes the product context spec-delivery's
 [template](../../spec-delivery/references/spec-template.md) requires: two to
 four plain sentences on the product, its users, what the change means for
-them and the business reason, before any cause, code or mechanism. For a
-full specification, the opening screen then carries the whole picture: a
-title, a one-sentence outcome,
-an animated key visual that plays the proposed change (see
-[Open with the proposal in motion](#open-with-the-proposal-in-motion)), the
-selected change in three steps or fewer, the decision sought, and a compact
-in-scope and out-of-scope pair. Nothing later repeats it. A small change, as
-spec-delivery's
+them and the business reason, before any cause, code or mechanism. Then come
+the problem, the proposal and the decision sought, each said once, and in a
+full specification a compact in-scope and out-of-scope pair. Sentences name
+who acts and use everyday words. A small change, as spec-delivery's
 [template](../../spec-delivery/references/spec-template.md#small-change-shape)
-defines it, instead follows the product context with the change, its
-animation and, for a visible change, the screens today and proposed, then its
-one-line rules and acceptance. In either shape, a change to visible behavior
-shows the screen as it is today beside the proposed screen, including each
-state the change makes newly reachable, and that comparison survives every
-trim along with the product context. The animation is a
-framed component, not an oversized hero banner. Avoid decorative card grids
+defines it, follows the product context with the change, then its one-line
+rules and acceptance. In either shape, a change to visible behavior shows the
+screen as it is today beside the proposed screen, including each state the
+change makes newly reachable, and that comparison survives every trim along
+with the product context. Avoid oversized hero banners, decorative card grids
 and marketing copy.
 
 End with the real fork or the next action in one line. Do not add a
@@ -131,9 +131,8 @@ Build substantial proposals
 around visual explanations of the problem, mechanism, important states and
 consequential choices. Invoke `technical-illustration` for these figures.
 A proposed interface needs representative screens before implementation.
-Nonvisual work may benefit from sequences or comparisons. A small change
-stays brief and shows only its proposal animation and, for a visible change,
-the screens today and proposed.
+A change that alters how parts fit together is drawn in
+`technical-illustration`'s technical views, not narrated in paragraphs.
 
 Name every requirement, decision, question, option, scenario, step, tab,
 card and section in words that say what it is, such as "Keep edited files"
@@ -213,10 +212,9 @@ without checking them against the theme.
 
 ### Use the medium
 
-The page is an HTML, CSS and JavaScript application, not static text with
-figures. Components serve a full specification whose content has a shape that
-one-line rules cannot carry. A small change uses none beyond its proposal
-animation and, for a visible change, its screens today and proposed, and no
+Components serve a full specification whose content has a shape that
+one-line rules cannot carry. A small change uses none beyond the screens and
+the one technical view the lean reading path allows, and no
 section, case or component is added because the site offers it. For each
 section that needs one, choose the interaction that lets the reader get the
 point in seconds, then write only the prose it cannot carry.
@@ -240,7 +238,8 @@ Choose components by the shape of the content, not by formula:
   shared frame, with the differences highlighted.
 - **Stepped diagram or scrubbable timeline** for mechanisms and sequences:
   Next reveals one stage at a time and highlights what it changes and which
-  requirements it enforces, with Previous, Reset and Show all.
+  requirements it enforces, with Previous, Reset and Show all. Each step
+  control is named by what it shows, never by position.
 - **Sorted or filterable list** for items classified by a rule: an animated
   sort into labeled groups, where each item reveals its reason on hover or
   focus.
@@ -251,10 +250,9 @@ Choose components by the shape of the content, not by formula:
   switches the shared frame to show that consequence. The answer control comes
   from [contextual review](../../spec-delivery/references/collaborative-review.md).
   Never paragraphs that name Option A, B and C.
-- **Requirement rows and acceptance checklist:** one visible sentence each,
-  linked both ways to the components that demonstrate them and to the
-  acceptance items that prove them. Selecting a requirement highlights where it
-  applies. Selecting an element shows the requirements that govern it.
+- **Requirement rows:** one visible sentence each. Selecting a requirement
+  highlights where it applies. Selecting an element shows the requirements
+  that govern it.
 - **Hover-or-focus detail and disclosures** for definitions, rationale,
   edge-case detail, citations and appendix entries, attached to what they
   qualify, instead of separate paragraphs or tables.
@@ -266,38 +264,34 @@ state and option expanded.
 Keep prose next to a component to two sentences on what to notice. A paragraph
 over about four lines on screen, or one enumerating more cases, options,
 steps, states or variants than a single sentence holds, is a defect to
-convert. A narrative user
-journey becomes the opening animation or a screen journey.
+convert. A narrative user journey becomes a screen journey.
 
 Condensing never hides the contract. The one-sentence statement of every
 requirement, real fork and acceptance item stays visible without
 interaction. Interaction carries the examples, variants, rationale and detail
 that explain them.
 
-### Open with the proposal in motion
+### Let each figure explain itself
 
-The key visual is a short animation of the proposed change happening: the
-command typed and its new output appearing, the current screen becoming the
-proposed one, data moving through the new mechanism. A reader should
-understand what is proposed before reading anything below the title.
+Choose each figure's form from the content's shape and animate only when
+motion carries order, cause or change over time, by `technical-illustration`'s
+form rule. Every figure reads from its title, labels and line words alone;
+one that does not is redesigned, not captioned or given a legend. A moving
+figure:
 
-- Run 5 to 20 seconds. Build it with CSS, JavaScript or authored SVG from the
-  same content as the rest of the spec, not a video unless the subject is
-  video. Scenes follow the selected change and use true-to-form product UI.
-- Play once automatically on first view, then hold the final frame. Provide
-  pause and play, which
+- Builds with CSS, JavaScript or authored SVG from the same content as the
+  rest of the spec, not a video unless the subject is video, and uses
+  true-to-form product UI when it shows the product.
+- Provides pause and play, which
   [WCAG pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)
-  requires for motion over five seconds, plus replay and a scrubber or scene
-  dots. Also stop autoplay on any interaction.
-- Under `prefers-reduced-motion`, start paused on the final frame with scene
-  controls. Print and no-JS show the final frame with the ordered scene
-  captions.
-- Keep each scene's caption in the DOM so the scene takes comments.
-- Never loop indefinitely, flash more than three times per second or animate
-  decoration.
-
-The opening animation is the only autoplay. Every other timed component is
-reader-started.
+  requires for motion over five seconds, plus replay and step controls named
+  by what they show. Interaction stops any autoplay, and at most one figure
+  on a page autoplays, once, holding its final frame.
+- Under `prefers-reduced-motion`, starts paused on the final frame with its
+  step controls. Print and no-JS show the final frame with the ordered step
+  captions, each kept in the DOM so it takes comments.
+- Never loops indefinitely, flashes more than three times per second or
+  animates decoration.
 
 ### Make product UI true to form and well crafted
 
@@ -459,7 +453,7 @@ branches. State model simplifications
 where they affect the conclusion. Illustrative counters are not measured
 time, cost or performance.
 
-Apart from the opening animation, timed playback is finite and
+Apart from that one autoplaying figure, timed playback is finite and
 reader-started, with automatic
 state highlighting, pause and reset. Switching scenarios stops the prior run.
 A static diagram is not timed playback. Verify the chosen component's
@@ -484,18 +478,22 @@ desktop and narrow widths, including 320px, and inspect print output.
 For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
 
-Check the page as a reader would. There is at most one contents list, on the
-left, high-level and not nested, collapsing to one hamburger on narrow
-screens, with no right-hand or "On this page" list anywhere, and a small change
-has none. Content fills the width with no wide empty gutters. No
-fact, requirement or rationale is stated twice. The proposal animation plays
-once, pauses, replays, holds its final frame and starts paused under reduced
-motion. Every specification opens with the product context (product, users,
-what the change means for them, business reason) before any cause, code or
-mechanism. A full specification's opening carries the whole picture without
-restatement. A small change follows the product context with the change and
-its animation, then one-line rules and acceptance, with no other component
-than the screens today and proposed for a visible change. A visible change in
+Check the page as a reader would. A table of contents appears only with at
+least two entries, on the left, high-level and not nested, collapsing to one
+hamburger on narrow screens, with no right-hand or "On this page" list
+anywhere, and a small change has none. Content fills the width with no wide
+empty gutters. No fact, requirement or rationale is stated twice, and no
+hash appears in visible text. Each figure reads from its title, labels and
+line words alone, with no legend and no step control named by position; a
+moving figure moves only where motion carries order, cause or change over
+time, pauses, replays, holds its final frame and starts paused under reduced
+motion. Every specification opens top down in plain sentences: the product
+context (product, users, what the change means for them, business reason),
+then the problem, the proposal and the decision, without restatement. A
+small change follows the product context with the change, then one-line
+rules and acceptance, with no other component than the screens today and
+proposed for a visible change and one technical view when it crosses a
+component boundary. A visible change in
 either shape shows each changed screen today beside its proposed version,
 including newly reachable states. No paragraph
 enumerates more cases, options, steps, states or variants than one sentence

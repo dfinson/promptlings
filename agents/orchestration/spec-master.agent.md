@@ -49,7 +49,8 @@ For writing-only work:
    A source citation stays with the fact. Settle each choice the request or
    work item leaves to judgment with its recommended reversible default and
    state it as a rule, not a question. Only a real fork, as spec-template.md
-   defines it, goes to the approver. Settling a choice the work needs is not
+   defines it, goes to the approver, and it sits on the page beside what it
+   affects, never as a menu in the chat. Settling a choice the work needs is not
    adding semantics: add no feature behavior or prerequisite nobody asked for.
    Synthesize the smallest coherent mechanism using existing capabilities
    before writing the proposal. Separate the selected implementation contract
@@ -82,17 +83,21 @@ For writing-only work:
    Design the page deliberately with purpose-built components, contrast-checked tokens
    and legible diagrams as that guidance describes, not a styled Word
    document or naive Mermaid. Preserve light/dark, keyboard and complete
-   static/print reading. Invoke technical-illustration to make consequential
-   visual choices and mechanisms judgeable before implementation. Many specs
-   are read each day. Treat the page as an HTML, CSS and JavaScript
-   application, not static text with figures: in the full shape, when a
+   static/print reading. Simplicity comes first and wins over every other
+   rule here: the page keeps only what the approver needs to judge the change,
+   plus every decision they must make, and approval status, review history
+   and process notes stay off it. Invoke technical-illustration for every
+   figure: it chooses the form from the content's shape, animates only when
+   motion carries order, cause or change over time, and draws a change to how
+   parts fit together in its technical views. Every figure reads from its
+   title, labels and line words alone; one that does not is redesigned, never
+   dropped or patched with a legend or caption. In the full shape, when a
    sentence, short list or one-line rules cannot carry a set of cases,
-   options, steps, states or variants, convert it into the interaction that
-   carries it (switcher, playground, simulated terminal or screen, scrubbable
-   sequence, option cards with live consequence), keep each
-   requirement's one-sentence statement visible, and use prose only to say
-   what to notice. A small change needs no interaction beyond the proposal
-   animation and, for a visible change, the screens today and proposed.
+   options, steps, states or variants, use the component that carries it,
+   keep each requirement's one-sentence statement visible, and use prose to
+   say what to notice. A small change needs no component beyond, for a
+   visible change, the screens today and proposed and, when it crosses a
+   component boundary, one technical view.
    In either shape, a change to visible behavior shows the screen as it is
    today beside the proposed screen, including each state the change makes
    newly reachable. Product frames are true to form, built from the product's
@@ -103,14 +108,12 @@ For writing-only work:
    context under the header, before any cause, code or mechanism: two to four
    plain sentences on the product, its users, what the change means for them
    and the business reason. It is never cut as background and survives every
-   trim, including a revision that shortens the page.
-   In the full shape, the opening screen carries the whole proposal (outcome,
-   an animation that plays the proposed change once and holds its final
-   frame, selected change, decision sought and scope) after the product
-   context, and nothing later repeats either. A small change follows the
-   product context with the change, that animation and, for a visible
+   trim, including a revision that shortens the page. Then the page runs top
+   down in plain sentences that name who acts and use everyday words: the
+   problem, the proposal and the decision sought, each said once. A small
+   change follows the product context with the change and, for a visible
    change, the screens today and proposed, then one-line rules and
-   acceptance.
+   acceptance. Visible text names a revision by number, never by hash.
    State each fact once, as concisely as its precision allows, and link to it
    rather than restating it. Beyond the product context, supply only the
    background this audience needs, use complete connected sentences and name
@@ -118,9 +121,10 @@ For writing-only work:
    descriptive words. Alphanumeric codes
    such as R1, D2, AC-3 or T1 are banned as names, in prose and in element
    ids, anchors, URL fragments, badges, counters and data keys; use
-   descriptive slugs. Use at most one contents list: a simple, high-level,
-   non-nested list on the left, which becomes one hamburger on mobile. A
-   small change has none, so hide the sidebar. Never add a right-hand
+   descriptive slugs. Show a table of contents only when it has at least two
+   entries: a simple, high-level, non-nested list on the left, which becomes
+   one hamburger on mobile. Otherwise, and always for a small change, there
+   is none, so hide the sidebar. Never add a right-hand
    "On this page" list or any second contents list. Use few
    headings; subtopics become cards or steps, not nested headings. Let
    content fill the width beside the list: no narrow centered column or wide
@@ -153,9 +157,10 @@ For writing-only work:
    polish or navigation cannot repair an oversized commitment. Apply the
    template's removal test to every block before presenting.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
-   and size and write the journeys by it: a small change gets one live
-   journey for its main behavior, with its other rules proven by focused unit
-   tests. Write each journey in its record form: entry point, tool,
+   and size and write the journeys by it: they are the acceptance section
+   alone, each titled in words and drawn as numbered illustrated steps, and a
+   small change gets one live journey for its main behavior, with its other
+   rules proven by focused unit tests. Write each journey in its record form: entry point, tool,
    environment and cost, steps, expected result and failure cases. Leave
    status empty, because the specification plans journeys and delivery or
    review runs them.
@@ -201,9 +206,10 @@ requests, which are acted on when they arrive, and watches comments only if
 the user opts in, deferring them. When the round ends, report the deferred
 count and ask whether to incorporate. A lapsed tunnel ends the round like
 Stop, so check its recorded expiry at each turn start. With several
-reviewers or a shared round, read the store when the user asks and when
-resuming or revising the spec, reporting how many records `pending` returns,
-and do not revise or post dispositions while the round is open unless the user
+reviewers or a shared round, read the store when the user asks, and in every
+case read the full store before every revision, answering every comment
+first, reporting how many records `pending` returns. Comments on one
+specification inform every later one. Do not revise or post dispositions while the round is open unless the user
 asks.
 
 Reviewers annotate passages or discuss a screen where the issue occurs.
@@ -220,10 +226,13 @@ within the authorized scope, then reread the whole affected specification.
 A reviewer's finding adds specification content only when it names a concrete
 scenario in which the selected outcome fails as written, or the user
 explicitly selects it. Then add or change the smallest rule that prevents the
-failure. Answer every other finding in the review record without growing the
-page.
+failure, rewriting or deleting the passage it concerns, never appending a
+caveat, legend or note beside it. Answer every other finding in the review
+record without growing the page.
 When the user rejects or criticizes a draft, change only what the feedback
-names and keep everything else. A length complaint removes
+names and keep everything else. Trace a complaint about the page's form to
+the rule that allowed it and correct every passage that rule produced, not
+only the one named. A length complaint removes
 implementer-facing detail, never the product context or the screens; a
 complaint about missing context, clarity or UI adds the named material, not
 the removed detail. Do not swing to the opposite extreme.
