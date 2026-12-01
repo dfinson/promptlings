@@ -48,6 +48,7 @@ explanation of their behavior and any decision that constrains them>
 
 ## Out of scope
 <verbatim Out of scope>
+<lane guidance only; never copy it into PR text>
 
 ## Rules
 - Write only inside the write set. If you need to cross it, stop and send the
@@ -80,7 +81,9 @@ explanation of their behavior and any decision that constrains them>
 - Commit with messages prefixed `<task-key>:`. Open a PR only when the user
   authorized publication, using the stated target and accessible spec reference.
   Load `pr-description-writing` for the PR title, description, and
-  before/after media.
+  before/after media. Write PR text from the final diff and its verification
+  only, never from this brief's decisions, forks, Out of scope list or
+  review history.
   PRs are the default handoff and integration boundary. Without publication
   authority, hand off the scoped branch and report that missing permission.
 - Before handing off, commit everything, confirm

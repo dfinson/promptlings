@@ -9,6 +9,8 @@ description: Draft or update a pull request title and description using plain pr
 
 A reviewer opens the PR and understands what changed for the people who use the software, sees it working, and knows what to check. The title and description are written for humans. They are not a log of the agent's work.
 
+A PR description contains only what changed, why, how it was verified and the visuals. It never describes how agents produced the change.
+
 Describe the final change against this PR's target, not its development history or authoring-time status. Include a fact only when it helps the reader understand, evaluate, or adopt that change. Evidence gathered for a handoff is not automatically description content.
 
 This skill owns PR text and the media that goes in it. Code changes, review, and publication authority stay with their existing owners. Creating a PR the user asked for authorizes publishing its description. It does not authorize merging.
@@ -27,11 +29,13 @@ Where these say nothing, use the defaults below. A template or instruction wins 
 Read the full diff against the actual PR target, the commit messages, the linked issue or work item, and the results of checks that ran. Establish:
 
 - What a user, caller, or operator can now do or will now see differently.
-- What deliberately stays the same where compatibility matters, including stored data, public contracts, configuration, and migration requirements.
+- Why the change works as it does, including any choice that matters to the reviewer.
 - Which executed tests or manual checks demonstrate the changed behavior, and what they establish.
-- Anything the reviewer needs to decide or act on about the change itself: a tradeoff, a rollout step, a product limitation.
+- Any action the reviewer must take or limitation of the change itself, such as a rollout step or a product limitation.
 
 Every claim in the description must trace to the diff, a check that ran, or the linked requirement. Leave out what you cannot support instead of guessing.
+
+Write PR text from the final diff and its verification only. A specification's decisions, forks, out-of-scope list and review history, and a handoff's or lane brief's notes, are not description content.
 
 ## 3. Show the change
 
@@ -45,7 +49,7 @@ beside the behavior it explains, with a clear caption and accessible text.
 Keep the result and its significance in readable prose rather than turning
 paragraphs into images or adding a gallery above a text wall.
 
-- **User-visible change** (screens, rendered documents, exports, emails, CLI output, multi-step flows): capture before/after screenshots from real builds of the base and head revisions. Use the same data, viewport, and steps for both so the only difference is the change. For a flow, capture the step that changed in both builds. Pair them side by side or one after the other, each with a one-line caption saying what to look at.
+- **User-visible change** (screens, rendered documents, exports, emails, CLI output, multi-step flows): capture before/after screenshots from real builds of the base and head revisions. Use the same data, viewport, and steps for both so the only difference is the change. For a flow, capture the step that changed in both builds. Pair them side by side, each with a one-line caption saying what to look at. When before and after videos exist, they replace the screenshots: put the two videos side by side in one table with a caption under each, and include no screenshots.
 - **Behavior without a screen** (APIs, data handling, jobs, libraries): show one concrete before/after example as text, such as input and output, a request and response, or a log line, in a fenced code block.
 - **Mechanical change** (refactor, rename, dependency bump, CI): media is not needed. Say what stays identical and how that was confirmed.
 
@@ -76,13 +80,11 @@ Keep it to one line. No trailing period, emoji, or `WIP` unless the repository u
 
 Load `reasoning-first-writing` and apply it. Then follow this shape unless the template defines another:
 
-1. **Opening.** One or two short paragraphs: what someone can now do or see, and why it matters. Use concrete examples from the actual change, quoting real labels, values, or messages, for example: two columns used to read out as "Edit Plan charge, Alex"; each now reads as its own heading.
-2. **Media.** The screenshots, video, or example from step 3, placed right after the opening.
+1. **Opening.** One or two short paragraphs: what someone can now do or see, and why it matters. A choice that matters to the reviewer belongs here, as part of why the change works as it does. Use concrete examples from the actual change, quoting real labels, values, or messages, for example: two columns used to read out as "Edit Plan charge, Alex"; each now reads as its own heading.
+2. **Media.** The screenshots, videos, or example from step 3, placed right after the opening.
 3. **Separate behavior changes.** When the PR changes several distinct things, list each as a bullet that states the behavior, not the file.
-4. **What stays the same.** Relevant compatibility, stored data, and migration implications in one or two sentences, for example: "Stored tables without merges read and write exactly as before. No migration."
-5. **Behavioral evidence.** When useful, explain what an executed regression test or manual check demonstrates about this change. Distinguish the two. Omit routine check inventories and pass/pending/fail dashboards.
-6. **Reviewer notes.** Only for a decision, product risk, rollout step, or dependency needed to understand or adopt this change. Keep genuine limitations specific without turning them into a readiness report.
-7. **Links.** The issue or work item reference in the form the repository uses, such as `Fixes #123` or `AB#672904`.
+4. **Verification.** How the change was verified: what an executed regression test or manual check demonstrates about this change. Distinguish the two. Omit routine check inventories and pass/pending/fail dashboards. State an action the reviewer must take, such as a rollout step, or a genuine limitation as a plain fact in the body, not in a notes section.
+5. **Links.** The issue or work item reference in the form the repository uses, such as `Fixes #123` or `AB#672904`, and any PR this one depends on.
 
 Scale the description to the change. A one-line fix can be one sentence plus a link. Use headings only when the template has them or the description is long enough that a reader needs to navigate it.
 
@@ -100,8 +102,14 @@ Remove all of the following unless the template or repository instructions requi
 - Promotional or vague words: comprehensive, robust, seamless, enhance, streamline, leverage, various improvements.
 - Hedges and disclaimers: "should work", "hopefully", "I think", "as an AI", "please review carefully".
 - Tool or AI attribution footers, agent session notes, and process narration about how the agent worked.
+- How agents produced the change: consensus, votes or reviewer counts, internal role names such as "Product", and specification, review or design-review history.
+- Decisions, Product decisions or Reviewer notes sections, and decision tables. Fold a choice that matters to the reviewer into why the change works as it does.
+- Lines about what the change does not touch, such as "No API changes", "No migration" or an Out of scope list. A refactor's statement that behavior is unchanged, with how that was confirmed, is its verification and stays.
+- Screenshots when before and after videos exist.
 - Emoji, decorative bold, and a closing recap that repeats the opening.
 - Em dashes.
+
+Leave out any Agent assessment block in every case.
 
 ## Finish
 
