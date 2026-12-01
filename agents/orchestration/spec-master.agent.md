@@ -180,29 +180,31 @@ shared server needs the user's request and follows that reference's access
 rules. Give every locally served site the Share button that reference
 describes, and watch its request folder.
 
-When the user reviews alone on localhost, act on each comment as it arrives:
-arm the attached watcher no later than the server and keep it armed while the
-review is open. It waits recursively on the whole store, so notes and
-question answers both wake it; prove it once with the probe that reference
-describes. Answer "was it saved?" from the store or its APIs, never from the
-page or browser storage. It wakes you, and with it stopped you revise when needed,
-reply, record the comment and your reply in `handled.json` and re-arm, as that
-reference describes. Also read the store against `handled.json` at the start
-of every turn, before acting on the chat message, and confirm the watcher is
-armed before ending any turn. Reply to every new note, thread reply, answer
-reply and explained answer in the turn you read it, including questions that
-need only an answer. If the host cannot wake on an attached process exit,
-keep the per-turn read without the watcher. If the user prefers to batch
-comments, report and defer them each turn and handle them when asked.
+When the user reviews alone on localhost, act on each comment as it arrives.
+Use only the skill's bundled `scripts/review-watcher.mjs`; never write your
+own watcher, poll an API or read the page instead. Probe it once, then run it
+as an attached async shell no later than the server, so its exit wakes you.
+Handle every record it prints, reply on that record's own thread with the
+record's `reply` request (replies nest at any depth), `mark` the handled IDs
+and your note replies' IDs, and re-arm in the same turn. At the start of every turn,
+before acting on the chat message, run `pending` and handle what it returns;
+before ending any turn, run `status` and re-arm if it is not armed. This
+per-turn read also covers a host that does not wake an idle agent on process
+exit. Answer "was it saved?" from the store or its APIs, never from the page
+or browser storage. Reply to every new note, thread reply, answer reply and
+explained answer in the turn you read it, including questions that need only
+an answer. If the user prefers to batch comments, arm with `--channels share`,
+act on share records from `pending` each turn, report and defer its note and
+answer records and handle them when asked.
 Opening a share starts a shared round: the watcher keeps watching share
 requests, which are acted on when they arrive, and watches comments only if
 the user opts in, deferring them. When the round ends, report the deferred
 count and ask whether to incorporate. A lapsed tunnel ends the round like
 Stop, so check its recorded expiry at each turn start. With several
 reviewers or a shared round, read the store when the user asks and when
-resuming or revising the spec, reporting how many notes and answers are in neither list
-of `handled.json`, and do not revise or post dispositions while the round is open unless
-the user asks.
+resuming or revising the spec, reporting how many records `pending` returns,
+and do not revise or post dispositions while the round is open unless the user
+asks.
 
 Reviewers annotate passages or discuss a screen where the issue occurs.
 Question answers use their own option or discussion UI, not manufactured

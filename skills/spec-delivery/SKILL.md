@@ -11,7 +11,9 @@ For specification-only requests, use design-writing and
 `references/spec-template.md`, then stop at a human-reviewable specification
 and any requested review cycle. Load `references/collaborative-review.md` for
 every human specification site: commenting is always on, and sharing or
-feedback incorporation follows its contract.
+feedback incorporation follows its contract. Watch for feedback only with the
+bundled `scripts/review-watcher.mjs` as that reference describes; never write
+your own watcher.
 Before reviewing a specification's content or requesting its approval, check
 its artifact contract. The required format is a Markdown source set with Hugo
 shortcodes, built by Hugo with Starlight's look carried over, as design-writing's
