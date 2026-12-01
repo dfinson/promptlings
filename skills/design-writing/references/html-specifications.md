@@ -383,7 +383,9 @@ maintained exporter, new app or repository-owned scripts.
   and touch. It never sits inline with text, overlaps it or floats over a
   figure. Blocks with notes show their marker without hover, and the open
   thread appears in the drawer or beside the block without shifting the
-  reading column. Wide figures and product frames keep a rail position at
+  reading column. Threads nest: every note and reply has its own Reply
+  control, and a reply indents under the note it answers, flattening only past
+  a readable depth. Wide figures and product frames keep a rail position at
   their caption. On narrow screens the rail collapses into an in-flow control
   under each block. A table whose rows carry comment controls stacks or wraps
   its cells on narrow screens rather than scrolling sideways, so no control
