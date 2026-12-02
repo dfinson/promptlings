@@ -340,8 +340,9 @@ motion, never unstyled defaults.
 
 Naive Mermaid is not acceptable: the default theme, automatic layout with
 crossing edges, dozens of nodes, unlabeled arrows and low-contrast labels.
-Invoke `technical-illustration` for consequential figures and prefer authored
-SVG when spatial layout carries meaning. If Mermaid is used, map its theme to
+Invoke `technical-illustration` for consequential figures. Use the template's
+Mermaid blocks and chart shortcodes whenever they can draw the figure, and
+author SVG only for one they cannot draw. If Mermaid is used, map its theme to
 the site tokens in both appearances, label edges with their meaning and keep
 each view readable at delivery size. Split or step-reveal a diagram rather than
 adding nodes. Inspect the rendered result, not the source. A diagram that needs

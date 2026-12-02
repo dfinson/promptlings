@@ -166,7 +166,9 @@ For writing-only work:
    confirm the review panel and journeys come from the shared template's
    components rather than hand-written replacements, no slug, status or
    revision line, hash, path, inline code or command line appears in
-   readable text, no paragraph introduces or trails a list or section, and
+   readable text (a public contract the reader approves sits in a code
+   frame), no paragraph other than the closing line introduces or trails a
+   list or section, and
    at 320 CSS px no figure forces
    page-level sideways scrolling. Confirm each figure the template's Mermaid
    blocks or chart shortcodes can draw uses them, not hand-drawn SVG or a

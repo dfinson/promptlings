@@ -37,7 +37,8 @@ sentences that name who acts and use everyday words, state the reported
 problem, the proposal and the decision sought, before design detail. Name
 revisions by number; a hash never appears in visible text. Name commands,
 agents, files and settings in words: visible text carries no inline code,
-path, function name or command line. Omit empty
+path, function name or command line, except a public contract the reader
+approves, shown in a code frame. Omit empty
 decision sections and a changelog for a new draft rather than inventing
 content to fill the template.
 
