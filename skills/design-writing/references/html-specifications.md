@@ -24,11 +24,13 @@ code frames, fonts and widths) is carried over as Hugo templates, CSS and fonts
 under Starlight's MIT license, with no Hugo theme underneath. Reuse the stored
 Hugo spec-site template at the durable location the host's environment memory
 records. It provides Mermaid code blocks and donut, bars and line shortcodes.
-After copying the stored template, apply this skill's bundled
-`assets/adaptive-review` overlay as its README describes, then build. The overlay
-is the shared source for adaptive reading, local comment placement, section
-widths and the first-visit tutorial. Update that shared source for those fixes,
-not an individual site copy. Rebuild older sites deliberately; never change a
+Use the [adaptive review authoring guidance](../assets/adaptive-review/README.md)
+for the reading scale, local comment placement, section widths and first-visit
+tutorial. It supplies procedures and static tutorial resources, not a copy-only
+runtime correction. Make necessary production changes through the existing
+template clients in the authorized external site workspace, and record its
+working source, build and acceptance evidence. Keep reusable procedures here,
+not executable payloads. Rebuild older sites deliberately; never change another
 running site or reinstall the external template silently.
 When none exists, derive one once: take the plain CSS from the pinned
 `@astrojs/starlight` package's `dist/style`, take the compiled component CSS
@@ -96,7 +98,7 @@ and component by whether it shortens that path.
   Use 1.25rem prose, 1.125rem explanatory cards and at least 1rem secondary
   labels with 1.6 body line height, without shrinking these roles on phones.
   Preserve authentic product-frame type. Adjacent sections resize relatively
-  through the overlay's dividers, arrow keys and Reset widths; they stack when
+  through dividers, arrow keys and Reset widths; they stack when
   their readable minimums no longer fit. Inspect at 2560px as well as 320px
   and at native 200% browser zoom.
 - Use few headings. An h2 marks a reader question worth jumping to. Most

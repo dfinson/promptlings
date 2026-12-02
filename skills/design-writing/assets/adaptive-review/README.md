@@ -1,43 +1,88 @@
-# Adaptive review overlay
+# Adaptive review authoring
 
-Apply this shared correction after copying the stored Hugo/Starlight review
-template into a new site's external artifact directory. Copy this directory's
-`assets`, `layouts` and `static` contents into the corresponding site directories,
-replacing matching files, then use the template's existing build and review
-server. Apply it again before deliberately rebuilding an older copy. Do not
-alter an already-running site or an installed template as a side effect.
+Use these procedures when building an authorized external Hugo/Starlight review
+site from the stored template. This directory supplies authoring guidance and
+the authentic tutorial GIF and still, not an executable overlay. Copying these
+resources alone does not implement resizing, first-visit memory or comment
+placement. Adapt the existing template clients in the authorized site workspace,
+using its existing build and review server. Keep executable production code
+there, not in this repository or disguised as Markdown or another resource.
 
-This is an overlay, not a second renderer or server. It retains the existing
-annotation client, review client, backend, identity and feedback store.
-It targets the shared template's `custom/head-end.html` hook, carried Starlight
-classes and `initCommentRail({ blocks })` consumer. Keep the existing
-`review-client` shortcode on the page and use `howto` for the tutorial.
-The GIF and still are bundled authentic captures; no runtime CDN is needed.
+Record the working site's source, build, feedback store and acceptance evidence
+in the session record and project memory. Rebuild older sites deliberately;
+never alter another running site or install a shared-template change silently.
 
-The reading canvas centers at a maximum of 90rem, prose uses 1.25rem with
-1.6 line height and a 68-character measure, explanatory cards use 1.125rem,
-and secondary labels use at least 1rem. Captured product frames keep their
-own typography. Comments follow each local reading measure and move below
-the passage when there is too little space beside it.
+## Set the reading scale and local alignment
 
-Existing `.scope`, `.moves`, `.card-grid` and `.op-previews` groups gain
-relative column resizing when adjacent sections fit. A custom grid can use
-`data-resizable-sections`. Give groups descriptive IDs, preserve logical DOM
-order, and do not apply this attribute inside authentic product frames.
-Each section needs 20rem by default, configurable through `--section-min`.
-Dividers support drag and arrow keys, with Shift for a larger step. Reset
-widths clears only that group's saved preference. Narrow layouts stack
-without dividers; wider layouts restore and clamp remembered proportions.
+Center a fluid canvas capped at 90rem, with at least 1rem outside padding.
+Align the title, prose and components to its shared edges. Bound prose near
+68 characters, not the entire canvas. Use 1.25rem prose, 1.125rem explanatory
+cards, at least 1rem secondary labels and 1.6 body line height. At the normal
+16px root these are 20px, 18px and 16px; retain relative units for reader
+preferences and do not shrink those roles on phones. Product frames keep
+their authentic typography.
 
-The single-play GIF appears above the title the first time that browser
-identity visits the page, independent of revision. Commenting help reopens
-it. Close and replay remain keyboard accessible. Reduced motion starts with
-the still until replay is chosen; print and static reading include the still
-and equivalent instructions. Preferences use the existing browser-local review
-identity and normalized page path, never accounts or another service.
-Unavailable storage leaves reading and commenting usable.
+Put each passage's Comment control and stored-note count beside its own first
+line, not at the canvas's far edge. The working layout reserves 4rem for that
+local rail and positions its control about 12px beyond the passage. Below
+32rem of local available width, move it below the passage in reading order.
+Measure available space before subtracting the rail allowance so the layout
+does not oscillate around the threshold. Reposition after section resizing,
+font loading, drawers, tabs and other visibility changes. Hidden passages
+have no stranded controls. Figure controls stay with their captions.
 
-The contents list remains ordinary links on narrow screens. Keep `toc: false`
-to omit the right-hand list, and `sidebar.hide: true` for small changes.
-The overlay does not change Share, tutorial feedback semantics, review
-storage or author identity. Comments remain feedback, not approval.
+## Preserve relative section resizing
+
+Allow adjacent explanatory sections to resize by dragging their divider or
+using its arrow keys. Use a 20rem readable minimum per section by default;
+arrows adjust 10px, or 40px with Shift. Transfer width only between the two
+adjacent sections and keep logical reading order. Give each group a stable,
+descriptive identity and accessible divider labels and width bounds.
+
+Remember relative proportions per existing browser-local review identity,
+normalized page and section group. A revision alone does not reset them.
+Clamp remembered widths to the available space without erasing the wider-screen
+preference. When minimums no longer fit, stack and hide dividers; restore
+proportions when space returns. Ignore collapsed zero-width grid tracks.
+Reset widths clears only that group's preference. Malformed or unavailable
+storage must not prevent usable layout, reading or commenting.
+
+## Teach commenting once without interrupting return visits
+
+Use `static/review-help/commenting-tutorial.gif` and its matching still as local
+resources, not a CDN dependency. Place the compact single-play GIF above the
+title on the first visit by the existing browser-local review identity to
+that normalized page. Do not key first visit by revision, add accounts or
+introduce a tracking service. Mark it seen when shown. Close hides it and
+returns focus to quiet Commenting help; help reopens it and Replay restarts it.
+Keep all controls keyboard accessible.
+
+Reduced motion starts with the still until explicit replay. Failed animation
+falls back to the still. Print, assistive technology and static reading retain
+equivalent instructions: use Comment beside a passage or select text and
+choose Annotate, reply in the thread, and use Anything we missed for general
+discussion. State that feedback is not approval. Keep the overview reachable
+without a repeating instruction section. Storage failure must not block
+reading or commenting, even if first-visit memory cannot persist.
+
+## Check the real site with existing tools
+
+Keep the existing annotation backend, note targets, author identity, feedback
+store, Share flow and nested threads. Use the single Reply control at the
+thread bottom. Read counts from persisted root notes, excluding replies and
+resolved notes. Open the existing composer and focus it after the drawer is
+visible; do not introduce a replacement review panel.
+
+Retain light/dark appearance, visible focus, touch access, static and print
+reading, and theme access on phones. Use ordinary contents links above the
+reading area on narrow screens, never a menu or right-hand contents list.
+Small changes have no contents list.
+
+Use existing browser and shell tools, not new repository scripts or tests.
+Check 2560px, intermediate widths, 320px and native 200% browser zoom for
+document overflow, readable type and nearby controls. Exercise drag, arrows,
+reset, reload, leaving and returning, and narrow-to-wide restoration. Exercise
+first visit, returning visit, help/replay, reduced motion and blocked storage.
+Create a real note and reply, reload and verify persistence and unchanged
+identity through the existing API or store. Keep the actual working source,
+build identities and uninterrupted journey evidence outside Git.

@@ -189,8 +189,10 @@ blocked capability. Do not substitute a static mock that looks commentable.
 
 ## Put feedback where the question occurs
 
-Use design-writing's bundled adaptive-review overlay. Teach commenting with
-its compact single-play GIF above the title, shown once per page and existing
+Follow design-writing's [adaptive review authoring guidance](../../design-writing/assets/adaptive-review/README.md)
+in the authorized external site workspace; its static captures alone do not
+implement the runtime behavior. Teach commenting with a compact single-play
+GIF above the title, shown once per page and existing
 browser-local review identity, not once per revision. Close hides it and quiet
 Commenting help reopens it. Reduced motion starts with its still until explicit
 replay, and equivalent text remains available to assistive technology and print.
