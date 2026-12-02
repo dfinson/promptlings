@@ -107,7 +107,8 @@ including small wording fixes and rewrites the user asks for. Send every draft
 and revision to Spec Master as a subagent (for example `task` with
 `agent_type: "spec-master"`) or as a child session running the `spec-master`
 agent, with the user's request quoted. While the user reviews the served page,
-Spec Master must run as a child session (see the review stage). If Spec Master
+Spec Master runs as a background subagent or a child session, never a blocking
+subagent call (see the review stage). If Spec Master
 cannot run, stop and
 report that, rather than authoring in its place.
 
@@ -191,10 +192,14 @@ grants no product or approval writes and promises no measured savings.
    nonconforming deliverable is a finding that blocks approval. While the
    user reviews, Spec Master watches and replies to comments under that
    reference's storage and ingestion rules. From handing the page to the user
-   until the round ends, run Spec Master as a child session, never a blocking
-   subagent call that would stop you handing over the page, and pass the
-   user's chat to it as a message. It sends each answer back to you as a
-   session message during the hold; relay it to the user at once. Then have
+   until the round ends, run Spec Master as a background subagent or a child
+   session, never a blocking subagent call that would stop you handing over
+   the page, and pass the user's chat to it as a message. A child session
+   sends each answer back as a session message during the hold; relay it to
+   the user at once. A background subagent answers by ending its turn with the
+   hold paused: read the answer as soon as the turn ends, relay it to the user
+   at once, then message the subagent to resume the hold, unless that turn
+   reports the round or review ended. Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`, reading the rendered page at
    wide (about 1800 px) and phone (320 px) widths and checking that a

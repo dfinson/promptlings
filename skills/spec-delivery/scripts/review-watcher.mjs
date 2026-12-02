@@ -9,6 +9,7 @@
 //   node review-watcher.mjs <store> mark <id...> [--deferred]  record IDs (and your reply IDs) as handled or deferred
 //   node review-watcher.mjs <store> status                     report the watcher, the page server and the page's presence state
 //   node review-watcher.mjs <store> stop                       stop this store's watcher, so the page shows away
+//   node review-watcher.mjs <store> pause                      stop it but show replying for 2 minutes, while a background agent's answer is relayed
 //   node review-watcher.mjs <store> probe                      prove change notification on each channel
 //
 // --channels share wakes for share requests and for notes or answers that mention Spec Master.
@@ -47,7 +48,7 @@ const args = process.argv.slice(2);
 const store = args.shift();
 if (!store || store.startsWith('-')) fail('pass the feedback store path first.');
 const root = path.resolve(store);
-const commands = new Set(['pending', 'mark', 'status', 'stop', 'probe']);
+const commands = new Set(['pending', 'mark', 'status', 'stop', 'pause', 'probe']);
 const command = commands.has(args[0]) ? args.shift() : 'wait';
 const flag = (name) => {
 	const at = args.indexOf(name);
@@ -389,7 +390,8 @@ async function status() {
 }
 
 // Ends watching on purpose, for example when Spec Master ends its turn, so the page shows away at once.
-async function stop() {
+// pause ends it the same way but leaves a replying marker, which shows away on its own after REPLYING_MS.
+async function stop(pausing = false) {
 	const marker = path.join(root, MARKER);
 	const info = await readJson(marker);
 	let stopped = false;
@@ -399,8 +401,13 @@ async function stop() {
 			stopped = true;
 		} catch {}
 	}
-	await rm(marker, { force: true });
-	process.stdout.write(`${JSON.stringify({ store: root, stopped, watcher: info ?? null, presence: 'away' }, null, 2)}\n`);
+	if (pausing) {
+		// On POSIX the dying watcher's signal handler removes a marker that still names it, so write only after it exits.
+		for (let waited = 0; stopped && isAlive(info.pid) && waited < 2000; waited += 50) await sleep(50);
+		await atomicWrite(marker, { pid: process.pid, channels: info?.channels ?? watched, state: 'replying', since: new Date().toISOString() });
+	} else await rm(marker, { force: true });
+	const stored = await readJson(marker).catch(() => undefined);
+	process.stdout.write(`${JSON.stringify({ store: root, stopped, watcher: info ?? null, presence: presence(stored) }, null, 2)}\n`);
 }
 
 // Copies each real write pattern: notes and answers rename a temporary file, share requests are written in place.
@@ -453,4 +460,5 @@ else if (command === 'pending') {
 } else if (command === 'mark') await mark();
 else if (command === 'status') await status();
 else if (command === 'stop') await stop();
+else if (command === 'pause') await stop(true);
 else await probe();

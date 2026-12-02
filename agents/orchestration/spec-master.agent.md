@@ -218,13 +218,19 @@ as an attached async shell no later than the server, so its exit wakes you.
 From handing the page over until the user ends the round or steps away, or 30
 minutes pass with no open page asking for news, hold your turn: wait on the
 watcher with a blocking
-read so each comment gets a reply within a minute. When a coordinator relays
-the user's chat during the hold, send your answer to that coordinator with the
-host's session message tool, since output inside a held turn reaches no one
-until the turn ends, then go back to waiting. Handle every record it
+read so each comment gets a reply within a minute. Output inside a held turn
+reaches no one until the turn ends, so when a coordinator relays the user's
+chat during the hold, get the answer out by your route. As a child session,
+send it to that coordinator with the host's session message tool, then go back
+to waiting. As a background subagent, which receives messages only between
+tool calls, wait in blocking reads of about a minute; when a message arrives,
+reply to any waiting records, answer, run `pause` and end the turn with the
+answer, saying the hold is paused. The coordinator relays it and wakes you to
+resume. Handle every record it
 prints, reply on that record's own thread with the record's `reply` request
 (replies nest at any depth), `mark` the handled IDs and your note replies'
-IDs, and re-arm in the same turn. When you end the turn, run `stop`, so the
+IDs, and re-arm in the same turn. When you end the turn other than by that
+`pause`, run `stop`, so the
 page shows you as away rather than watching, and leave the page server running
 so the page still saves notes. Stop the page server only when the user
 explicitly ends or closes the review. At the start of every turn,
