@@ -283,7 +283,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
         if (decision.state === "dispatched") setDecision(decision.id, "received");
         setDecision(decision.id, "applied");
       }
-      set.open_request = null;
+      if (decision?.kind === "retry") set.recovery = JSON.stringify({ ...json(lane.recovery, {}), needs: null, attempts: 0 });
+      else set.open_request = null;
     } else if (report.kind === "ended") {
       set.ended_at = at;
     }
@@ -329,7 +330,11 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const existing = q("SELECT * FROM decisions WHERE key = ?").get(key);
     if (existing) return { ok: true, repeat: true, decision: decisionOut(existing) };
     const open = json(lane.open_request, null);
-    const binds = open?.binds;
+    // A retry answers a recovery that needs the person: it binds to the lane's revision and the recovery attempt it follows.
+    const recovery = json(lane.recovery, null);
+    const binds = kind === "retry"
+      ? (recovery && (recovery.needs === "outside" || (recovery.attempts ?? 0) >= RECOVERY_LIMIT) ? { kind: "retry", revision: lane.revision ?? "none", attempt: recovery.attempts ?? 0 } : null)
+      : open?.binds;
     if (!binds || binds.kind !== kind || String(binds.revision) !== String(revision) || binds.attempt !== attempt
       || (lane.revision != null && String(lane.revision) !== String(revision))) {
       return { ok: false, error: "stale", message: `Stale: the lane is waiting on ${binds ? `${binds.kind} for revision ${binds.revision}, attempt ${binds.attempt}` : "no decision"}, so nothing was sent.` };
@@ -337,7 +342,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const id = randomUUID();
     const at = iso();
     q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, answer, note, source, device, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
-      .run(id, key, laneId, kind, String(revision), attempt, String(answer), note, source, source === "phone" && typeof device === "string" ? device.slice(0, 120) : null, open.seq ?? null, at, at);
+      .run(id, key, laneId, kind, String(revision), attempt, String(answer), note, source, source === "phone" && typeof device === "string" ? device.slice(0, 120) : null, kind === "retry" ? null : open?.seq ?? null, at, at);
     q("INSERT INTO decision_log (decision, state, at) VALUES (?, 'recorded', ?)").run(id, at);
     const row = setDecision(id, "authorized");
     return { ok: true, decision: decisionOut(row) };
@@ -412,6 +417,21 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     feed("restart", null, { at });
   });
 
+  const defer = (laneId, until) => {
+    if (!laneRow(laneId)) return null;
+    const all = meta("deferred") ?? {};
+    const now = clock();
+    for (const [key, value] of Object.entries(all)) if (Date.parse(value) <= now) delete all[key];
+    if (until) all[laneId] = until; else delete all[laneId];
+    meta("deferred", all);
+    feed("lane", laneId, { deferredUntil: until ?? null });
+    return until ?? null;
+  };
+  const deferredUntil = (laneId) => {
+    const until = (meta("deferred") ?? {})[laneId];
+    return until && Date.parse(until) > clock() ? until : null;
+  };
+
   const recordMove = tx(({ item, lane = null, from = null, to, by = "Foreman" }) => {
     const at = iso();
     q("INSERT INTO moves (item, lane, from_state, to_state, by, at) VALUES (?, ?, ?, ?, ?, ?)").run(String(item), lane, from, to, by, at);
@@ -456,7 +476,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   return {
     db, registerLane, report, decide, take, received, setWaiting, connection, observe, vanish, restarted, recordMove,
-    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext,
+    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil,
     feed: (type, laneId, body) => feed(type, laneId, body),
     close: () => db.close(),
   };

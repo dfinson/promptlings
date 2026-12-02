@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
-import { openStore, classify, itemMove, laneStage, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -291,8 +291,47 @@ function lanesView(now = Date.now()) {
       moves: moves.filter((move) => move.lane === lane.id),
       activity: events.filter((event) => event.kind === "subagent").map((event) => ({ at: event.at, who: event.report.who ?? event.report.agent ?? null, what: event.report.what ?? event.report.doing ?? null })),
       recentEvents: events.slice(-30),
+      reviewRequest: facts.phase === "PR open" && !facts.merged ? reviewRequestFor(facts) : null,
     };
   });
+}
+
+// A lane with an open pull request offers a review request to the colleague the lane named, or else a team member who has not reviewed it yet.
+function reviewRequestFor(lane) {
+  const data = lane.data ?? {};
+  const pr = data.pr && typeof data.pr === "object" ? data.pr : { number: data.pr, url: data.prUrl };
+  let colleague = typeof data.reviewer === "string" ? data.reviewer : null;
+  if (!colleague && lane.repo) {
+    const view = collector.get(lane.repo) ?? {};
+    const record = (view.changeRequests ?? []).find((cr) => pr.number !== undefined && String(cr.number) === String(pr.number));
+    const me = String(view.me ?? "").toLowerCase();
+    const done = new Set([...(record?.approvers ?? []), ...(record?.changers ?? [])].map((login) => String(login).toLowerCase()));
+    const member = (view.config?.team?.members ?? []).find((m) => m?.login && String(m.login).toLowerCase() !== me && !done.has(String(m.login).toLowerCase()));
+    colleague = member ? member.name || member.login : null;
+    if (!pr.url && record?.url) pr.url = record.url;
+  }
+  const text = reviewRequest({ colleague, title: pr.number !== undefined && pr.number !== null ? `PR #${pr.number}, ${lane.title}` : lane.title, url: pr.url, summary: typeof data.summary === "string" ? data.summary : null });
+  return text ? { colleague, text } : null;
+}
+
+// The daily update: your saved template filled from what lanes reported and what the tracker plans.
+function updateOf(lanes, now = new Date()) {
+  const day = now.toISOString().slice(0, 10);
+  const today = (at) => typeof at === "string" && at.slice(0, 10) === day;
+  const done = lanes.filter((lane) => today(lane.completedAt)).map((lane) => lane.title);
+  const planned = lanes.filter((lane) => !lane.completedAt && !lane.endedAt && !lane.attention.inbox).map((lane) => `${lane.title} (${lane.phase ?? "starting"})`);
+  let name = "";
+  for (const entry of repos.values()) {
+    const view = entry.status === "ok" ? collector.get(entry.key) : null;
+    if (!view) continue;
+    name ||= String(view.me ?? "");
+    for (const item of view.workItems ?? []) if (item.mine === true && item.inSprint !== false && item.column === "todo") planned.push(`${item.id} ${item.title ?? ""}`.trim());
+  }
+  const waiting = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "dependency").map((lane) => `${lane.title}: ${lane.attention.word}`);
+  const values = { done, planned, waiting, name: store.meta("update-name") ?? name, date: day };
+  const saved = store.meta("update-template");
+  const template = typeof saved === "string" && saved.trim() ? saved : DEFAULT_UPDATE;
+  return { template, defaultTemplate: DEFAULT_UPDATE, saved: template !== DEFAULT_UPDATE, values, text: dailyUpdate(template, values) };
 }
 
 function inboxOf(lanes) {
@@ -302,7 +341,7 @@ function inboxOf(lanes) {
     request: lane.openRequest, recovery: lane.attention.recovery ?? null, escalated: Boolean(lane.attention.escalated),
     notReporting: Boolean(lane.attention.notReporting), cause: lane.attention.cause ?? null, where: lane.attention.where ?? null,
     stoppedWithoutReason: Boolean(lane.attention.stoppedWithoutReason), lastMessage: lane.attention.lastMessage ?? null,
-    attempt: lane.attempt, dependsOn: lane.dependsOn,
+    attempt: lane.attempt, dependsOn: lane.dependsOn, deferredUntil: store.deferredUntil(lane.id),
     decisions: lane.decisions.filter((decision) => !["confirmed"].includes(decision.state)),
   }));
 }
@@ -509,10 +548,13 @@ async function readJson(request, limit) {
 function validateRequest(body) {
   const spec = REQUESTS[body.request];
   if (!spec || !Object.hasOwn(REQUESTS, body.request)) return `Unknown request ${JSON.stringify(body.request)}.`;
-  if (typeof body.repo !== "string" || !KEY.test(body.repo)) return "The repository key is not valid.";
+  // A lane request for a lane in Foreman's store needs no status file; such a lane may have no repository.
+  const stored = spec.lane && typeof body.lane === "string" && LANE_ID.test(body.lane) ? store.lane(body.lane) : null;
+  if (stored && (body.repo === undefined || body.repo === null || body.repo === "")) body.repo = stored.repo ?? "";
+  else if (typeof body.repo !== "string" || !KEY.test(body.repo)) return "The repository key is not valid.";
   // Connect is how a repository gets its first connections, so it may arrive before any status file exists.
-  const entry = repos.get(body.repo);
-  const status = entry?.status === "ok" ? entry.file : body.request === "connect" ? {} : null;
+  const entry = body.repo ? repos.get(body.repo) : null;
+  const status = entry?.status === "ok" ? entry.file : body.request === "connect" || stored ? {} : null;
   if (!status) return `There is no readable status file for ${body.repo}.`;
   const lanes = Array.isArray(status.lanes) ? status.lanes : [];
   if (body.lane !== undefined && body.lane !== null) {
@@ -809,7 +851,7 @@ function headers(type) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*",
   };
 }
 
@@ -821,7 +863,7 @@ function send(response, status, body, type = "application/json; charset=utf-8") 
 // The page's state: the status files and what the collector read, the lanes with their attention, the Inbox and the sidebar footer.
 function pageState() {
   const lanes = lanesView();
-  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), feedId: store.lastFeedId() };
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), feedId: store.lastFeedId() };
 }
 
 // The spend lane's entry point for the card cost line and the Spend view: each lane's harness, session and phase timeline.
@@ -837,6 +879,23 @@ async function pageRoute(path, request, response, target) {
       const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, answer: body.answer, note: typeof body.note === "string" ? body.note.slice(0, MAX_TEXT) : null, source: "pc" });
       const lane = result.decision ? store.lane(result.decision.lane) : null;
       send(response, result.ok ? 200 : result.error === "stale" ? 409 : result.error === "unknown-lane" ? 404 : 403, result.decision ? { ...result, delivery: store.delivery(result.decision, lane) } : result);
+      return;
+    }
+    if (path === "/api/defer") {
+      const minutes = Number(body.minutes);
+      if (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane)) { send(response, 404, { ok: false, error: "No such lane." }); return; }
+      if (!(minutes >= 0 && minutes <= 24 * 60)) { send(response, 400, { ok: false, error: "Defer takes 0 to 1,440 minutes." }); return; }
+      const until = store.defer(body.lane, minutes ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null);
+      send(response, 200, { ok: true, deferredUntil: until });
+      return;
+    }
+    if (path === "/api/update-template") {
+      // Saving null or an empty template returns to the default.
+      if (body.template !== null && typeof body.template !== "string") { send(response, 400, { ok: false, error: "The template must be text." }); return; }
+      if (typeof body.template === "string" && body.template.length > MAX_TEXT * 4) { send(response, 400, { ok: false, error: "The template takes at most 4,000 characters." }); return; }
+      store.meta("update-template", body.template && body.template.trim() ? body.template : null);
+      broadcast("state");
+      send(response, 200, { ok: true, update: updateOf(lanesView()) });
       return;
     }
     if (path === "/api/request") {

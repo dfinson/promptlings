@@ -154,3 +154,38 @@ test("a phone decision names the paired phone and a PC decision names none", (t)
   const other = laneWaitingForApproval(t).store;
   assert.equal(approve(other, { device: "Pixel 9" }).decision.device, null);
 });
+
+test("a retry answers a recovery that needs the person, binds to its attempt, and resets the recovery once applied", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.report({ lane: "core", seq: 3, kind: "phase", phase: "Implement", revision: "r7" });
+  store.report({ lane: "core", seq: 4, kind: "recovery", what: "npm install failed", needs: "outside" });
+  const early = store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 0, answer: "retry", source: "pc" });
+  assert.equal(early.error, "stale");
+  const made = store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 1, answer: "retry", source: "pc" });
+  assert.equal(made.ok, true);
+  const handed = store.take("core");
+  assert.equal(handed.kind, "retry");
+  store.report({ lane: "core", seq: 5, kind: "applied", decision: handed.id });
+  assert.equal(store.decision(handed.id).state, "applied");
+  assert.equal(store.lane("core").recovery.attempts, 0);
+  assert.equal(store.lane("core").recovery.needs, null);
+});
+
+test("a retry is stale while the lane is still recovering on its own", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.report({ lane: "core", seq: 3, kind: "recovery", what: "flaky test" });
+  assert.equal(store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 1, answer: "retry", source: "pc" }).error, "stale");
+});
+
+test("deferring an Inbox item hides it until the time passes, and zero minutes brings it back", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  const until = new Date(now + 60 * 60 * 1000).toISOString();
+  assert.equal(store.defer("core", until), until);
+  assert.equal(store.deferredUntil("core"), until);
+  assert.equal(store.defer("core", null), null);
+  assert.equal(store.deferredUntil("core"), null);
+  store.defer("core", new Date(now + 2000).toISOString());
+  clock(); clock(); clock();
+  assert.equal(store.deferredUntil("core"), null);
+  assert.equal(store.defer("nobody", until), null);
+});

@@ -14,17 +14,21 @@
 <div class="page">
   <aside id="side" class="navbar navbar-vertical navbar-expand-lg d-print-none">
     <div class="container-fluid">
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#side-menu" aria-controls="side-menu" aria-expanded="false" aria-label="Show repositories">
-        <span class="navbar-toggler-icon"></span>
+      <button class="navbar-toggler menu-toggle" id="menu-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#side-menu" aria-controls="side-menu" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span><span id="menu-count" class="badge bg-red text-red-fg" hidden></span>
       </button>
       <a href="#" id="home" class="navbar-brand">
         <img src="/favicon.svg" alt="" width="22" height="22"><span>Foreman</span>
       </a>
       <div id="conn-mobile" class="d-lg-none small"></div>
       <div class="collapse navbar-collapse" id="side-menu">
-        <div class="side-label">Repositories</div>
-        <div id="tabs" class="navbar-nav" role="tablist" aria-orientation="vertical" aria-label="Repositories"></div>
-        <div id="conn" class="side-foot small d-none d-lg-block"></div>
+        <div id="scope-box" class="side-scope" hidden>
+          <label class="side-label" for="scope">Repository</label>
+          <select id="scope" class="form-select form-select-sm" data-key="scope"></select>
+          <div id="scope-needs" class="small mt-1" role="status"></div>
+        </div>
+        <nav id="nav" class="side-nav" aria-label="Pages"></nav>
+        <div id="side-foot" class="side-foot small"></div>
       </div>
     </div>
   </aside>
@@ -43,7 +47,6 @@
           </div>
         </div>
         <div id="refresh-status" class="small text-danger text-md-end mt-1" role="status"></div>
-        <nav class="mt-3 d-print-none" aria-label="Views" hidden><ul id="views" class="nav nav-pills flex-nowrap overflow-auto"></ul></nav>
       </div>
     </div>
     <div class="page-body">
@@ -51,19 +54,7 @@
         <div id="banners"></div>
         <div id="kpis" class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3" role="group" aria-label="Summary"></div>
         <div id="sources" class="card mb-3" role="region" aria-label="Sources" hidden></div>
-        <div id="askcard" class="card mb-3 d-print-none" hidden>
-          <div class="card-body py-3">
-            <form id="ask">
-              <label class="form-label mb-1" for="ask-text">Ask Foreman about this repository</label>
-              <div class="input-group">
-                <textarea id="ask-text" class="form-control" maxlength="1000" rows="1" placeholder="For example: what is blocking the dashboard lane?"></textarea>
-                <button type="submit" class="btn btn-primary" id="ask-send" data-key="req:ask">Send</button>
-              </div>
-              <div id="ask-status" class="small mt-1" role="status"></div>
-            </form>
-          </div>
-        </div>
-        <main id="main" class="row row-cards" role="tabpanel" aria-labelledby="tabs" tabindex="-1"></main>
+        <main id="main" class="row row-cards" aria-labelledby="headline" tabindex="-1"></main>
         <p id="legend" class="small text-secondary d-flex flex-wrap gap-3 mt-4 mb-0"></p>
       </div>
     </div>
@@ -80,16 +71,6 @@
     <button type="button" class="btn-close" id="detail-close" data-key="detail:close" aria-label="Close"></button>
   </div>
   <div id="detail-body" class="offcanvas-body"></div>
-  <div id="lane-askbox" class="border-top p-3" hidden>
-    <form id="lane-ask">
-      <label class="form-label mb-1" for="lane-ask-text">Ask Foreman about this lane</label>
-      <div class="input-group">
-        <textarea id="lane-ask-text" class="form-control" maxlength="1000" rows="1"></textarea>
-        <button type="submit" class="btn btn-primary" id="lane-ask-send" data-key="req:lane-ask">Send</button>
-      </div>
-      <div id="lane-ask-status" class="small mt-1" role="status"></div>
-    </form>
-  </div>
 </div>
 <div id="confirm" class="modal d-print-none" tabindex="-1" aria-labelledby="confirm-title" aria-describedby="confirm-body" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
