@@ -161,13 +161,18 @@ dependency stays unknown rather than being invented.
 
 ### Small-change shape
 
-Each section is a sentence or two, and each rule is one line. A small change
+After the product context, each section is a sentence or two, and each rule
+is one short sentence. A small change
 has no table of contents: leave the right-hand list off as every
 specification does (no `toc: true`), and also hide the left sidebar
 (`sidebar: { hide: true }` in the page's front matter). Its only figures are,
 for a visible change, the screens today and proposed and, when the change
-crosses a component boundary, one technical view. It has no tabs, switchers
-or playgrounds, no design or implementation section and no decision section.
+crosses a component boundary, one technical view. A change with no screen of
+its own has no today-versus-proposed figure and no mock text panels standing
+in for screens: its technical view, when it has one, is a single view that
+labels what is added, changed or removed. It has no
+tabs, switchers or playgrounds, no design or implementation section and no
+decision section.
 
 ```markdown
 # <Meaningful outcome>

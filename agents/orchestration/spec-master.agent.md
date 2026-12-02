@@ -156,6 +156,14 @@ For writing-only work:
    introducing a general framework to verify every opportunity. More visual
    polish or navigation cannot repair an oversized commitment. Apply the
    template's removal test to every block before presenting.
+   Then hold the built page to its shape. For a small change, read the
+   rendered page and confirm each section after the product context is a
+   sentence or two, each rule is one short sentence, the figures are exactly
+   those the small-change shape lists (a change with no screen of its own has
+   no figure but its technical view, and that only when it crosses a
+   component boundary), the How to comment panel shows no storage detail and
+   there is one journey unless the shape's exception applies. Cut a page that
+   fails back to its shape before presenting it.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
    and size and write the journeys by it: they are the acceptance section
    alone, each titled in words and drawn as numbered illustrated steps, and a

@@ -19,7 +19,8 @@ record and project memory. Default to
 documents folder), with `notes\` for annotations and threads, `answers\` for
 question answers and `share\` for share requests and status. Never use the
 build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`. The reading site's
-"How to comment" panel names the review round, and the agent can always find
+"How to comment" panel names the review round, never the store path, its
+expiry or other storage detail, and the agent can always find
 feedback from the recorded store path without asking the user.
 
 The store holds two record channels, and every read covers both. Notes and
