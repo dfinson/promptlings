@@ -204,7 +204,7 @@ Then launch:
   - Copilot CLI: `wt -w 0 new-tab --title "<lane title>" -d <worktree> cmd /c copilot --agent factory --session-id <uuid> -i "<kickoff>"`
   - Claude Code: `wt -w 0 new-tab --title "<lane title>" -d <worktree> cmd /c claude --agent factory --session-id <uuid> "<kickoff>"`
   - npm installs both harnesses as `.cmd` shims, which Windows Terminal cannot start by name, so the tab runs them through `cmd /c`.
-  - Windows Terminal splits its command line on semicolons, so escape each `;` in the title and kickoff as `\;`. Write the kickoff with single quotes only, since `cmd` ends the quoted prompt at any inner double quote.
+  - Windows Terminal splits its command line on semicolons, so escape each `;` in the title and kickoff as `\;`. Write the kickoff as a single line with single quotes only, no `%` and no trailing backslash. `cmd` ends the command at the first line break, so anything after it is lost, including the lane id. It also expands `%NAME%` even inside quotes and ends the quoted prompt at any inner double quote, and a trailing backslash escapes the closing quote.
   - Start the worktree in a folder the harness already trusts. An interactive session waits at its folder trust prompt before it writes anything, so the lane shows as Not reporting.
 - **No session tool and no terminal:** the lane is Prepared. Return its kickoff as in the paragraph above and record it with the state `prepared`.
 

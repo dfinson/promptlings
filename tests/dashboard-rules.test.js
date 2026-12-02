@@ -34,6 +34,23 @@ test("a Copilot lane opens a Windows Terminal tab that runs copilot through cmd 
   assert.equal(command, `wt -w 0 new-tab --title Core -d C:\\work\\core cmd /c copilot --agent factory --session-id ${sessionId} -i "Do the 'core'\\; then hand off"`);
 });
 
+test("a multi-line kickoff becomes one line, so cmd keeps the lane id after the first line break", () => {
+  const { argv, command } = launchCommand({ harness: "copilot-cli", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Take #231.\r\nLane id: core-a.\nReport with the lane tools.\n" });
+  assert.equal(argv.at(-1), "Take #231. Lane id: core-a. Report with the lane tools.");
+  assert.ok(!/[\r\n]/.test(command));
+});
+
+test("a kickoff loses its percent signs, so cmd cannot expand a variable inside the quoted prompt", () => {
+  const { argv } = launchCommand({ harness: "copilot-cli", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Budget 50%PATH% here" });
+  assert.equal(argv.at(-1), "Budget 50 percentPATH percent here");
+});
+
+test("a kickoff loses a trailing backslash, so it cannot escape the closing quote", () => {
+  const { argv, command } = launchCommand({ harness: "claude-code", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Worktree is C:\\repo\\\n" });
+  assert.equal(argv.at(-1), "Worktree is C:\\repo");
+  assert.ok(command.endsWith('"Worktree is C:\\repo"'));
+});
+
 test("a Claude Code lane passes the kickoff as its prompt with no -i, and a resume reuses the same session id", () => {
   const claude = launchCommand({ harness: "claude-code", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Start" }).argv;
   assert.deepEqual(claude.slice(8), ["cmd", "/c", "claude", "--agent", "factory", "--session-id", sessionId, "Start"]);

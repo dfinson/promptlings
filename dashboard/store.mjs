@@ -66,8 +66,11 @@ export function detectHarness({ sessionTool = false, env = {}, terminal = false 
 
 // Windows Terminal splits its command line on semicolons, so they are escaped inside the kickoff.
 const wtArg = (value) => String(value).replace(/;/g, "\\;");
-// The tab runs the harness through cmd, which ends a quoted argument at any inner double quote, so the kickoff keeps single quotes only.
-const promptArg = (value) => wtArg(String(value).replace(/"/g, "'"));
+// The tab runs the harness through cmd, which ends the command at the first line break, expands %NAME% even inside quotes and ends a quoted
+// argument at any inner double quote, and a trailing backslash escapes the closing quote. So the kickoff becomes one line with single quotes,
+// no percent sign and no trailing backslash.
+const promptArg = (value) =>
+  wtArg(String(value).replace(/\r\n|\r|\n/g, " ").replace(/"/g, "'").replace(/%/g, " percent").replace(/^\s+|[\s\\]+$/g, ""));
 const quote = (value) => (/[\s"&|<>^]/.test(value) || value === "" ? `"${String(value).replace(/"/g, '\\"')}"` : String(value));
 
 export function launchCommand({ harness, title, worktree, sessionId, kickoff, resume = false }) {
