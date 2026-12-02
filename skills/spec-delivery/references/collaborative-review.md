@@ -18,9 +18,10 @@ record and project memory. Default to
 `%USERPROFILE%\Documents\spec-reviews\<spec-slug>\` (or the platform's
 documents folder), with `notes\` for annotations and threads, `answers\` for
 question answers and `share\` for share requests and status. Never use the
-build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`. The reading site's
-review record names the review round, and the agent can always find feedback
-from the recorded store path without asking the user.
+build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`.
+The review record names the review round. The commenting tutorial never shows
+that metadata, the store path, its expiry or other storage detail. The agent
+finds feedback from the recorded store path without asking the user.
 
 The store holds two record channels, and every read covers both. Notes and
 their threads are saved by the annotations library under `notes\` (one file
@@ -168,7 +169,11 @@ to a static server for Hugo's `public` output. A single local reviewer uses
 `staticAuth` with the owner's name, so there is no sign-in. Notes are one JSON file per page, keyed by the URL path
 without its trailing slash (the home page is `index`). The API lives under
 `/_annotations`. A reply carries `replyTo` (the thread's root note ID) and
-`inReplyTo` (the note it answers), and the thread renders nested to any depth. Writes
+`inReplyTo` (the note it answers), and the thread renders nested to any depth.
+A reader replies with the single Reply at the bottom of the thread; do not add
+a Reply control to each message. The review panel's layout and controls are
+the user's approved design: a specification run fixes a defect in them in
+the shared template, never changes their design. Writes
 must come from the served origin, so bind and browse on `127.0.0.1`
 consistently rather than mixing in `localhost`. Serve only through this
 server: a leftover preview or static server on the same port answers instead

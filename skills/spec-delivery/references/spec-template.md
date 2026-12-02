@@ -24,7 +24,7 @@ optional experiments and policy choices distinct. A request for comprehensive
 understanding does not select every discovered opportunity for delivery.
 The main reading path must make the referent of "implement it" unmistakable.
 Open every specification, in either shape, with a product context directly
-under the one-line header, before any cause, code or mechanism: two to four
+under the title, before any cause, code or mechanism: two to four
 plain sentences saying what the product is, who uses it, what this change
 means for them and why it matters to the business. Write it for this change
 in the product's own words, without code identifiers or a product tour. It is
@@ -34,8 +34,13 @@ behavior also shows the screen as it is today beside the proposed screen,
 true to form, including each state the change makes newly reachable. That
 comparison survives every trim too, in either shape. Then, top down in plain
 sentences that name who acts and use everyday words, state the reported
-problem, the proposal and the decision sought, before design detail. Name
-revisions by number; a hash never appears in visible text. Omit empty
+problem, the proposal and the decision sought, with any real fork and its
+recommended answer, in the opening, above the first section heading. The
+page does not repeat them in a closing line. Name
+revisions by number; a hash never appears in visible text. Name commands,
+agents, files and settings in words: visible text carries no inline code,
+path, function name or command line, except a public contract the reader
+approves, shown in a code frame. Omit empty
 decision sections and a changelog for a new draft rather than inventing
 content to fill the template.
 
@@ -48,7 +53,11 @@ supportable recommendation and is cheap to change later is a rule.
 
 Describe behavior in product terms. File, module, function and field names,
 per-file change lists, code-path walkthroughs and how values are resolved
-internally belong to delivery and the conversation, not this page. An exact
+internally belong to delivery and the conversation, not this page. So do
+links to source, commits or line ranges and the investigation behind the
+proposal: what was read, measured or could not be reproduced. The page states
+the problem and the change as facts; an uncertainty the approver must weigh
+becomes a rule or a real fork, not narration. An exact
 interface appears only when it is itself what the reader approves: a public
 API, schema or contract that consumers outside the change rely on. A change
 that alters how parts fit together is drawn in `technical-illustration`'s
@@ -101,7 +110,11 @@ the reading site locally with a left-hand table of contents only when it has
 at least two entries (one hamburger on mobile, never a right-hand list, none
 for a small change), full-width content, designed
 components and complete static/print content. An explicitly required offline
-copy needs a verified supported export.
+copy needs a verified supported export. Build from the shared template and use
+its components: the How to comment panel and the acceptance list, with each
+journey as data carrying a readable title and numbered steps. Never hand-write
+a replacement panel, journey list or journey status, and name the review
+round in words ("Review round 1"), never a slug.
 The structure
 below defines the content, not a requirement to deliver raw Markdown or to
 give every part a heading.
@@ -161,18 +174,24 @@ dependency stays unknown rather than being invented.
 
 ### Small-change shape
 
-Each section is a sentence or two, and each rule is one line. A small change
+After the product context, each section is a sentence or two, and each rule
+is one short sentence. A small change
 has no table of contents: leave the right-hand list off as every
 specification does (no `toc: true`), and also hide the left sidebar
 (`sidebar: { hide: true }` in the page's front matter). Its only figures are,
 for a visible change, the screens today and proposed and, when the change
-crosses a component boundary, one technical view. It has no tabs, switchers
-or playgrounds, no design or implementation section and no decision section.
+crosses a component boundary, one technical view. A change with no screen of
+its own has no today-versus-proposed figure and no mock text panels standing
+in for screens: its technical view, when it has one, is a single view that
+labels what is added, changed or removed. It has no
+tabs, switchers or playgrounds, no design or implementation section and no
+decision section.
 
 ```markdown
 # <Meaningful outcome>
 
-<One-line header: status, revision number, owner, review round.>
+<Only the template's Share control sits above the context: no status,
+revision, owner or review-round line.>
 
 <Product context, with no heading of its own: two to four sentences on the
 product, its users, what this change means for them and the business
@@ -190,21 +209,20 @@ each state the change makes newly reachable.
 
 One line per rule, in product terms: the new behavior, each choice settled by
 its recommended default, the existing behaviors a reviewer could fear the
-change breaks, and what the user sees in a newly reachable state. End with
-"Nothing else changes."
+change breaks, and what the user sees in a newly reachable state. No
+paragraph follows the list.
 
 ## Acceptance
 
 One live journey through the real entry point for the main behavior, titled
 in words and drawn as numbered steps in the acceptance-journeys record form,
-with no status until it runs. Then the
-focused unit tests that prove the remaining rules, each named by the rule it
-proves, including the original failure for a bug. Add a journey only for a
-rule that no unit test can observe.
+with no status line; delivery records status in its report. Then a short
+list of the focused unit tests that prove the remaining rules, one line each,
+named by the rule it proves, including the original failure for a bug. Add a
+journey only for a rule that no unit test can observe.
 
-<Close in one line: the real fork with its recommended answer when one
-exists, otherwise the next action. Place a requested catalogue or changelog
-after Acceptance, before this line.>
+<Nothing follows Acceptance except a requested catalogue or changelog. The
+opening already states the decision and any real fork.>
 ```
 
 ### Full shape
@@ -212,7 +230,8 @@ after Acceptance, before this line.>
 ```markdown
 # <Meaningful outcome>
 
-<One-line header: status, revision number, owner, review round.>
+<Only the template's Share control sits above the context: no status,
+revision, owner or review-round line.>
 
 <Product context, with no heading of its own: two to four sentences on the
 product, its users, what this change means for them and the business reason.>
@@ -287,14 +306,13 @@ recipe.
 Acceptance is the end-to-end journeys alone, each in the acceptance-journeys
 record form (entry point, tool, environment and cost, steps, expected result,
 failure cases and evidence), titled in words, drawn as numbered illustrated
-steps and with no status until it runs. Do not repeat the page's rules as
+steps and with no status line; delivery records status in its report. Do not
+repeat the page's rules as
 acceptance cards or codes. Size the set by that skill's rule: one journey per
 changed user-facing flow, with failure and edge rules proven by focused unit
 tests unless only the live path can observe them. Keep planned checks
 distinct from results, and do not let acceptance silently require a new
 coordination, metrics or evidence framework outside the selected change.
-
-<Close in one line with the real fork or next action.>
 
 ## Other opportunities (only when the request asks for a catalogue)
 
@@ -326,7 +344,8 @@ understand and judge, nor leave a requirement, constraint or acceptance
 condition of the selected outcome unstated. Repeating a stated fact does not
 aid understanding. Investigation evidence, implementation detail, edge cases
 no reviewer would fear, a list of unaffected cases, an unrequested catalogue
-and a recap usually fail it. The product context always passes: without it a
+and a recap usually fail it, as does a paragraph that introduces a list or
+section or qualifies it afterwards. The product context always passes: without it a
 reader outside the code cannot judge why the change matters. For a visible
 change, the screens today and proposed always pass too: without them the
 reader cannot see what changes. There is no word

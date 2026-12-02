@@ -103,15 +103,17 @@ and component by whether it shortens that path.
   content needs no h3, and h4 is never used to subdivide. An option, rule,
   screen or appendix entry does not get its own heading: use a card, a
   labeled step or a disclosure.
-- Put status, revision number, owner and review round in a one-line header,
-  not a metadata block, badge row or color legend.
+- Show no status, revision number, owner or review round on the page: not a
+  header line, metadata block, badge row or color legend. The review record
+  and the approval request carry them.
 
-Every specification opens top down in plain sentences. Under the one-line
-header comes the product context spec-delivery's
+Every specification opens top down in plain sentences. Under the title
+comes the product context spec-delivery's
 [template](../../spec-delivery/references/spec-template.md) requires: two to
 four plain sentences on the product, its users, what the change means for
 them and the business reason, before any cause, code or mechanism. Then come
-the problem, the proposal and the decision sought, each said once, and in a
+the problem, the proposal and the decision sought, each said once above the
+first section heading, and in a
 full specification a compact in-scope and out-of-scope pair. Sentences name
 who acts and use everyday words. A small change, as spec-delivery's
 [template](../../spec-delivery/references/spec-template.md#small-change-shape)
@@ -122,9 +124,10 @@ change makes newly reachable, and that comparison survives every trim along
 with the product context. Avoid oversized hero banners, decorative card grids
 and marketing copy.
 
-End with the real fork or the next action in one line. Do not add a
-closing synthesis that restates the opening. Reference material follows as
-cards or disclosures.
+The opening carries the decision and any real fork with its recommended
+answer, so the page ends at acceptance and discussion with no closing line
+or synthesis. A requested catalogue or changelog sits between acceptance and
+the discussion.
 
 Lead with the selected outcome and actual decision sought. Omit redundant
 "not implemented or approved" disclaimers and internal investigation labels.
@@ -347,8 +350,9 @@ motion, never unstyled defaults.
 
 Naive Mermaid is not acceptable: the default theme, automatic layout with
 crossing edges, dozens of nodes, unlabeled arrows and low-contrast labels.
-Invoke `technical-illustration` for consequential figures and prefer authored
-SVG when spatial layout carries meaning. If Mermaid is used, map its theme to
+Invoke `technical-illustration` for consequential figures. Use the template's
+Mermaid blocks and chart shortcodes whenever they can draw the figure, and
+author SVG only for one they cannot draw. If Mermaid is used, map its theme to
 the site tokens in both appearances, label edges with their meaning and keep
 each view readable at delivery size. Split or step-reveal a diagram rather than
 adding nodes. Inspect the rendered result, not the source. A diagram that needs
@@ -385,9 +389,10 @@ maintained exporter, new app or repository-owned scripts.
   and touch. It never sits inline with text, overlaps it or floats over a
   figure. Blocks with notes show their marker without hover, and the open
   thread appears in the drawer or beside the block without shifting the
-  reading column. Threads nest: every note and reply has its own Reply
-  control, and a reply indents under the note it answers, flattening only past
-  a readable depth. Wide figures and product frames keep a rail position at
+  reading column. Threads nest, and a reply indents under the note it answers,
+  flattening only past a readable depth. Use the single Reply control at the
+  bottom of the thread, never a separate Reply control on each message.
+  Wide figures and product frames keep a rail position at
   their caption. On narrow screens the rail collapses into an in-flow control
   under each block. A table whose rows carry comment controls stacks or wraps
   its cells on narrow screens rather than scrolling sideways, so no control

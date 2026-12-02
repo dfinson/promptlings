@@ -249,9 +249,9 @@ Essential behavior and acceptance remain visible outside annotations.
 
 Every intent document begins with a clear top-down overview before its detail
 and closes with the reader's actual decision. A demo/script briefing closes with
-a shorter synthesis of the outcome, approach and commitment. A full visual
-specification opens with the product, problem, proposal and decision, and a bounded
-correction is short enough to need no synthesis, so both close in one line. The framing helps the reader understand and own the proposal, without
+a shorter synthesis of the outcome, approach and commitment. A visual
+specification states the decision and any real fork once, above its first heading,
+and ends at acceptance and the discussion with no close. The framing helps the reader understand and own the proposal, without
 changing verbatim narration or adding boilerplate to routine comments.
 
 Engineering synthesis comes first: select the smallest coherent mechanism
@@ -394,12 +394,15 @@ returns in conversation, and each ensemble first pass builds its own view.
 
 The map also lists the end-to-end journeys the change needs, in the
 `acceptance-journeys` record form with the tool for each (Playwright, a shell,
-HTTP requests or another available tool). Journeys are expensive, so it runs
-them only when the tooling is available and you want them: an explicit
+HTTP requests or another available tool). Required journeys (those the
+approved specification, your request or the change's own claims make
+end-to-end acceptance) always run, with no consent question, and end as
+passed, failed, incomplete or blocked; a change is not ready until each one
+passes. Optional journeys the reviewer adds go through a gate: an explicit
 instruction wins, then a preference recorded in Basic Memory, and with no
-record it asks you once and records the answer. Each journey is reported as
-passed, failed, incomplete or not run, and only a passed journey counts as
-verified. In an ensemble the journeys run once, not once per worker.
+record it asks you once and records the answer. Only optional journeys can be
+reported as not run, and only a passed journey counts as verified. In an
+ensemble the journeys run once, not once per worker.
 
 You can also select Sparring Partner directly for a standalone PR, branch diff,
 or local change review. When Sparring Partner is installed, a global rule makes
