@@ -201,12 +201,14 @@ Then launch:
 
 - **Copilot app:** use the session tool, which creates the worktree, with the lane's agent as the session's agent.
 - **Copilot CLI or Claude Code with Windows Terminal:** create the worktree with `git worktree add` in a folder beside the repository, choose a new UUID as the session id, and open a new tab running the harness command with the Factory agent, that id and the kickoff as the first prompt:
-  - Copilot CLI: `wt -w 0 new-tab --title "<lane title>" -d <worktree> copilot --agent factory --session-id <uuid> -i "<kickoff>"`
-  - Claude Code: `wt -w 0 new-tab --title "<lane title>" -d <worktree> claude --agent factory --session-id <uuid> "<kickoff>"`
-  - Windows Terminal splits its command line on semicolons, so escape each `;` in the title and kickoff as `\;`.
+  - Copilot CLI: `wt -w 0 new-tab --title "<lane title>" -d <worktree> cmd /c copilot --agent factory --session-id <uuid> -i "<kickoff>"`
+  - Claude Code: `wt -w 0 new-tab --title "<lane title>" -d <worktree> cmd /c claude --agent factory --session-id <uuid> "<kickoff>"`
+  - npm installs both harnesses as `.cmd` shims, which Windows Terminal cannot start by name, so the tab runs them through `cmd /c`.
+  - Windows Terminal splits its command line on semicolons, so escape each `;` in the title and kickoff as `\;`. Write the kickoff with single quotes only, since `cmd` ends the quoted prompt at any inner double quote.
+  - Start the worktree in a folder the harness already trusts. An interactive session waits at its folder trust prompt before it writes anything, so the lane shows as Not reporting.
 - **No session tool and no terminal:** the lane is Prepared. Return its kickoff as in the paragraph above and record it with the state `prepared`.
 
-To resume a terminal lane, open a new tab in its worktree with the harness resume command and the same id: `<tool> --agent factory --resume <id>`, where `<tool>` is `copilot` or `claude`. Never start a new session id for a lane that has one.
+To resume a terminal lane, open a new tab in its worktree with the harness resume command and the same id: `cmd /c <tool> --agent factory --resume <id>`, where `<tool>` is `copilot` or `claude`. Never start a new session id for a lane that has one.
 
 Every kickoff gives the lane its lane id (1 to 120 letters, digits, `.`, `_`, `:` or `-`) and tells it to report through the Foreman lane tools under that id. Supporting another harness takes one launch recipe here, plus its MCP registration and history reader in the dashboard.
 

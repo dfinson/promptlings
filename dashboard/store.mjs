@@ -66,18 +66,21 @@ export function detectHarness({ sessionTool = false, env = {}, terminal = false 
 
 // Windows Terminal splits its command line on semicolons, so they are escaped inside the kickoff.
 const wtArg = (value) => String(value).replace(/;/g, "\\;");
+// The tab runs the harness through cmd, which ends a quoted argument at any inner double quote, so the kickoff keeps single quotes only.
+const promptArg = (value) => wtArg(String(value).replace(/"/g, "'"));
 const quote = (value) => (/[\s"&|<>^]/.test(value) || value === "" ? `"${String(value).replace(/"/g, '\\"')}"` : String(value));
 
 export function launchCommand({ harness, title, worktree, sessionId, kickoff, resume = false }) {
   if (!["copilot-cli", "claude-code"].includes(harness)) throw new Error(`No terminal launch recipe for ${harness}.`);
   if (!text(title) || !text(worktree) || !text(sessionId)) throw new Error("A launch needs a title, a worktree and a session id.");
   if (!resume && !text(kickoff)) throw new Error("A new lane needs its kickoff.");
-  const tool = harness === "copilot-cli" ? "copilot" : "claude";
+  // npm installs both harnesses as .cmd shims, which Windows Terminal cannot start on its own, so the tab runs them through cmd.
+  const tool = ["cmd", "/c", harness === "copilot-cli" ? "copilot" : "claude"];
   const run = resume
-    ? [tool, "--agent", "factory", "--resume", sessionId]
+    ? [...tool, "--agent", "factory", "--resume", sessionId]
     : harness === "copilot-cli"
-      ? [tool, "--agent", "factory", "--session-id", sessionId, "-i", wtArg(kickoff)]
-      : [tool, "--agent", "factory", "--session-id", sessionId, wtArg(kickoff)];
+      ? [...tool, "--agent", "factory", "--session-id", sessionId, "-i", promptArg(kickoff)]
+      : [...tool, "--agent", "factory", "--session-id", sessionId, promptArg(kickoff)];
   const argv = ["wt", "-w", "0", "new-tab", "--title", wtArg(title), "-d", worktree, ...run];
   return { argv, command: argv.map(quote).join(" ") };
 }

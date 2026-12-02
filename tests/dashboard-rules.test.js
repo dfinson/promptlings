@@ -28,19 +28,19 @@ test("the harness is detected from the session tool, then Copilot, then Claude C
   assert.match(unknown.missing, /session tool or a terminal/);
 });
 
-test("a Copilot lane opens a Windows Terminal tab with factory, its session id and the kickoff after -i", () => {
-  const { argv, command } = launchCommand({ harness: "copilot-cli", title: "Core", worktree: "C:\\work\\core", sessionId, kickoff: "Do the core; then hand off" });
-  assert.deepEqual(argv, ["wt", "-w", "0", "new-tab", "--title", "Core", "-d", "C:\\work\\core", "copilot", "--agent", "factory", "--session-id", sessionId, "-i", "Do the core\\; then hand off"]);
-  assert.equal(command, `wt -w 0 new-tab --title Core -d C:\\work\\core copilot --agent factory --session-id ${sessionId} -i "Do the core\\; then hand off"`);
+test("a Copilot lane opens a Windows Terminal tab that runs copilot through cmd with factory, its session id and the kickoff after -i", () => {
+  const { argv, command } = launchCommand({ harness: "copilot-cli", title: "Core", worktree: "C:\\work\\core", sessionId, kickoff: 'Do the "core"; then hand off' });
+  assert.deepEqual(argv, ["wt", "-w", "0", "new-tab", "--title", "Core", "-d", "C:\\work\\core", "cmd", "/c", "copilot", "--agent", "factory", "--session-id", sessionId, "-i", "Do the 'core'\\; then hand off"]);
+  assert.equal(command, `wt -w 0 new-tab --title Core -d C:\\work\\core cmd /c copilot --agent factory --session-id ${sessionId} -i "Do the 'core'\\; then hand off"`);
 });
 
 test("a Claude Code lane passes the kickoff as its prompt with no -i, and a resume reuses the same session id", () => {
   const claude = launchCommand({ harness: "claude-code", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Start" }).argv;
-  assert.deepEqual(claude.slice(8), ["claude", "--agent", "factory", "--session-id", sessionId, "Start"]);
+  assert.deepEqual(claude.slice(8), ["cmd", "/c", "claude", "--agent", "factory", "--session-id", sessionId, "Start"]);
   assert.ok(!claude.includes("-i"));
   for (const harness of ["copilot-cli", "claude-code"]) {
     const resumed = launchCommand({ harness, title: "Core", worktree: "C:\\w", sessionId, resume: true }).argv;
-    assert.deepEqual(resumed.slice(9), ["--agent", "factory", "--resume", sessionId]);
+    assert.deepEqual(resumed.slice(11), ["--agent", "factory", "--resume", sessionId]);
   }
 });
 
