@@ -85,7 +85,10 @@ synthesis. Follow `references/execution-plan-template.md` without omitting
 fields. An internal execution record need not acquire presentation prose.
 Keep working specs, plans and evidence in session artifacts or the user's
 chosen external system by default. Record each artifact's locator and immutable
-version, or SHA-256 of its exact saved bytes, with the human approval reference.
+version, or SHA-256 of its exact saved bytes, with the human approval reference:
+the user's approval in conversation, or a page approval recorded in the review
+store with the full revision hash, time and source `page` (see
+`references/collaborative-review.md`). Both are valid.
 This approval identity is separate from the product Git base. Approval of
 content does not authorize adding planning artifacts to Git. Track them only
 when the user explicitly requests it, and keep authorized documentation commits

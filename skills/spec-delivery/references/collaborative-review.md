@@ -17,7 +17,8 @@ Choose the feedback store before the first build and record it in the session
 record and project memory. Default to
 `%USERPROFILE%\Documents\spec-reviews\<spec-slug>\` (or the platform's
 documents folder), with `notes\` for annotations and threads, `answers\` for
-question answers and `share\` for share requests and status. Never use the
+question answers, `share\` for share requests and status and `approvals\` for
+page approvals. Never use the
 build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`.
 The review record names the review round. The commenting tutorial never shows
 that metadata, the store path, its expiry or other storage detail. The agent
@@ -27,7 +28,8 @@ The store holds two record channels, and every read covers both. Notes and
 their threads are saved by the annotations library under `notes\` (one file
 per page) and read through `GET /_annotations/api/all`. Question answers are
 saved by the answer component's route under `answers\` and read through that
-route. Whether a comment or answer was saved is answered from the store or
+route. Page approvals are a separate record, not feedback (see
+[Approve from the page](#approve-from-the-page)). Whether a comment or answer was saved is answered from the store or
 these APIs, never from the page's DOM or browser storage: with a server store,
 browser storage is always empty.
 
@@ -61,7 +63,10 @@ watcher runs per store: a second start exits with code 3 and
 `handled.json`, its own `watcher.json` marker, the server's `server.json` and
 `share\status.json`. Each printed record carries its channel, ID, page or
 question, thread root, `inReplyTo`, quote, body, author and mentions, plus a
-`reply` request to send for a reply on that exact thread. `status` reports
+`reply` request to send for a reply on that exact thread. An approval record
+carries the approved revision's full hash, its label, the time and the
+approver, and its `reply` request posts the acknowledgement to the closing
+discussion. `status` reports
 whether it is armed, the page server from `server.json` with whether its
 process is alive, and the presence state the page shows. `stop` ends the
 running watcher and removes its marker, so the page shows away at once.
@@ -157,7 +162,8 @@ marks them deferred. List them in chat and ask whether to handle them or mark
 them handled, rather than replying to every old thread.
 
 If the user prefers to batch comments, arm the watcher with `--channels share`,
-and each turn start acts on share records from `pending`, reports how many
+which also watches approvals,
+and each turn start acts on share and approval records from `pending`, reports how many
 note and answer records it returns and marks those `--deferred` instead of
 handling them, except comments that mention Spec Master (see mentions below).
 Handle deferred records when the user
@@ -209,7 +215,12 @@ Use the authoritative source set and its generated reading site, not a separate
 presentation with independently maintained content. Freeze the reviewed source
 revision or exact-byte hashes for the complete source/asset set and build in
 the review record; visible text names the revision by number, never by hash.
-Record the source-to-build mapping and review-round identifier. Schema versions,
+Record the source-to-build mapping and review-round identifier in
+`<store>\reviewed-version.json`: `version` (the full revision hash),
+`displayRevision` ("Revision 2"), `reviewRound`, and `sourceToBuild` with
+`sourceRoot` (the source folder's absolute path) and `files`, which maps the
+relative path of every file in that folder to `{ "sha256": "<hex>" }`. The page
+server checks this mapping before it accepts an approval. Schema versions,
 build times and a mutable URL are not reviewed-version identities.
 
 Use existing collaboration integrations in the spec's external workspace. For
@@ -389,6 +400,35 @@ Serve the button and its request route from a second port bound to
 `127.0.0.1` that the tunnel does not host. The tunnel rewrites Host and
 Origin to `localhost`, so the review port cannot tell a remote reviewer from
 the owner. Keep that default rewrite; never pass `--origin-header unchanged`.
+
+### Approve from the page
+
+The same owner-only port serves an Approve button beside Share, labelled with
+the revision the page shows, for example "Approve revision 2". It appears only
+when `reviewed-version.json` freezes a revision. Its dialog, "Approve revision
+2 for delivery?", says Spec Master and Factory will treat the click as approval
+of exactly that revision and that comments stay feedback. Confirming sends the
+page's revision hash, and the server records an approval only when that hash
+is the frozen one and every source file still matches its frozen SHA-256, so a
+page left open while the source changed, before or after a rebuild, is refused
+with "Not approved. This page shows revision 2, but the specification has
+changed since it was built." and nothing is recorded. A freeze without the
+complete source-to-build mapping that "Prepare one reviewable version" names is
+refused with "Not approved. The review freeze is incomplete", naming the missing
+field; freeze the revision again. The review port, which a
+shared link reaches, refuses every approval. Each approval is kept in
+`approvals\index.json` with the full revision hash, its label, the review
+round, the time, the owner's name and source `page`; a second click on an
+approved revision records nothing and the button reads "Approved revision 2".
+
+An approval reaches the watcher on every channel setting, including
+`--channels share`. Spec Master acknowledges it within a minute with the
+record's `reply` request, which posts an agent-flagged reply to the closing
+discussion, then tells its coordinator the revision, full hash and record ID.
+If Spec Master is away, it acknowledges at its next turn start. A page
+approval for the revision under review is the user's approval, equal to
+approval in chat; Factory's gate cites the record. Taking an approval back
+stays a chat message.
 
 Record the local server, verified port and owned process/tunnel identities,
 stable shared URL, access policy and expiry in the existing session record.
