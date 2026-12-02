@@ -1974,11 +1974,117 @@
   function viewSpend() {
     return section("spend", "Spend", null, null, h("span", { class: "cost-slot", hidden: true }), empty("Spend arrives with the spend lane: each lane's cost by session, matched from CodeBurn."));
   }
+  // Phone access: started, extended and stopped, and phones paired and unpaired, from this PC only.
+  const PHONE = { status: null, code: null, error: null, busy: false, loading: false };
+  async function loadPhone() {
+    if (PHONE.loading || S.locked) return;
+    PHONE.loading = true;
+    try {
+      const response = await api("/api/phone");
+      const json = await response.json().catch(() => ({}));
+      PHONE.status = response.ok ? json : null;
+      if (!response.ok) PHONE.error = str(json.message) || "Phone access is not running in this dashboard.";
+      else if (PHONE.error && !PHONE.busy && !json.signInNeeded) PHONE.error = null;
+      if (!json.code || !json.on) PHONE.code = null;
+    } catch {
+      PHONE.status = null;
+    } finally {
+      PHONE.loading = false;
+    }
+    if (S.page === "phone") render();
+  }
+  async function phoneAction(action, body) {
+    if (PHONE.busy) return;
+    PHONE.busy = action;
+    PHONE.error = null;
+    render();
+    try {
+      const response = await fetch(`/api/phone/${action}`, {
+        method: "POST", cache: "no-store",
+        headers: { "x-foreman-key": pageKey, "content-type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (action === "code" && response.ok) PHONE.code = json;
+      else if (json && typeof json.on === "boolean") PHONE.status = json;
+      if (!response.ok) PHONE.error = str(json.message) || `The action failed with status ${response.status}.`;
+      if (action === "stop" && response.ok) PHONE.code = null;
+    } catch {
+      PHONE.error = "The dashboard did not answer.";
+    } finally {
+      PHONE.busy = false;
+    }
+    if (action === "code") await loadPhone(); else render();
+  }
+  setInterval(() => { if (S.page === "phone" && !document.hidden) loadPhone(); }, 10000);
+  function untilText(v) {
+    const t = parse(v);
+    if (t === null) return "";
+    const d = new Date(t), now = new Date();
+    if (d.toDateString() === now.toDateString()) return hm(d);
+    if (d.toDateString() === new Date(now.getTime() + DAY).toDateString()) return `${hm(d)} tomorrow`;
+    return `${hm(d)} on ${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`;
+  }
   function viewPhone() {
-    const p = obj(S.data?.footer?.phone);
-    return section("phone", "Phone access", null, null,
-      p && p.on ? kv([["Status", "On"], ["Until", when(p.until)], ["Address", p.url ? mono(str(p.url)) : null], ["Paired", p.paired ? "Yes" : "No"]])
-        : empty(p && p.signInNeeded ? "Phone access is off. The tunnel needs you to sign in first." : "Phone access is off."));
+    // The server's change push updates footer.phone; reload so pairing, unpairing and expiry show at once.
+    const footerSig = JSON.stringify(S.data?.footer?.phone ?? null);
+    if (PHONE.footerSig !== undefined && PHONE.footerSig !== footerSig) loadPhone();
+    PHONE.footerSig = footerSig;
+    if (!PHONE.status && !PHONE.loading && !PHONE.error) loadPhone();
+    const st = PHONE.status;
+    const busy = (action) => PHONE.busy === action;
+    const button = (action, label, cls, body, extra) => h("button", {
+      type: "button", class: `btn ${cls}`, "data-key": `phone:${action}${body?.id ? `|${body.id}` : ""}`,
+      disabled: Boolean(PHONE.busy) || extra?.disabled, onclick: () => phoneAction(action, body),
+    }, busy(action) ? `${label}...` : label);
+    const notice = PHONE.error ? h("div", { class: "alert alert-warning mb-3", role: "alert" }, PHONE.error) : null;
+    if (!st) {
+      return section("phone:access", "Phone access", null, null, notice,
+        PHONE.error ? null : empty("Reading phone access..."));
+    }
+    const signIn = st.signInNeeded ? h("div", { class: "alert alert-warning mb-3", role: "alert" },
+      "The PC's tunnel sign-in has lapsed. Run ", h("code", null, "devtunnel user login"),
+      " with the Microsoft account that owns this PC's tunnel, then start phone access again.") : null;
+    const out = [];
+    if (!st.on) {
+      const ended = st.endedAt ? h("p", { class: "text-secondary" },
+        `Phone access ended at ${untilText(st.endedAt)}${st.endReason === "expired" ? ", when its time ran out" : st.endReason === "stopped" ? ", when you stopped it" : ""}. Its tunnel was deleted.`) : null;
+      out.push(section("phone:access", "Phone access", null, null, notice, signIn,
+        h("p", null, "Phone access is off. Starting it opens a second port on this PC and a Microsoft dev tunnel to that port alone, restricted to your Microsoft account. It lasts 24 hours, can be extended to 7 days, and never longer than 30."),
+        ended,
+        st.portError ? h("p", { class: "text-warning" }, `The phone port could not listen: ${st.portError}`) : null,
+        h("div", { class: "d-flex flex-wrap gap-2" }, button("start", "Start phone access", "btn-primary", null, { disabled: Boolean(st.portError) }))));
+    } else {
+      const atLongest = parse(st.until) !== null && parse(st.longest) !== null && parse(st.until) >= parse(st.longest);
+      const code = PHONE.code && parse(PHONE.code.expires) > Date.now() ? PHONE.code : null;
+      out.push(section("phone:pair", "Pair a phone", null, null,
+        code ? h("div", { class: "d-flex flex-wrap gap-3 align-items-start" },
+          h("img", { class: "phone-qr", src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(code.qr)}`, alt: `QR code for the phone access address with pairing code ${code.code}` }),
+          h("div", { class: "flex-fill" },
+            h("p", { class: "fw-medium mb-1" }, "Code valid for 5 minutes, works once."),
+            h("p", { class: "mb-2" }, "Scan with your phone's camera and sign in with the Microsoft account that owns this PC's tunnel."),
+            h("p", { class: "mb-2" }, "Or type this code on the phone: ", h("span", { class: "font-monospace fs-3 phone-code" }, code.code)),
+            h("p", { class: "small text-secondary mb-2" }, `Expires at ${whenExact(code.expires)}.`),
+            button("code", "New code", "btn-outline-secondary")))
+          : [h("p", null, "Show a QR code to scan with your phone, or a code to type on it. A code works once within 5 minutes."),
+            button("code", "Show pairing code", "btn-primary")]));
+      out.push(section("phone:access", "Phone access", null, null, notice, signIn,
+        h("p", { class: "fw-medium" }, `Phone access is on until ${untilText(st.until)}: the tunnel lets only your Microsoft account in.`),
+        h("p", null, "Your phone can see the Board, Inbox and lane details, approve, answer, retry and defer, and copy ready messages. Only this PC can open a lane's session, read the full specification, pair or unpair devices and start or stop phone access, and reach the lane tools and Foreman's files."),
+        st.url ? h("p", { class: "small text-secondary" }, "Tunnel address: ", mono(st.url)) : null,
+        h("div", { class: "d-flex flex-wrap gap-2" },
+          button("stop", "Stop phone access", "btn-outline-danger"),
+          button("extend", "Extend to 7 days", "btn-outline-secondary", null, { disabled: atLongest })),
+        atLongest ? h("p", { class: "small text-secondary mt-2 mb-0" }, "Phone access has reached its longest span of 30 days.") : null));
+    }
+    const pairings = arr(st.pairings);
+    out.push(section("phone:devices", "Paired devices", pairings.length || null, null,
+      pairings.length ? list(pairings.map((p) => row(
+        h("div", { class: "flex-fill" }, h("div", { class: "fw-medium" }, str(p.name) || "Phone"),
+          h("div", { class: "small text-secondary" }, `Last seen ${ago(p.lastSeen)}, expires in ${duration(Math.max(0, (parse(p.expires) ?? 0) - Date.now()))} unless used`)),
+        button("unpair", "Unpair", "btn-outline-secondary btn-sm", { id: str(p.id) }))))
+        : empty("No phone is paired. A pairing lasts until you unpair it or it goes 30 days unused.")));
+    return out;
   }
 
   const VIEW_FN = { board: viewBoard, inbox: viewInbox, focus: viewFocus, crs: viewCrs, deploys: viewDeploys, spend: viewSpend, team: viewTeam, nudges: viewNudges, update: viewUpdate, connections: viewConnections, activity: viewActivity, phone: viewPhone };

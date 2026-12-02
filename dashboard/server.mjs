@@ -935,6 +935,24 @@ function pageState() {
   return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), feedId: store.lastFeedId() };
 }
 
+// Phone access setup: started, extended and stopped, and phones paired and unpaired, from this PC page
+// only. The phone listener (phone.mjs) runs the actions; its own port never offers them.
+const PHONE_ACTIONS = new Set(["start", "stop", "extend", "code", "unpair"]);
+const MAX_PHONE_BODY = 16 * 1024;
+async function phoneSetup(action, request) {
+  if (typeof phone?.setup !== "function") {
+    request?.resume();
+    return { status: 503, body: { error: "unavailable", message: "Phone access is not running in this dashboard." } };
+  }
+  let body = {};
+  if (request) {
+    const read = await readJson(request, MAX_PHONE_BODY);
+    if (read.error) return { status: 400, body: { error: "invalid", message: read.error } };
+    body = read.body;
+  }
+  return phone.setup(action, body);
+}
+
 // The spend lane's entry point for the card cost line and the Spend view: each lane's harness, session and phase timeline.
 function spendContext() {
   return store.spendContext();
@@ -942,6 +960,15 @@ function spendContext() {
 
 async function pageRoute(path, request, response, target) {
   if (request.method === "POST") {
+    const phoneAction = /^\/api\/phone\/([a-z]+)$/.exec(path)?.[1];
+    if (phoneAction) {
+      // A setup action needs the key in its header, which a link or another site's form cannot set.
+      if (!request.headers["x-foreman-key"]) { request.resume(); send(response, 401, { error: "Open the dashboard from the address Foreman reports in its briefing." }); return; }
+      if (!PHONE_ACTIONS.has(phoneAction)) { request.resume(); send(response, 404, { error: "Not found." }); return; }
+      const result = await phoneSetup(phoneAction, request);
+      send(response, result.status, result.body);
+      return;
+    }
     const { body, error } = await readJson(request);
     if (error) { send(response, 400, { ok: false, error }); return; }
     if (path === "/api/decide") {
@@ -982,6 +1009,11 @@ async function pageRoute(path, request, response, target) {
   }
   if (path === "/api/spend-context") {
     send(response, 200, spendContext());
+    return;
+  }
+  if (path === "/api/phone") {
+    const result = await phoneSetup("status", null);
+    send(response, result.status, result.body);
     return;
   }
   if (path === "/api/lane") {

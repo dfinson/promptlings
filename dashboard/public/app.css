@@ -289,3 +289,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible, .form-control:f
   .trunc { white-space: normal; overflow: visible; }
   .spec-thumb, .spec-frame, .lane-activity { display: none !important; }
 }
+
+/* Phone access: the pairing QR stays dark on light in either theme so phone cameras read it. */
+.phone-qr { width: 220px; height: 220px; background: #fff; padding: 8px; border-radius: 4px; image-rendering: pixelated; }
+.phone-code { letter-spacing: 0.15em; }
