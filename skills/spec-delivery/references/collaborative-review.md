@@ -65,6 +65,8 @@ question, thread root, `inReplyTo`, quote, body, author and mentions, plus a
 whether it is armed, the page server from `server.json` with whether its
 process is alive, and the presence state the page shows. `stop` ends the
 running watcher and removes its marker, so the page shows away at once.
+`pause` ends it the same way but marks it replying, which the page shows for
+up to two minutes and then shows away.
 
 The host wakes an agent reliably only while its turn is running, so Spec Master
 holds its turn for the review. The hold starts when the page is handed to the
@@ -102,7 +104,8 @@ and the turn, not the review.
 6. When you end the turn, for any reason, first run
    `node <skill>/scripts/review-watcher.mjs <store> stop`, so the page shows
    away rather than claiming a watcher that nothing will act on. Leave the page
-   server running, so the page still saves notes.
+   server running, so the page still saves notes. The one exception is a
+   background subagent's relay turn below, which runs `pause` instead.
 
 A note, thread reply or answer reply is handled once you have replied with any
 disposition (incorporated, awaiting clarification, declined or answered),
@@ -126,13 +129,27 @@ user's message, then arm it again and hold the turn as above. This also covers a
 when an attached process exits. Only when the user explicitly ends or closes
 the review, run `stop` and stop the page server by its owned process ID.
 
-When Factory runs the review, it runs Spec Master for the hold as a child
-session, never a blocking subagent call, so Factory stays free to hand over the
-page. It passes the user's chat to Spec Master as a message. Output inside a
-held turn reaches no one until the turn ends, so Spec Master sends each answer
-to its coordinator with the host's session message tool (for example
-`send_session_message`), and Factory relays it to the user at once. Spec Master
-then goes back to waiting.
+When Factory runs the review, it runs Spec Master for the hold as a background
+subagent or a child session, never a blocking (sync) subagent call, so Factory
+stays free to hand over the page. It passes the user's chat to Spec Master as a
+message. Output inside a held turn reaches no one until the turn ends, so each
+route gets the answer out its own way:
+
+- A child session sends each answer to its coordinator with the host's session
+  message tool (for example `send_session_message`), and Factory relays it to
+  the user at once. Spec Master then goes back to waiting.
+- A background subagent receives a message only between tool calls, so it waits
+  on the watcher with blocking reads of about a minute each. When a relayed
+  message arrives, it replies to any waiting records first, then answers, runs
+  `node <skill>/scripts/review-watcher.mjs <store> pause` and ends the turn
+  with the answer, saying the hold is paused. `pause` stops the watcher but the
+  page shows replying for up to two minutes, then away. Factory reads the
+  answer as soon as the turn ends, relays it to the user at once and wakes
+  Spec Master with a message to resume. Spec Master then starts the turn as
+  above, arming the watcher first, so notes saved during the gap are handed
+  over at once. A turn that ends the hold (round ended, user stepped away, 30
+  minutes without a page) uses `stop` and says so, and Factory does not wake
+  it for that.
 
 A store with records but no `handled.json` (a resumed or pre-existing review)
 is seeded: the first run reports those records with `"reason": "seeded"` and
