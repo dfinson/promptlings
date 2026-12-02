@@ -68,8 +68,9 @@ running watcher and removes its marker, so the page shows away at once.
 The host wakes an agent reliably only while its turn is running, so Spec Master
 holds its turn for the review. The hold starts when the page is handed to the
 reviewer, not when it is first published, and lasts until the reviewer ends the
-round or no open page has asked for news for 30 minutes (`server.json`'s
-`pageSeen`, which `status` prints).
+round or steps away, or no open page has asked for news for 30 minutes
+(`server.json`'s `pageSeen`, which `status` prints). Each of these ends the hold
+and the turn, not the review.
 
 1. When the review opens, before or with the server, run
    `node <skill>/scripts/review-watcher.mjs <store> probe` once. It proves each
@@ -99,7 +100,8 @@ round or no open page has asked for news for 30 minutes (`server.json`'s
    otherwise end the hold.
 6. When you end the turn, for any reason, first run
    `node <skill>/scripts/review-watcher.mjs <store> stop`, so the page shows
-   away rather than claiming a watcher that nothing will act on.
+   away rather than claiming a watcher that nothing will act on. Leave the page
+   server running, so the page still saves notes.
 
 A note, thread reply or answer reply is handled once you have replied with any
 disposition (incorporated, awaiting clarification, declined or answered),
@@ -120,8 +122,8 @@ armed, arm the watcher at once, before handling anything, so the page shows
 watching again. Records that arrived meanwhile make it exit immediately with
 them and the page shows replying; handle them as in steps 3 and 4 before the
 user's message, then arm it again and hold the turn as above. This also covers an app restart and a host that does not wake an idle agent
-when an attached process exits. When the user ends the review, run `stop` and
-stop the page server by its owned process ID.
+when an attached process exits. Only when the user explicitly ends or closes
+the review, run `stop` and stop the page server by its owned process ID.
 
 When Factory runs the review, it runs Spec Master for the hold as a background
 agent or a child session, never a blocking subagent call, so Factory stays free

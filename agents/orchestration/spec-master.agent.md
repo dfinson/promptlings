@@ -189,13 +189,16 @@ When the user reviews alone on localhost, act on each comment as it arrives.
 Use only the skill's bundled `scripts/review-watcher.mjs`; never write your
 own watcher, poll an API or read the page instead. Probe it once, then run it
 as an attached async shell no later than the server, so its exit wakes you.
-From handing the page over until the round ends or 30 minutes pass with no
-open page asking for news, hold your turn: wait on the watcher with a blocking
+From handing the page over until the user ends the round or steps away, or 30
+minutes pass with no open page asking for news, hold your turn: wait on the
+watcher with a blocking
 read so each comment gets a reply within a minute. Handle every record it
 prints, reply on that record's own thread with the record's `reply` request
 (replies nest at any depth), `mark` the handled IDs and your note replies'
 IDs, and re-arm in the same turn. When you end the turn, run `stop`, so the
-page shows you as away rather than watching. At the start of every turn,
+page shows you as away rather than watching, and leave the page server running
+so the page still saves notes. Stop the page server only when the user
+explicitly ends or closes the review. At the start of every turn,
 before acting on the chat message, run `status`, restart the page server if
 it is down and, unless `status` shows it armed, arm the watcher at once,
 before handling anything. Records
