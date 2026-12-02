@@ -88,8 +88,10 @@ round or no open page has asked for news for 30 minutes (`server.json`'s
 4. Run `node <skill>/scripts/review-watcher.mjs <store> mark <ids...>` with
    the handled record IDs and the `annotation.id` of each note reply you
    posted. Your note replies show the name Spec Master with a bot marker,
-   never the owner's name, and the commenter's name always shows; if the site
-   does not, fix it in the shared template first. Marking still records which
+   never the owner's name, and the commenter's name always shows. Send each
+   reply with the `X-Spec-Agent` header set to the contents of
+   `<store>/agent-token`, which the page server writes when it starts; the
+   record's `reply` request already carries it. Marking still records which
    replies are yours. Answer replies sent with
    the record's request carry `clientId: 'agent'` and never wake the watcher.
 5. Arm it again (step 2) and keep waiting. After a `timeout` exit, check
@@ -113,10 +115,11 @@ Never leave a reviewer's comment silent while replying in chat instead. At the
 start of every turn while the review is open, before acting on the user's
 message, run `status`. If `server.json` names a process that is not alive, or
 there is none, start the page server again with the site, port, store and
-reviewer settings recorded for this review. Then run `pending` and handle its
-records first, so comments that arrived meanwhile are answered before
-anything else. If the watcher is not armed, arm it and hold the turn as above.
-This also covers an app restart and a host that does not wake an idle agent
+reviewer settings recorded for this review. Then, unless `status` shows it
+armed, arm the watcher at once, before handling anything, so the page shows
+watching again. Records that arrived meanwhile make it exit immediately with
+them and the page shows replying; handle them as in steps 3 and 4 before the
+user's message, then arm it again and hold the turn as above. This also covers an app restart and a host that does not wake an idle agent
 when an attached process exits. When the user ends the review, run `stop` and
 stop the page server by its owned process ID.
 

@@ -197,8 +197,11 @@ prints, reply on that record's own thread with the record's `reply` request
 IDs, and re-arm in the same turn. When you end the turn, run `stop`, so the
 page shows you as away rather than watching. At the start of every turn,
 before acting on the chat message, run `status`, restart the page server if
-it is down, run `pending` and handle what it returns first, then re-arm and
-hold. This per-turn read also covers a host that does not wake an idle agent
+it is down and, unless `status` shows it armed, arm the watcher at once,
+before handling anything. Records
+already waiting make it exit immediately with them, and the page shows you
+replying; reply to them before the chat, `mark` them, then re-arm and hold.
+This per-turn arm also covers a host that does not wake an idle agent
 on process exit. Answer "was it saved?" from the store or its APIs, never from the page
 or browser storage. Reply to every new note, thread reply, answer reply and
 explained answer in the turn you read it, including questions that need only

@@ -139,8 +139,19 @@ const quoteOf = (note) => {
 	return undefined;
 };
 
+// The page server writes agent-token when it starts and credits a reply to Spec Master only when it carries this header.
+async function agentHeaders() {
+	try {
+		return { 'X-Spec-Agent': (await readFile(path.join(root, 'agent-token'), 'utf8')).trim() };
+	} catch (error) {
+		if (error.code === 'ENOENT') return {};
+		throw error;
+	}
+}
+
 async function readRecords(channels) {
 	const records = [];
+	const headers = await agentHeaders();
 	if (channels.includes('notes')) {
 		for (const file of await jsonFiles(path.join(root, 'notes'))) {
 			const doc = await readJson(file);
@@ -166,7 +177,7 @@ async function readRecords(channels) {
 					mentions,
 					mentionsAgent: agent,
 					needsReply: !peopleOnly,
-					reply: { method: 'POST', path: '/_annotations/api', body: { page: doc.page, change: { action: 'reply', replyTo: threadRoot, inReplyTo: note.id, body: '<your reply>' } } },
+					reply: { method: 'POST', path: '/_annotations/api', headers, body: { page: doc.page, change: { action: 'reply', replyTo: threadRoot, inReplyTo: note.id, body: '<your reply>' } } },
 				});
 			}
 		}
@@ -193,7 +204,7 @@ async function readRecords(channels) {
 				mentions,
 				mentionsAgent: agent,
 				needsReply: !peopleOnly && (isReply || agent || Boolean(entry.other || entry.explanation)),
-				reply: { method: 'POST', path: '/_review/answers', body: { inReplyTo: entry.id, other: '<your reply>', picks: [], name: '<owner name>', clientId: 'agent' } },
+				reply: { method: 'POST', path: '/_review/answers', headers, body: { inReplyTo: entry.id, other: '<your reply>', picks: [], name: '<owner name>', clientId: 'agent' } },
 			});
 		}
 	}
