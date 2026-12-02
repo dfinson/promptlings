@@ -110,7 +110,9 @@ For writing-only work:
    and the business reason. It is never cut as background and survives every
    trim, including a revision that shortens the page. Then the page runs top
    down in plain sentences that name who acts and use everyday words: the
-   problem, the proposal and the decision sought, each said once. A small
+   problem, the proposal and the decision sought (with any real fork and
+   its recommended answer), each said once and all above the first section
+   heading. A small
    change follows the product context with the change and, for a visible
    change, the screens today and proposed, then one-line rules and
    acceptance. Visible text names a revision by number, never by hash.
@@ -131,7 +133,8 @@ For writing-only work:
    empty gutters, with only the prose measure bounded. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
    sit there, aligned to the block, never inline with or over the text.
-   Close with one line naming the real fork or the next action, not a recap.
+   The page ends at acceptance and the discussion, with no closing line:
+   the decision sought and any real fork are already stated at the top.
    Each selected rule keeps its observable behavior and acceptance. Use
    examples to unpack interacting rules, not to replace them. Use no tables
    unless necessary information has no other presentation. Do not drop a
@@ -156,14 +159,37 @@ For writing-only work:
    introducing a general framework to verify every opportunity. More visual
    polish or navigation cannot repair an oversized commitment. Apply the
    template's removal test to every block before presenting.
+   Then hold the built page to its shape. For a small change, read the
+   rendered page and confirm each section after the product context is a
+   sentence or two, each rule is one short sentence, the figures are exactly
+   those the small-change shape lists (a change with no screen of its own has
+   no figure but its technical view, and that only when it crosses a
+   component boundary), the How to comment panel shows no storage detail and
+   there is one journey unless the shape's exception applies. For every page,
+   confirm the decision sought is stated above the first section heading,
+   the review panel and journeys come from the shared template's
+   components rather than hand-written replacements, no slug, status or
+   revision line, hash, path, inline code or command line appears in
+   readable text (a public contract the reader approves sits in a code
+   frame), no link points to source code, a commit or a line range, no
+   sentence narrates the investigation or its caveats, no paragraph
+   introduces or trails a list or section, nothing follows the discussion,
+   and
+   at 320 CSS px no figure forces
+   page-level sideways scrolling. Confirm each figure the template's Mermaid
+   blocks or chart shortcodes can draw uses them, not hand-drawn SVG or a
+   page-specific shortcode, that only a genuinely two-dimensional figure
+   scrolls inside its own frame at 320 CSS px, and that no caption tells the
+   reader how to read a figure. Cut or fix a page that fails
+   before presenting it.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
    and size and write the journeys by it: they are the acceptance section
    alone, each titled in words and drawn as numbered illustrated steps, and a
    small change gets one live journey for its main behavior, with its other
    rules proven by focused unit tests. Write each journey in its record form: entry point, tool,
-   environment and cost, steps, expected result and failure cases. Leave
-   status empty, because the specification plans journeys and delivery or
-   review runs them.
+   environment and cost, steps, expected result and failure cases. Show no
+   status line, because the specification plans journeys and delivery or
+   review runs them and records their status in its report.
 
 Use bounded, deterministic interactions only when one-line rules cannot carry
 a consequential choice or assumption. Keep acceptance criteria fixed, expose differing
