@@ -45,10 +45,16 @@ each titled with what it shows: where it lands in the stack (layers), what
 calls what (dependency edges) and how a run proceeds (a sequence with
 lifelines, alternate branches as an "if / otherwise" fragment). Draw only the
 views the change needs, and label each changed part added, changed or
-removed in words on the drawing, never by colour alone. A small change gets
+removed in words on the drawing, never by colour alone. A dependency view
+draws every edge the diff adds or removes, a removed edge included, marks an
+unchanged edge as unchanged, and its `desc` states the same delta as the
+drawing. Labels never touch a box, line or
+arrowhead at delivery size. A small change gets
 one view, and only when it crosses a component boundary. Each view carries an
-SVG `title` and `desc` and scrolls sideways on narrow screens rather than
-shrinking its labels. Only the sequence view moves: it steps through the run,
+SVG `title` and `desc`, and at 320 CSS px no view widens the page or shrinks
+its labels: it reflows or stacks, or, when a genuinely two-dimensional
+diagram cannot, it stays inside its own frame and offers a full-size view.
+Only the sequence view moves: it steps through the run,
 then offers a replay. Specifications and PR descriptions use this standard.
 
 For specification sites, follow the caller's presentation contract: map figure

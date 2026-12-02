@@ -101,7 +101,11 @@ the reading site locally with a left-hand table of contents only when it has
 at least two entries (one hamburger on mobile, never a right-hand list, none
 for a small change), full-width content, designed
 components and complete static/print content. An explicitly required offline
-copy needs a verified supported export.
+copy needs a verified supported export. Build from the shared template and use
+its components: the How to comment panel and the acceptance list, with each
+journey as data carrying a readable title and numbered steps. Never hand-write
+a replacement panel, journey list or journey status, and name the review
+round in words ("Review round 1"), never a slug.
 The structure
 below defines the content, not a requirement to deliver raw Markdown or to
 give every part a heading.
@@ -202,7 +206,7 @@ change breaks, and what the user sees in a newly reachable state. End with
 
 One live journey through the real entry point for the main behavior, titled
 in words and drawn as numbered steps in the acceptance-journeys record form,
-with no status until it runs. Then the
+with no status line; delivery records status in its report. Then the
 focused unit tests that prove the remaining rules, each named by the rule it
 proves, including the original failure for a bug. Add a journey only for a
 rule that no unit test can observe.
@@ -292,7 +296,8 @@ recipe.
 Acceptance is the end-to-end journeys alone, each in the acceptance-journeys
 record form (entry point, tool, environment and cost, steps, expected result,
 failure cases and evidence), titled in words, drawn as numbered illustrated
-steps and with no status until it runs. Do not repeat the page's rules as
+steps and with no status line; delivery records status in its report. Do not
+repeat the page's rules as
 acceptance cards or codes. Size the set by that skill's rule: one journey per
 changed user-facing flow, with failure and edge rules proven by focused unit
 tests unless only the live path can observe them. Keep planned checks

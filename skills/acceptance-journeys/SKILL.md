@@ -88,7 +88,7 @@ Only `passed` counts as verified. Report planned journeys as planned, never as r
 
 ## Use by role
 
-- **Specification authors** write the journeys as the specification's whole acceptance section, sized by the rule above: each titled in words and drawn as numbered illustrated steps that carry this record's fields, marked when it is required end-to-end acceptance, with status left empty. A delegating brief's journey count does not override that sizing.
+- **Specification authors** write the journeys as the specification's whole acceptance section, sized by the rule above: each titled in words and drawn as numbered illustrated steps that carry this record's fields, marked when it is required end-to-end acceptance, with no status line; delivery and review record status in their reports. A delegating brief's journey count does not override that sizing.
 - **Delivery** runs every required journey at final integration on the tested revision, repeats them after repairs and reports each status with its evidence. It never reports the work complete while a required journey is anything but `passed`.
 - **Reviewers** list the journeys the change needs in their review map, run every required journey, apply the gate to optional ones within their review boundary and report every journey's status. A failed journey is a defect candidate: confirm it against the bound revision and source, ruling out environmental causes such as a stale build or missing service, before reporting it as a defect. A required journey that did not pass blocks a ready verdict; an optional journey that did not run is a coverage gap, not a pass.
 

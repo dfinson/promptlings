@@ -162,16 +162,20 @@ For writing-only work:
    those the small-change shape lists (a change with no screen of its own has
    no figure but its technical view, and that only when it crosses a
    component boundary), the How to comment panel shows no storage detail and
-   there is one journey unless the shape's exception applies. Cut a page that
-   fails back to its shape before presenting it.
+   there is one journey unless the shape's exception applies. For every page,
+   confirm the review panel and journeys come from the shared template's
+   components rather than hand-written replacements, no slug or journey status
+   line appears in readable text, and at 320 CSS px no figure forces
+   page-level sideways scrolling. Cut or fix a page that fails
+   before presenting it.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
    and size and write the journeys by it: they are the acceptance section
    alone, each titled in words and drawn as numbered illustrated steps, and a
    small change gets one live journey for its main behavior, with its other
    rules proven by focused unit tests. Write each journey in its record form: entry point, tool,
-   environment and cost, steps, expected result and failure cases. Leave
-   status empty, because the specification plans journeys and delivery or
-   review runs them.
+   environment and cost, steps, expected result and failure cases. Show no
+   status line, because the specification plans journeys and delivery or
+   review runs them and records their status in its report.
 
 Use bounded, deterministic interactions only when one-line rules cannot carry
 a consequential choice or assumption. Keep acceptance criteria fixed, expose differing
