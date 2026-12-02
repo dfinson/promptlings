@@ -139,7 +139,7 @@ const quoteOf = (note) => {
 	return undefined;
 };
 
-// The page server writes agent-token when it starts and credits a reply to Spec Master only when it carries this header.
+// The page server writes agent-token once, keeps it across restarts and credits a reply to Spec Master only when it carries this header.
 async function agentHeaders() {
 	try {
 		return { 'X-Spec-Agent': (await readFile(path.join(root, 'agent-token'), 'utf8')).trim() };

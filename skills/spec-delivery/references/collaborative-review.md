@@ -90,8 +90,8 @@ round or no open page has asked for news for 30 minutes (`server.json`'s
    posted. Your note replies show the name Spec Master with a bot marker,
    never the owner's name, and the commenter's name always shows. Send each
    reply with the `X-Spec-Agent` header set to the contents of
-   `<store>/agent-token`, which the page server writes when it starts; the
-   record's `reply` request already carries it. Marking still records which
+   `<store>/agent-token`, which the page server writes once and keeps
+   across restarts; the record's `reply` request already carries it. Marking still records which
    replies are yours. Answer replies sent with
    the record's request carry `clientId: 'agent'` and never wake the watcher.
 5. Arm it again (step 2) and keep waiting. After a `timeout` exit, check
