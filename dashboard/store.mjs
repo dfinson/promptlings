@@ -1,0 +1,461 @@
+// The event and decision store, and the rules the dashboard applies to what lanes report.
+// Everything here is synchronous and takes the clock as an argument so it can be checked without a server.
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+
+const MIN = 60 * 1000;
+export const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
+export const PHASES = ["Specify", "Review spec", "Implement", "Spar", "PR open", "Done"];
+export const KINDS = ["phase", "decision", "completion", "recovery", "applied", "subagent", "ended"];
+export const CATEGORIES = ["judgment", "authorization", "outside"];
+export const DECISION_STATES = ["recorded", "authorized", "dispatched", "received", "applied", "confirmed", "uncertain"];
+export const NOT_REPORTING_AFTER = 2 * MIN;
+export const STALLED_AFTER = 20 * MIN;
+export const RECOVERY_LIMIT = 3;
+export const WAIT_LIMIT_MS = 45 * 1000;
+
+// ---------- reports ----------
+
+const text = (value) => typeof value === "string" && value.trim().length > 0;
+const list = (value) => Array.isArray(value) && value.length > 0;
+
+// Every field an Inbox item shows. A decision request missing any of them is refused so the lane corrects it in the same turn.
+export const INBOX_FIELDS = {
+  question: "the question or requested authorization",
+  why: "why it needs the person",
+  recommendation: "the recommended answer",
+  reasoning: "the reasoning for the recommendation",
+  alternatives: "the alternatives, each with its consequence",
+  links: "links to the specification, artifact, preview, pull request or evidence",
+  attempt: "the lane's attempt number",
+  dependencies: "the lane's dependencies (an empty list when it has none)",
+  binds: "what an answer binds to: kind, revision and attempt",
+  category: "the category: judgment, authorization or outside",
+};
+
+export function validateReport(report) {
+  const missing = [];
+  const r = report && typeof report === "object" ? report : {};
+  if (!text(r.lane) || !LANE_ID.test(r.lane)) missing.push("lane: the lane identity from the kickoff");
+  if (!Number.isInteger(r.seq) || r.seq < 1) missing.push("seq: a sequence number of 1 or more");
+  if (!KINDS.includes(r.kind)) missing.push(`kind: one of ${KINDS.join(", ")}`);
+  if (r.kind === "phase" && !PHASES.includes(r.phase)) missing.push(`phase: one of ${PHASES.join(", ")}`);
+  if (r.kind === "applied" && !text(r.decision)) missing.push("decision: the id of the decision applied");
+  if (r.kind === "decision") {
+    for (const field of ["question", "why", "recommendation", "reasoning"]) if (!text(r[field])) missing.push(`${field}: ${INBOX_FIELDS[field]}`);
+    if (!list(r.alternatives) || !r.alternatives.every((a) => a && text(a.option) && text(a.consequence))) missing.push(`alternatives: ${INBOX_FIELDS.alternatives}`);
+    if (!list(r.links) || !r.links.every((link) => text(typeof link === "string" ? link : link?.url))) missing.push(`links: ${INBOX_FIELDS.links}`);
+    if (!Number.isInteger(r.attempt) || r.attempt < 1) missing.push(`attempt: ${INBOX_FIELDS.attempt}`);
+    if (!Array.isArray(r.dependencies)) missing.push(`dependencies: ${INBOX_FIELDS.dependencies}`);
+    const binds = r.binds;
+    if (!binds || !text(binds.kind) || !text(String(binds.revision ?? "")) || !Number.isInteger(binds.attempt)) missing.push(`binds: ${INBOX_FIELDS.binds}`);
+    if (!CATEGORIES.includes(r.category)) missing.push(`category: ${INBOX_FIELDS.category}`);
+  }
+  return missing.length ? { ok: false, missing, message: `Report refused. Add: ${missing.join("; ")}.` } : { ok: true };
+}
+
+// ---------- harness and launching ----------
+
+// The order matters: the Copilot app sets Copilot variables too, and CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is set globally here, so it says nothing.
+export function detectHarness({ sessionTool = false, env = {}, terminal = false } = {}) {
+  if (sessionTool) return { harness: "copilot-app", launch: "session-tool" };
+  if (env.COPILOT_CLI || env.COPILOT_AGENT_SESSION_ID) return terminal ? { harness: "copilot-cli", launch: "terminal" } : { harness: "copilot-cli", launch: "prepared", missing: "Windows Terminal (wt.exe)" };
+  if (env.CLAUDECODE) return terminal ? { harness: "claude-code", launch: "terminal" } : { harness: "claude-code", launch: "prepared", missing: "Windows Terminal (wt.exe)" };
+  return { harness: "unknown", launch: "prepared", missing: "a session tool or a terminal Foreman can open" };
+}
+
+// Windows Terminal splits its command line on semicolons, so they are escaped inside the kickoff.
+const wtArg = (value) => String(value).replace(/;/g, "\\;");
+const quote = (value) => (/[\s"&|<>^]/.test(value) || value === "" ? `"${String(value).replace(/"/g, '\\"')}"` : String(value));
+
+export function launchCommand({ harness, title, worktree, sessionId, kickoff, resume = false }) {
+  if (!["copilot-cli", "claude-code"].includes(harness)) throw new Error(`No terminal launch recipe for ${harness}.`);
+  if (!text(title) || !text(worktree) || !text(sessionId)) throw new Error("A launch needs a title, a worktree and a session id.");
+  if (!resume && !text(kickoff)) throw new Error("A new lane needs its kickoff.");
+  const tool = harness === "copilot-cli" ? "copilot" : "claude";
+  const run = resume
+    ? [tool, "--agent", "factory", "--resume", sessionId]
+    : harness === "copilot-cli"
+      ? [tool, "--agent", "factory", "--session-id", sessionId, "-i", wtArg(kickoff)]
+      : [tool, "--agent", "factory", "--session-id", sessionId, wtArg(kickoff)];
+  const argv = ["wt", "-w", "0", "new-tab", "--title", wtArg(title), "-d", worktree, ...run];
+  return { argv, command: argv.map(quote).join(" ") };
+}
+
+// ---------- attention ----------
+
+// One category per lane. Only the three needs reach the Inbox.
+export function classify(lane, now = Date.now()) {
+  const at = (value) => (value ? Date.parse(value) : NaN);
+  const started = at(lane.startedAt);
+  const lastEvent = at(lane.lastEventAt);
+  const open = lane.openRequest;
+  if (lane.completedAt || lane.phase === "Done") return { category: "done", word: "Done", inbox: false };
+  if (!lane.connectedAt && Number.isFinite(started) && now - started >= NOT_REPORTING_AFTER) {
+    const cause = lane.turnSeen
+      ? "the session is running but has not loaded the lane tools"
+      : "a folder trust prompt, a harness that is missing or signed out, or a crash at start";
+    return { category: "outside", word: "Not reporting", inbox: true, notReporting: true, cause, where: lane.tab || lane.sessionId || lane.id };
+  }
+  if (open) {
+    const word = open.category === "authorization" ? open.needs || "Needs approval" : open.category === "outside" ? "Needs outside action" : "Needs judgment";
+    return { category: open.category, word, inbox: true };
+  }
+  if (lane.recovery?.needs === "outside") return { category: "outside", word: "Needs outside action", inbox: true, recovery: lane.recovery };
+  if ((lane.recovery?.attempts ?? 0) >= RECOVERY_LIMIT) return { category: "judgment", word: "Needs judgment", inbox: true, recovery: lane.recovery, escalated: true };
+  if (lane.turnEndedAt && !lane.waiting && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
+    return { category: "judgment", word: "Needs judgment", inbox: true, stoppedWithoutReason: true, lastMessage: lane.lastMessage ?? null };
+  }
+  const waitsOn = (lane.dependsOn ?? []).filter((dep) => !dep.merged);
+  if (waitsOn.length) return { category: "dependency", word: "Queued", inbox: false, waitsOn: waitsOn.map((dep) => dep.title || dep.id) };
+  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) return { category: "recovering", word: "Stalled", inbox: false, stalled: true };
+  if (lane.recovery && lane.recovery.attempts > 0) return { category: "recovering", word: "Recovering", inbox: false, recovery: lane.recovery };
+  return { category: "moving", word: "Moving", inbox: false };
+}
+
+// ---------- tracker ----------
+
+export const STAGES = ["Doing", "Testing", "Accepting"];
+
+export function laneStage(lane) {
+  if (lane.merged && lane.verified) return "Accepting";
+  if (lane.testing || lane.phase === "Spar" || lane.phase === "PR open" || lane.phase === "Done") return "Testing";
+  return "Doing";
+}
+
+// Where one work item should be: the stage of its least advanced open lane, never backward and never to Done.
+export function itemMove({ state, lanes, mapping }) {
+  if (!mapping || !lanes?.length) return null;
+  const open = lanes.filter((lane) => !lane.endedAt);
+  const counted = open.length ? open : lanes;
+  const target = Math.min(...counted.map((lane) => STAGES.indexOf(laneStage(lane))));
+  const stateOf = (stage) => mapping[stage];
+  const current = STAGES.findIndex((stage) => stateOf(stage) === state);
+  if (mapping.Done && state === mapping.Done) return null;
+  if (Array.isArray(mapping.beyond) && mapping.beyond.includes(state)) return null;
+  if (current >= target) return null;
+  const to = stateOf(STAGES[target]);
+  return to && to !== mapping.Done ? { stage: STAGES[target], to } : null;
+}
+
+// ---------- ready messages ----------
+
+export const DEFAULT_UPDATE = "Update for {date} ({name})\n\nDone:\n{done}\n\nPlanned:\n{planned}\n\nWaiting:\n{waiting}";
+
+const bullets = (items) => (items?.length ? items.map((item) => `- ${item}`).join("\n") : "- Nothing");
+
+export function reviewRequest({ colleague, title, url, summary }) {
+  if (!text(colleague)) return null;
+  const first = String(colleague).trim().split(/\s+/)[0];
+  return `Hi ${first}, could you review "${title}"? ${summary ? `${summary} ` : ""}${url ?? ""}`.trim();
+}
+
+export function dailyUpdate(template, { done = [], planned = [], waiting = [], name = "", date = "" } = {}) {
+  const fields = { done: bullets(done), planned: bullets(planned), waiting: bullets(waiting), name, date };
+  return String(text(template) ? template : DEFAULT_UPDATE).replace(/\{(done|planned|waiting|name|date)\}/g, (_, key) => fields[key]);
+}
+
+// ---------- the store ----------
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS lanes (
+  id TEXT PRIMARY KEY, repo TEXT, title TEXT, harness TEXT, session_id TEXT, worktree TEXT, tab TEXT,
+  started_at TEXT NOT NULL, ended_at TEXT, connected_at TEXT, disconnected_at TEXT, stop_reason TEXT,
+  last_seq INTEGER NOT NULL DEFAULT 0, last_event_at TEXT, waiting INTEGER NOT NULL DEFAULT 0,
+  turn_seen INTEGER NOT NULL DEFAULT 0, turn_ended_at TEXT, last_message TEXT,
+  phase TEXT, attempt INTEGER NOT NULL DEFAULT 1, revision TEXT, completed_at TEXT,
+  depends_on TEXT NOT NULL DEFAULT '[]', work_items TEXT NOT NULL DEFAULT '[]', recovery TEXT, open_request TEXT, last_ask_at TEXT, data TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, lane TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL,
+  UNIQUE (lane, seq)
+);
+CREATE TABLE IF NOT EXISTS held (lane TEXT NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (lane, seq));
+CREATE TABLE IF NOT EXISTS phases (lane TEXT NOT NULL, seq INTEGER NOT NULL, phase TEXT NOT NULL, attempt INTEGER NOT NULL, by TEXT, at TEXT NOT NULL, PRIMARY KEY (lane, seq));
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, lane TEXT NOT NULL, kind TEXT NOT NULL, revision TEXT NOT NULL, attempt INTEGER NOT NULL,
+  answer TEXT NOT NULL, note TEXT, source TEXT NOT NULL, state TEXT NOT NULL, request_seq INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS decision_log (decision TEXT NOT NULL, state TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS moves (item TEXT NOT NULL, lane TEXT, from_state TEXT, to_state TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS feed (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, lane TEXT, body TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
+
+const json = (value, fallback) => { try { return value == null ? fallback : JSON.parse(value); } catch { return fallback; } };
+const HANDABLE = ["authorized", "dispatched"];
+const FEED_KEEP = 5000;
+
+export function openStore(file, { clock = () => Date.now(), onChange = () => {} } = {}) {
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
+  db.exec(SCHEMA);
+  const iso = () => new Date(clock()).toISOString();
+  const q = (sql) => db.prepare(sql);
+  const tx = (fn) => (...args) => {
+    db.exec("BEGIN IMMEDIATE");
+    try { const value = fn(...args); db.exec("COMMIT"); return value; } catch (error) { db.exec("ROLLBACK"); throw error; }
+  };
+
+  const feed = (type, lane, body) => {
+    const row = q("INSERT INTO feed (type, lane, body, at) VALUES (?, ?, ?, ?) RETURNING id").get(type, lane ?? null, JSON.stringify(body ?? {}), iso());
+    q("DELETE FROM feed WHERE id <= ?").run(row.id - FEED_KEEP);
+    onChange({ id: row.id, type, lane, body });
+    return row.id;
+  };
+
+  const laneRow = (id) => q("SELECT * FROM lanes WHERE id = ?").get(id);
+  const laneOut = (row) => row && ({
+    id: row.id, repo: row.repo, title: row.title, harness: row.harness, sessionId: row.session_id, worktree: row.worktree, tab: row.tab,
+    startedAt: row.started_at, endedAt: row.ended_at, connectedAt: row.connected_at, disconnectedAt: row.disconnected_at, stopReason: row.stop_reason,
+    connected: Boolean(row.connected_at) && (!row.disconnected_at || row.disconnected_at < row.connected_at),
+    lastSeq: row.last_seq, lastEventAt: row.last_event_at, waiting: Boolean(row.waiting), turnSeen: Boolean(row.turn_seen), turnEndedAt: row.turn_ended_at,
+    lastMessage: row.last_message, phase: row.phase, attempt: row.attempt, revision: row.revision, completedAt: row.completed_at,
+    dependsOn: json(row.depends_on, []), workItems: json(row.work_items, []), recovery: json(row.recovery, null), openRequest: json(row.open_request, null),
+    lastAskAt: row.last_ask_at, data: json(row.data, {}),
+  });
+  const decisionOut = (row) => row && ({
+    id: row.id, lane: row.lane, kind: row.kind, revision: row.revision, attempt: row.attempt, answer: row.answer, note: row.note, source: row.source,
+    state: row.state, createdAt: row.created_at, updatedAt: row.updated_at,
+    history: q("SELECT state, at FROM decision_log WHERE decision = ? ORDER BY rowid").all(row.id).map((entry) => ({ ...entry })),
+  });
+  const setDecision = (id, state) => {
+    const at = iso();
+    q("UPDATE decisions SET state = ?, updated_at = ? WHERE id = ?").run(state, at, id);
+    q("INSERT INTO decision_log (decision, state, at) VALUES (?, ?, ?)").run(id, state, at);
+    const row = q("SELECT * FROM decisions WHERE id = ?").get(id);
+    feed("decision", row.lane, decisionOut(row));
+    return row;
+  };
+
+  // Foreman's record of a lane it started. Reports from lanes not in this record are refused.
+  const registerLane = tx((lane) => {
+    if (!lane || !LANE_ID.test(String(lane.id ?? ""))) throw new Error("A lane needs an id of letters, digits, dot, colon, dash or underscore.");
+    const existing = laneRow(lane.id);
+    const startedAt = existing?.started_at ?? lane.startedAt ?? iso();
+    q(`INSERT INTO lanes (id, repo, title, harness, session_id, worktree, tab, started_at, depends_on, work_items, data)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET repo = excluded.repo, title = excluded.title, harness = excluded.harness, session_id = excluded.session_id,
+       worktree = excluded.worktree, tab = excluded.tab, depends_on = excluded.depends_on, work_items = excluded.work_items, data = excluded.data, ended_at = NULL`)
+      .run(lane.id, lane.repo ?? null, lane.title ?? lane.id, lane.harness ?? null, lane.sessionId ?? null, lane.worktree ?? null, lane.tab ?? null, startedAt,
+        JSON.stringify(lane.dependsOn ?? []), JSON.stringify(lane.workItems ?? []), JSON.stringify(lane.data ?? {}));
+    const out = laneOut(laneRow(lane.id));
+    feed("lane", lane.id, out);
+    return out;
+  });
+
+  // Applying one report in sequence order. Callers hold the transaction.
+  const apply = (lane, report) => {
+    const at = report.at ?? iso();
+    q("INSERT INTO events (lane, seq, kind, at, body) VALUES (?, ?, ?, ?, ?)").run(lane.id, report.seq, report.kind, at, JSON.stringify(report));
+    const set = { last_seq: report.seq, last_event_at: at };
+    if (report.kind === "phase") {
+      const attempt = Number.isInteger(report.attempt) ? report.attempt : lane.attempt;
+      set.phase = report.phase;
+      set.attempt = attempt;
+      if (report.revision !== undefined) set.revision = String(report.revision);
+      set.recovery = null;
+      set.turn_ended_at = null;
+      if (report.testing !== undefined) set.data = JSON.stringify({ ...json(lane.data, {}), testing: Boolean(report.testing) });
+      q("INSERT OR IGNORE INTO phases (lane, seq, phase, attempt, by, at) VALUES (?, ?, ?, ?, ?, ?)").run(lane.id, report.seq, report.phase, attempt, report.by ?? null, at);
+      for (const row of q("SELECT id FROM decisions WHERE lane = ? AND state = 'applied'").all(lane.id)) setDecision(row.id, "confirmed");
+    } else if (report.kind === "decision") {
+      const request = { seq: report.seq, at, ...report };
+      set.open_request = JSON.stringify(request);
+      set.last_ask_at = at;
+      if (report.binds?.revision !== undefined) set.revision = String(report.binds.revision);
+      set.turn_ended_at = null;
+    } else if (report.kind === "completion") {
+      set.completed_at = at;
+      set.open_request = null;
+      set.last_ask_at = at;
+    } else if (report.kind === "recovery") {
+      const before = json(lane.recovery, null);
+      set.recovery = JSON.stringify({
+        attempts: Number.isInteger(report.attempts) ? report.attempts : (before?.attempts ?? 0) + 1,
+        what: report.what ?? before?.what ?? null, fix: report.fix ?? null, needs: report.needs ?? null, at,
+      });
+    } else if (report.kind === "applied") {
+      const decision = q("SELECT * FROM decisions WHERE id = ? AND lane = ?").get(report.decision, lane.id);
+      if (decision && ["dispatched", "received"].includes(decision.state)) {
+        if (decision.state === "dispatched") setDecision(decision.id, "received");
+        setDecision(decision.id, "applied");
+      }
+      set.open_request = null;
+    } else if (report.kind === "ended") {
+      set.ended_at = at;
+    }
+    const columns = Object.keys(set);
+    q(`UPDATE lanes SET ${columns.map((column) => `${column} = ?`).join(", ")} WHERE id = ?`).run(...columns.map((column) => set[column]), lane.id);
+    feed("event", lane.id, { seq: report.seq, kind: report.kind, at, report });
+  };
+
+  // Reports arrive with the lane identity from its kickoff and a sequence number. Repeats are ignored, early arrivals wait for the gap to fill.
+  const report = tx((input) => {
+    const check = validateReport(input);
+    if (!check.ok) return { ok: false, refused: true, missing: check.missing, message: check.message };
+    const lane = laneRow(input.lane);
+    if (!lane) return { ok: false, refused: true, message: `Report refused: Foreman has no record of a lane named ${input.lane}. Use the lane identity from your kickoff.` };
+    if (input.seq <= lane.last_seq || q("SELECT 1 FROM held WHERE lane = ? AND seq = ?").get(input.lane, input.seq)) {
+      return { ok: true, duplicate: true, lastSeq: lane.last_seq };
+    }
+    if (input.seq > lane.last_seq + 1) {
+      q("INSERT INTO held (lane, seq, body, at) VALUES (?, ?, ?, ?)").run(input.lane, input.seq, JSON.stringify(input), iso());
+      return { ok: true, held: true, lastSeq: lane.last_seq };
+    }
+    apply(lane, input);
+    let next = input.seq + 1;
+    for (;;) {
+      const early = q("SELECT body FROM held WHERE lane = ? AND seq = ?").get(input.lane, next);
+      if (!early) break;
+      q("DELETE FROM held WHERE lane = ? AND seq = ?").run(input.lane, next);
+      apply(laneRow(input.lane), JSON.parse(early.body));
+      next += 1;
+    }
+    // A report means the lane tools are connected.
+    if (!laneOut(laneRow(input.lane)).connected) q("UPDATE lanes SET connected_at = ?, disconnected_at = NULL, stop_reason = NULL WHERE id = ?").run(iso(), input.lane);
+    q("UPDATE lanes SET turn_seen = 1 WHERE id = ?").run(input.lane);
+    return { ok: true, lastSeq: next - 1 };
+  });
+
+  // A decision is recorded and authorized before anything is sent. A repeat returns the existing record; a superseded revision is refused.
+  const decide = tx(({ lane: laneId, kind, revision, attempt, answer, note = null, source }) => {
+    if (!["pc", "phone"].includes(source)) return { ok: false, error: "unauthorized", message: "Only the PC page or a paired phone can record a decision." };
+    const lane = laneRow(laneId);
+    if (!lane) return { ok: false, error: "unknown-lane", message: `No lane named ${laneId}.` };
+    const key = `${laneId}|${kind}|${revision}|${attempt}`;
+    const existing = q("SELECT * FROM decisions WHERE key = ?").get(key);
+    if (existing) return { ok: true, repeat: true, decision: decisionOut(existing) };
+    const open = json(lane.open_request, null);
+    const binds = open?.binds;
+    if (!binds || binds.kind !== kind || String(binds.revision) !== String(revision) || binds.attempt !== attempt
+      || (lane.revision != null && String(lane.revision) !== String(revision))) {
+      return { ok: false, error: "stale", message: `Stale: the lane is waiting on ${binds ? `${binds.kind} for revision ${binds.revision}, attempt ${binds.attempt}` : "no decision"}, so nothing was sent.` };
+    }
+    const id = randomUUID();
+    const at = iso();
+    q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, answer, note, source, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
+      .run(id, key, laneId, kind, String(revision), attempt, String(answer), note, source, open.seq ?? null, at, at);
+    q("INSERT INTO decision_log (decision, state, at) VALUES (?, 'recorded', ?)").run(id, at);
+    const row = setDecision(id, "authorized");
+    return { ok: true, decision: decisionOut(row) };
+  });
+
+  // The lane's wait takes one decision. A decision it has received is never handed over again, even after a resume.
+  const take = tx((laneId) => {
+    const row = q(`SELECT * FROM decisions WHERE lane = ? AND state IN (${HANDABLE.map(() => "?").join(", ")}) ORDER BY created_at LIMIT 1`).get(laneId, ...HANDABLE);
+    if (!row) return null;
+    return decisionOut(row.state === "dispatched" ? row : setDecision(row.id, "dispatched"));
+  });
+
+  const received = tx((laneId, id) => {
+    const row = q("SELECT * FROM decisions WHERE id = ? AND lane = ?").get(id, laneId);
+    if (!row) return null;
+    return decisionOut(row.state === "dispatched" ? setDecision(id, "received") : row);
+  });
+
+  const setWaiting = tx((laneId, waiting, reason = null) => {
+    const lane = laneRow(laneId);
+    if (!lane) return null;
+    const at = iso();
+    if (waiting) {
+      if (!laneOut(lane).connected) q("UPDATE lanes SET connected_at = ?, disconnected_at = NULL WHERE id = ?").run(at, laneId);
+      q("UPDATE lanes SET waiting = 1, stop_reason = NULL, turn_ended_at = NULL WHERE id = ?").run(laneId);
+    } else q("UPDATE lanes SET waiting = 0, stop_reason = COALESCE(?, stop_reason) WHERE id = ?").run(reason, laneId);
+    const out = laneOut(laneRow(laneId));
+    feed("lane", laneId, out);
+    return out;
+  });
+
+  // The lane tools say when they connect and disconnect; a lane counts as running while they are connected.
+  const connection = tx((laneId, connected, reason = null) => {
+    const lane = laneRow(laneId);
+    if (!lane) return null;
+    const at = iso();
+    if (connected) q("UPDATE lanes SET connected_at = ?, disconnected_at = NULL, stop_reason = NULL WHERE id = ?").run(at, laneId);
+    else q("UPDATE lanes SET disconnected_at = ?, waiting = 0, stop_reason = ? WHERE id = ?").run(at, reason ?? "terminal closed", laneId);
+    const out = laneOut(laneRow(laneId));
+    feed("lane", laneId, out);
+    return out;
+  });
+
+  // What the collector observed in the session's history.
+  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage } = {}) => {
+    const lane = laneRow(laneId);
+    if (!lane) return null;
+    const changed = (turnSeen && !lane.turn_seen) || (turnEndedAt && turnEndedAt !== lane.turn_ended_at && (!lane.last_event_at || turnEndedAt > lane.last_event_at));
+    if (!changed) return laneOut(lane);
+    q("UPDATE lanes SET turn_seen = MAX(turn_seen, ?), turn_ended_at = COALESCE(?, turn_ended_at), last_message = COALESCE(?, last_message) WHERE id = ?")
+      .run(turnSeen ? 1 : 0, turnEndedAt && (!lane.last_event_at || turnEndedAt > lane.last_event_at) ? turnEndedAt : null, lastMessage ?? null, laneId);
+    const out = laneOut(laneRow(laneId));
+    feed("lane", laneId, out);
+    return out;
+  });
+
+  // The lane vanished before confirming: what it was handed is uncertain and is never sent again on its own.
+  const vanish = tx((laneId, reason = "session gone") => {
+    if (!laneRow(laneId)) return null;
+    q("UPDATE lanes SET ended_at = COALESCE(ended_at, ?), stop_reason = ?, waiting = 0 WHERE id = ?").run(iso(), reason, laneId);
+    for (const row of q("SELECT id FROM decisions WHERE lane = ? AND state IN ('dispatched', 'received', 'applied')").all(laneId)) setDecision(row.id, "uncertain");
+    const out = laneOut(laneRow(laneId));
+    feed("lane", laneId, out);
+    return out;
+  });
+
+  // After a restart no lane tools are connected until they reconnect, and nobody is waiting.
+  const restarted = tx(() => {
+    const at = iso();
+    q("UPDATE lanes SET disconnected_at = ?, stop_reason = 'PC restarted', waiting = 0 WHERE ended_at IS NULL AND connected_at IS NOT NULL AND (disconnected_at IS NULL OR disconnected_at < connected_at)").run(at);
+    q("UPDATE lanes SET waiting = 0").run();
+    feed("restart", null, { at });
+  });
+
+  const recordMove = tx(({ item, lane = null, from = null, to, by = "Foreman" }) => {
+    const at = iso();
+    q("INSERT INTO moves (item, lane, from_state, to_state, by, at) VALUES (?, ?, ?, ?, ?, ?)").run(String(item), lane, from, to, by, at);
+    feed("move", lane, { item: String(item), from, to, by, at });
+    return { item: String(item), lane, from, to, by, at };
+  });
+
+  const lanes = () => q("SELECT * FROM lanes ORDER BY started_at, id").all().map(laneOut);
+  const lane = (id) => laneOut(laneRow(id));
+  const events = (id, limit = 200) => q("SELECT seq, kind, at, body FROM events WHERE lane = ? ORDER BY seq DESC LIMIT ?").all(id, limit).reverse().map((row) => ({ seq: row.seq, kind: row.kind, at: row.at, report: json(row.body, {}) }));
+  const phases = (id) => q("SELECT seq, phase, attempt, by, at FROM phases WHERE lane = ? ORDER BY seq").all(id).map((row) => ({ ...row }));
+  const decisions = (id) => (id ? q("SELECT * FROM decisions WHERE lane = ? ORDER BY created_at").all(id) : q("SELECT * FROM decisions ORDER BY created_at").all()).map(decisionOut);
+  const decision = (id) => decisionOut(q("SELECT * FROM decisions WHERE id = ?").get(id));
+  const moves = (item) => (item ? q("SELECT * FROM moves WHERE item = ? ORDER BY rowid").all(String(item)) : q("SELECT * FROM moves ORDER BY rowid").all())
+    .map((row) => ({ item: row.item, lane: row.lane, from: row.from_state, to: row.to_state, by: row.by, at: row.at }));
+  const since = (id) => q("SELECT id, type, lane, body, at FROM feed WHERE id > ? ORDER BY id").all(Number(id) || 0).map((row) => ({ id: row.id, type: row.type, lane: row.lane, at: row.at, body: json(row.body, {}) }));
+  const lastFeedId = () => q("SELECT COALESCE(MAX(id), 0) AS id FROM feed").get().id;
+  const meta = (key, value) => {
+    if (value === undefined) return json(q("SELECT value FROM meta WHERE key = ?").get(key)?.value, null);
+    q("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value));
+    return value;
+  };
+
+  // How a decision reads on the page, including Not delivered yet with its reason.
+  const delivery = (d, laneValue = lane(d.lane)) => {
+    if (HANDABLE.includes(d.state) && laneValue && (!laneValue.connected || (laneValue.stopReason === "session taken over" && !laneValue.waiting))) {
+      return { word: "Not delivered yet", reason: laneValue.stopReason ?? "terminal closed" };
+    }
+    if (d.state === "uncertain") return { word: "Uncertain", reason: laneValue?.stopReason ?? "the lane went away before confirming" };
+    return { word: d.state[0].toUpperCase() + d.state.slice(1) };
+  };
+
+  // The spend lane's entry point: every lane's harness, session and phase timeline, and Foreman's own session.
+  const spendContext = () => ({
+    foreman: meta("foreman"),
+    lanes: lanes().map((value) => ({
+      id: value.id, title: value.title, repo: value.repo, harness: value.harness, sessionId: value.sessionId,
+      startedAt: value.startedAt, endedAt: value.endedAt, workItems: value.workItems, completedAt: value.completedAt,
+      phases: phases(value.id),
+    })),
+  });
+
+  return {
+    db, registerLane, report, decide, take, received, setWaiting, connection, observe, vanish, restarted, recordMove,
+    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext,
+    feed: (type, laneId, body) => feed(type, laneId, body),
+    close: () => db.close(),
+  };
+}
