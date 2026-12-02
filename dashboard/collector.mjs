@@ -20,6 +20,7 @@ import { SourceError, backoffMs, firstLine, unique } from "./providers/common.mj
 const base = join(homedir(), ".promptlings", "foreman");
 const cacheDir = join(base, "cache");
 const sessionDir = join(homedir(), ".copilot", "session-state");
+const claudeDir = join(homedir(), ".claude", "projects");
 const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const MIN = 60_000;
 const EVERY = { lanes: 0.5, codeHost: 3, merged: 10, deploys: 5, tracker: 5 };
@@ -107,6 +108,115 @@ function readActivity(dir) {
   } finally {
     if (fd !== undefined) try { closeSync(fd); } catch {}
   }
+}
+
+// ---------- what a lane's own session history says, for its decision rules ----------
+
+// The last bytes of a file as whole lines, or null when it cannot be read.
+function tailLines(path) {
+  let fd;
+  try {
+    fd = openSync(path, "r");
+    const { size } = fstatSync(fd);
+    const length = Math.min(size, TAIL);
+    const buffer = Buffer.alloc(length);
+    readSync(fd, buffer, 0, length, size - length);
+    const lines = buffer.toString("utf8").split("\n");
+    if (length < size) lines.shift();
+    return lines;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch {}
+  }
+}
+
+function parseLines(lines) {
+  const out = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    try { out.push(JSON.parse(line)); } catch {}
+  }
+  return out;
+}
+
+// Copilot CLI: assistant.turn_start opens a turn; assistant.turn_end, session.idle or abort ends it.
+function copilotFacts(events) {
+  let turnSeen = false;
+  let open = false;
+  let endedAt = null;
+  let lastMessage = null;
+  for (const event of events) {
+    if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; }
+    else if (event.type === "assistant.turn_end" || event.type === "session.idle" || event.type === "abort") { if (open || turnSeen) { open = false; endedAt = event.timestamp ?? endedAt; } }
+    else if (event.type === "assistant.message") {
+      const content = String(event.data?.content ?? "").trim();
+      if (content) lastMessage = content.slice(0, 600);
+    }
+  }
+  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage };
+}
+
+const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();
+
+// Claude Code: a user prompt opens a turn; an assistant reply that stops on end_turn or stop_sequence, or a turn_duration record, ends it.
+function claudeFacts(events) {
+  let turnSeen = false;
+  let open = false;
+  let endedAt = null;
+  let lastMessage = null;
+  for (const event of events) {
+    if (event.type === "user" && !event.isMeta && !(Array.isArray(event.message?.content) && event.message.content.every((part) => part?.type === "tool_result"))) {
+      turnSeen = true; open = true; endedAt = null;
+    } else if (event.type === "assistant") {
+      turnSeen = true;
+      const text = claudeText(event.message);
+      if (text) lastMessage = text.slice(0, 600);
+      if (["end_turn", "stop_sequence"].includes(event.message?.stop_reason)) { open = false; endedAt = event.timestamp ?? endedAt; }
+    } else if (event.type === "system" && event.subtype === "turn_duration") {
+      open = false; endedAt = event.timestamp ?? endedAt;
+    }
+  }
+  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage };
+}
+
+const claudeFiles = new Map();
+function claudeFile(sessionId) {
+  if (!/^[0-9a-f-]{8,64}$/i.test(sessionId)) return null;
+  const known = claudeFiles.get(sessionId);
+  if (known && existsSync(known)) return known;
+  try {
+    for (const project of readdirSync(claudeDir)) {
+      const path = join(claudeDir, project, `${sessionId}.jsonl`);
+      if (existsSync(path)) { claudeFiles.set(sessionId, path); return path; }
+    }
+  } catch {}
+  return null;
+}
+
+// Session histories this process has read, so a history that disappears afterwards reads as gone.
+const seenHistories = new Set();
+
+// What the lane's session history says: whether a turn ran, when the last one ended and its last words.
+// Returns { gone: true } once a history that was read is no longer there, and null when there is nothing to read yet.
+export function sessionFacts(lane) {
+  const id = String(lane?.sessionId ?? "");
+  if (!id) return null;
+  const harness = String(lane?.harness ?? "").toLowerCase();
+  let path = null;
+  if (harness.includes("claude")) path = claudeFile(id);
+  else if (/^[0-9a-f-]{8,64}$/i.test(id)) {
+    const direct = join(sessionDir, id);
+    const dir = existsSync(direct) ? direct : sessionDirFor(id);
+    path = dir ? join(dir, "events.jsonl") : null;
+  }
+  const key = `${harness}:${id}`;
+  if (!path || !existsSync(path)) return seenHistories.has(key) ? { gone: true } : null;
+  const lines = tailLines(path);
+  if (!lines) return null;
+  seenHistories.add(key);
+  const events = parseLines(lines);
+  return harness.includes("claude") ? claudeFacts(events) : copilotFacts(events);
 }
 
 function readLanes(file) {
@@ -774,5 +884,5 @@ export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
     }
   }
 
-  return { update, forget, get, refresh, setActive };
+  return { update, forget, get, refresh, setActive, sessionFacts };
 }
