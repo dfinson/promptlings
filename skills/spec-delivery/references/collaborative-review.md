@@ -215,7 +215,12 @@ Use the authoritative source set and its generated reading site, not a separate
 presentation with independently maintained content. Freeze the reviewed source
 revision or exact-byte hashes for the complete source/asset set and build in
 the review record; visible text names the revision by number, never by hash.
-Record the source-to-build mapping and review-round identifier. Schema versions,
+Record the source-to-build mapping and review-round identifier in
+`<store>\reviewed-version.json`: `version` (the full revision hash),
+`displayRevision` ("Revision 2"), `reviewRound`, and `sourceToBuild` with
+`sourceRoot` (the source folder's absolute path) and `files`, which maps the
+relative path of every file in that folder to `{ "sha256": "<hex>" }`. The page
+server checks this mapping before it accepts an approval. Schema versions,
 build times and a mutable URL are not reviewed-version identities.
 
 Use existing collaboration integrations in the spec's external workspace. For
@@ -407,7 +412,10 @@ page's revision hash, and the server records an approval only when that hash
 is the frozen one and every source file still matches its frozen SHA-256, so a
 page left open while the source changed, before or after a rebuild, is refused
 with "Not approved. This page shows revision 2, but the specification has
-changed since it was built." and nothing is recorded. The review port, which a
+changed since it was built." and nothing is recorded. A freeze without the
+complete source-to-build mapping that "Prepare one reviewable version" names is
+refused with "Not approved. The review freeze is incomplete", naming the missing
+field; freeze the revision again. The review port, which a
 shared link reaches, refuses every approval. Each approval is kept in
 `approvals\index.json` with the full revision hash, its label, the review
 round, the time, the owner's name and source `page`; a second click on an

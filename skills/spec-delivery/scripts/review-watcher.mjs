@@ -235,7 +235,7 @@ async function readRecords(channels) {
 					method: 'POST',
 					path: '/_review/answers',
 					headers,
-					body: { questionId: 'discussion', other: `Received your approval of ${label} and passed it to Factory, which starts delivery.`, picks: [], clientId: 'agent' },
+					body: { questionId: 'discussion', other: `Received your approval of ${label} and passed it to my coordinator.`, picks: [], clientId: 'agent' },
 				},
 			});
 		}
