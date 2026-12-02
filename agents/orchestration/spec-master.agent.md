@@ -110,8 +110,9 @@ For writing-only work:
    and the business reason. It is never cut as background and survives every
    trim, including a revision that shortens the page. Then the page runs top
    down in plain sentences that name who acts and use everyday words: the
-   problem, the proposal and the decision sought, each said once and all
-   above the first section heading. A small
+   problem, the proposal and the decision sought (with any real fork and
+   its recommended answer), each said once and all above the first section
+   heading. A small
    change follows the product context with the change and, for a visible
    change, the screens today and proposed, then one-line rules and
    acceptance. Visible text names a revision by number, never by hash.
@@ -132,7 +133,8 @@ For writing-only work:
    empty gutters, with only the prose measure bounded. Design the comment rail into the
    grid from the first layout: each block's Comment control and note count
    sit there, aligned to the block, never inline with or over the text.
-   Close with one line naming the real fork or the next action, not a recap.
+   The page ends at acceptance and the discussion, with no closing line:
+   the decision sought and any real fork are already stated at the top.
    Each selected rule keeps its observable behavior and acceptance. Use
    examples to unpack interacting rules, not to replace them. Use no tables
    unless necessary information has no other presentation. Do not drop a
@@ -170,9 +172,9 @@ For writing-only work:
    revision line, hash, path, inline code or command line appears in
    readable text (a public contract the reader approves sits in a code
    frame), no link points to source code, a commit or a line range, no
-   sentence narrates the investigation or its caveats, no paragraph other
-   than the closing line introduces or trails a
-   list or section, and
+   sentence narrates the investigation or its caveats, no paragraph
+   introduces or trails a list or section, nothing follows the discussion,
+   and
    at 320 CSS px no figure forces
    page-level sideways scrolling. Confirm each figure the template's Mermaid
    blocks or chart shortcodes can draw uses them, not hand-drawn SVG or a

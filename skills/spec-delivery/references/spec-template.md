@@ -34,8 +34,9 @@ behavior also shows the screen as it is today beside the proposed screen,
 true to form, including each state the change makes newly reachable. That
 comparison survives every trim too, in either shape. Then, top down in plain
 sentences that name who acts and use everyday words, state the reported
-problem, the proposal and the decision sought in the opening, above the
-first section heading; the one-line close does not replace it. Name
+problem, the proposal and the decision sought, with any real fork and its
+recommended answer, in the opening, above the first section heading. The
+page does not repeat them in a closing line. Name
 revisions by number; a hash never appears in visible text. Name commands,
 agents, files and settings in words: visible text carries no inline code,
 path, function name or command line, except a public contract the reader
@@ -220,9 +221,8 @@ list of the focused unit tests that prove the remaining rules, one line each,
 named by the rule it proves, including the original failure for a bug. Add a
 journey only for a rule that no unit test can observe.
 
-<Close in one line: the real fork with its recommended answer when one
-exists, otherwise the next action. Place a requested catalogue or changelog
-after Acceptance, before this line.>
+<Nothing follows Acceptance except a requested catalogue or changelog. The
+opening already states the decision and any real fork.>
 ```
 
 ### Full shape
@@ -313,8 +313,6 @@ changed user-facing flow, with failure and edge rules proven by focused unit
 tests unless only the live path can observe them. Keep planned checks
 distinct from results, and do not let acceptance silently require a new
 coordination, metrics or evidence framework outside the selected change.
-
-<Close in one line with the real fork or next action.>
 
 ## Other opportunities (only when the request asks for a catalogue)
 

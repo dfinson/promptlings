@@ -116,9 +116,9 @@ change makes newly reachable, and that comparison survives every trim along
 with the product context. Avoid oversized hero banners, decorative card grids
 and marketing copy.
 
-End with the real fork or the next action in one line. Do not add a
-closing synthesis that restates the opening. Reference material follows as
-cards or disclosures.
+The opening carries the decision and any real fork with its recommended
+answer, so the page ends at acceptance and discussion with no closing line
+or synthesis. Reference material follows as cards or disclosures.
 
 Lead with the selected outcome and actual decision sought. Omit redundant
 "not implemented or approved" disclaimers and internal investigation labels.
