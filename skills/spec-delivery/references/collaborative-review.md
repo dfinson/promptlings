@@ -45,30 +45,46 @@ never navigate by them.
 
 The trigger depends on who is reviewing.
 
-**Single reviewer on localhost (the default local review).** Act on each comment
-as it arrives. The review is open from the first time the site is served until
-the user ends it. While it is open, the vendored watcher is always armed. Never
-write your own watcher, poll an API or check the page instead.
+**Single reviewer on localhost (the default local review).** Reply to each
+comment within a minute of its arrival. The review is open from the first time
+the site is served until the user ends it. Never write your own watcher, poll
+an API or check the page instead.
 
 The watcher is `scripts/review-watcher.mjs` in this skill's directory (Node.js,
-no dependencies). It makes one recursive change wait on the store, debounces,
-prints every record that is not yet in `handled.json` as JSON and exits. It
-ignores `handled.json`, its own `watcher.json` marker and `share\status.json`.
-Each printed record carries its channel, ID, page or question, thread root,
-`inReplyTo`, quote, body and author, plus a `reply` request to send for a
-reply on that exact thread.
+no dependencies). It waits on a recursive change watch of the store and also
+rescans it every 5 seconds, so a missed file signal costs at most 5 seconds.
+It prints every record that is not yet in `handled.json` as JSON and exits.
+After 10 minutes with nothing new it exits with `"reason": "timeout"`. Only one
+watcher runs per store: a second start exits with code 3 and
+`"reason": "running"`, naming the one already running. It ignores
+`handled.json`, its own `watcher.json` marker, the server's `server.json` and
+`share\status.json`. Each printed record carries its channel, ID, page or
+question, thread root, `inReplyTo`, quote, body, author and mentions, plus a
+`reply` request to send for a reply on that exact thread. `status` reports
+whether it is armed, the page server from `server.json` with whether its
+process is alive, and the presence state the page shows. `stop` ends the
+running watcher and removes its marker, so the page shows away at once.
+
+The host wakes an agent reliably only while its turn is running, so Spec Master
+holds its turn for the review. The hold starts when the page is handed to the
+reviewer, not when it is first published, and lasts until the reviewer ends the
+round or no open page has asked for news for 30 minutes (`server.json`'s
+`pageSeen`, which `status` prints).
 
 1. When the review opens, before or with the server, run
    `node <skill>/scripts/review-watcher.mjs <store> probe` once. It proves each
    channel the way the site writes it. A failed probe means the watcher cannot
    be trusted: report it and fall back to the per-turn reads below.
 2. Arm it: run `node <skill>/scripts/review-watcher.mjs <store>` as an
-   **attached async shell**, so its exit wakes you. It exits at once when
+   **attached async shell** and wait for its exit inside the turn with the
+   host's blocking read, rather than ending the turn. It exits at once when
    records are already waiting, so nothing saved while it was stopped is lost.
-3. When it exits, handle every printed record. Read the full record and its
-   passage, decide its disposition, revise the source within scope and rebuild
-   when that calls for it, then reply on the record's own thread with its
-   `reply` request. Replying to a reply nests under it.
+3. When it exits with records, handle every printed record. Read the full
+   record and its passage and decide its disposition. When it needs the
+   specification to change, the first reply says what will change, still
+   within the minute, and the revision and rebuild follow. Reply on the
+   record's own thread with its `reply` request. Replying to a reply nests
+   under it.
 4. Run `node <skill>/scripts/review-watcher.mjs <store> mark <ids...>` with
    the handled record IDs and the `annotation.id` of each note reply you
    posted. Your note replies show the name Spec Master with a bot marker,
@@ -76,8 +92,12 @@ reply on that exact thread.
    does not, fix it in the shared template first. Marking still records which
    replies are yours. Answer replies sent with
    the record's request carry `clientId: 'agent'` and never wake the watcher.
-5. Re-arm (step 2) in the same turn. Before ending any turn, run `status` and
-   re-arm if it reports `"armed": false`.
+5. Arm it again (step 2) and keep waiting. After a `timeout` exit, check
+   `status`: while an open page has asked within 30 minutes, arm it again;
+   otherwise end the hold.
+6. When you end the turn, for any reason, first run
+   `node <skill>/scripts/review-watcher.mjs <store> stop`, so the page shows
+   away rather than claiming a watcher that nothing will act on.
 
 A note, thread reply or answer reply is handled once you have replied with any
 disposition (incorporated, awaiting clarification, declined or answered),
@@ -90,10 +110,20 @@ Batch and shared-round deferral applies to notes and answers, never to share
 requests, which are always acted on when they arrive.
 
 Never leave a reviewer's comment silent while replying in chat instead. At the
-start of every turn while the review is open, run `pending` and handle its
-records before acting on the user's message. This also covers a host that does
-not wake an idle agent when an attached process exits. Stop the watcher by its
-process when the user ends the review.
+start of every turn while the review is open, before acting on the user's
+message, run `status`. If `server.json` names a process that is not alive, or
+there is none, start the page server again with the site, port, store and
+reviewer settings recorded for this review. Then run `pending` and handle its
+records first, so comments that arrived meanwhile are answered before
+anything else. If the watcher is not armed, arm it and hold the turn as above.
+This also covers an app restart and a host that does not wake an idle agent
+when an attached process exits. When the user ends the review, run `stop` and
+stop the page server by its owned process ID.
+
+When Factory runs the review, it runs Spec Master for the hold as a background
+agent or a child session, never a blocking subagent call, so Factory stays free
+to hand over the page. It passes the user's chat to Spec Master as a message.
+Spec Master handles each message within its hold and goes back to waiting.
 
 A store with records but no `handled.json` (a resumed or pre-existing review)
 is seeded: the first run reports those records with `"reason": "seeded"` and
@@ -103,8 +133,21 @@ them handled, rather than replying to every old thread.
 If the user prefers to batch comments, arm the watcher with `--channels share`,
 and each turn start acts on share records from `pending`, reports how many
 note and answer records it returns and marks those `--deferred` instead of
-handling them. Handle deferred records when the user
+handling them, except comments that mention Spec Master (see mentions below).
+Handle deferred records when the user
 asks and on resume (`pending --deferred` lists them), marking each and your reply IDs as you reply.
+
+Mentions decide who a comment is for. Each record carries the names it
+mentions, and `needsReply` is false when it mentions only people. A note or
+answer that mentions Spec Master always wakes the watcher, even with
+`--channels share` in batch mode or a shared round, and gets a reply within
+the minute like any single-reviewer comment. A comment that mentions only
+people never wakes it: the watcher marks it deferred and lists it under
+`deferredForPeople`, and Spec Master reads the exchange at the next
+incorporation without replying. A comment with no mention follows the rules
+above. A mention reaches people only on the page: the person mentioned sees it
+highlighted, with a dot on the Notes button and a "Mentions you" filter. Do
+not message anyone outside the page about a mention.
 
 **Several reviewers, or any shared round.** Opening a share starts a shared
 round. Re-arm the watcher with `--channels share` unless the user opts into
@@ -115,7 +158,7 @@ of any resumed session and in full before every revision of the spec: answer
 every comment first, and carry all feedback so far into the revision brief.
 Comments on one specification inform every later one. On resume, report how many
 note and answer records `pending` returns before doing other spec work, then
-defer them. Do
+defer them. Apart from replies to comments that mention Spec Master, do
 not revise or post dispositions while the round is open unless the user asks:
 reviewers are still responding and early picks are not consensus. When
 incorporating, take the records from `pending --deferred`, reply to each with
@@ -204,7 +247,13 @@ components keep each state, scene, option and step caption as DOM text that
 takes comments, and a note records which state was showing. When the
 reviewer's name is unknown, ask for it once, inline in the first comment box;
 never show "null" or a placeholder as a name, and never ask again once it is
-known. Threads
+known. Every comment box offers @ mentions, listing Spec Master first, marked
+as the agent, and then every name that has written on the review. While the
+page is visible it asks the server for new notes, replies, answers and
+Spec Master's state every 5 seconds, raises the Notes count with a short
+"Spec Master replied" notice when a reply arrives, and shows under the panel
+header whether Spec Master is watching, replying or away. The shared template
+provides these; its README describes the routes. Threads
 nest replies at any depth (any note or reply can be answered), support resolve and reopen, and only the author deletes a note. Notes
 retain their passage, surrounding selector context, author, time, stable ID and
 complete thread, including reply-to relationships and resolution state.

@@ -189,18 +189,26 @@ When the user reviews alone on localhost, act on each comment as it arrives.
 Use only the skill's bundled `scripts/review-watcher.mjs`; never write your
 own watcher, poll an API or read the page instead. Probe it once, then run it
 as an attached async shell no later than the server, so its exit wakes you.
-Handle every record it prints, reply on that record's own thread with the
-record's `reply` request (replies nest at any depth), `mark` the handled IDs
-and your note replies' IDs, and re-arm in the same turn. At the start of every turn,
-before acting on the chat message, run `pending` and handle what it returns;
-before ending any turn, run `status` and re-arm if it is not armed. This
-per-turn read also covers a host that does not wake an idle agent on process
-exit. Answer "was it saved?" from the store or its APIs, never from the page
+From handing the page over until the round ends or 30 minutes pass with no
+open page asking for news, hold your turn: wait on the watcher with a blocking
+read so each comment gets a reply within a minute. Handle every record it
+prints, reply on that record's own thread with the record's `reply` request
+(replies nest at any depth), `mark` the handled IDs and your note replies'
+IDs, and re-arm in the same turn. When you end the turn, run `stop`, so the
+page shows you as away rather than watching. At the start of every turn,
+before acting on the chat message, run `status`, restart the page server if
+it is down, run `pending` and handle what it returns first, then re-arm and
+hold. This per-turn read also covers a host that does not wake an idle agent
+on process exit. Answer "was it saved?" from the store or its APIs, never from the page
 or browser storage. Reply to every new note, thread reply, answer reply and
 explained answer in the turn you read it, including questions that need only
 an answer. If the user prefers to batch comments, arm with `--channels share`,
 act on share records from `pending` each turn, report and defer its note and
-answer records and handle them when asked.
+answer records and handle them when asked. A comment that mentions Spec
+Master still wakes you and gets a reply within the minute in batch mode and
+shared rounds. A comment that mentions only people gets no reply: the watcher
+defers it and you read it at the next incorporation. Mentions reach people
+only on the page.
 Opening a share starts a shared round: the watcher keeps watching share
 requests, which are acted on when they arrive, and watches comments only if
 the user opts in, deferring them. When the round ends, report the deferred
