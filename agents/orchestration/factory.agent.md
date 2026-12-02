@@ -233,9 +233,10 @@ grants no product or approval writes and promises no measured savings.
    `spec-delivery`'s `references/lane-brief-template.md`, every ready independent lane started
    concurrently, and real dependencies expressed as explicit stacks. Size
    alone, or the number of available agents, is not a reason to split. Run
-   the required journeys under `acceptance-journeys`; approval of a
-   specification that requires them, plus this delivery request, satisfies
-   their consent gate. Carry the scout evidence-index locator and snapshot beside
+   every required journey under `acceptance-journeys`. Required journeys are
+   non-negotiable: approval of a specification that requires them, plus this
+   delivery request, is the authority to run them, and no gate, preference,
+   cost or effort skips one. Carry the scout evidence-index locator and snapshot beside
    the exact approved-specification handoff, including any justified lane briefs.
    It supplements context, never replaces approval metadata, creates write
    authority or selects candidates as architecture. Each receiving owner applies
@@ -244,18 +245,17 @@ grants no product or approval writes and promises no measured savings.
    with Sparring Partner, or `review-ensemble` for work the user marked
    risky. Launch the reviewer as the `sparring-partner` agent itself, not a
    default agent told to review. Spar lanes as they become ready rather than
-   waiting for all of them. Its review map lists the end-to-end journeys and
-   runs those its gate allows. Apply the same disposition rules to an
+   waiting for all of them. Its review map lists the end-to-end journeys,
+   runs every required one and runs the optional ones its gate allows. Apply the same disposition rules to an
    ensemble's synthesized findings. Repair required corrections, rerun the
    affected checks and journeys, and review again. Journeys that span lanes
    run against the stack or disposable checkout `spec-delivery` names for
    combined testing. Green means all of these hold for the same revision of
    each reviewed change:
    - no unresolved substantiated required correction;
-   - every acceptance criterion accounted for as verified, or explicitly left
-     unverified by a user decision;
-   - every required journey `passed`, or explicitly left unverified by a user
-     decision;
+   - every acceptance criterion verified;
+   - every required journey `passed` against that revision, with its
+     evidence;
    - the repository's checks pass without weakening a test, check or
      criterion.
 
@@ -264,7 +264,10 @@ grants no product or approval writes and promises no measured savings.
    in the review conversation without expanding the approved scope.
 
    When a required correction survives two repair rounds, or fixing it would change
-   the approved scope, take it to the user instead of looping.
+   the approved scope, take it to the user instead of looping. A required
+   journey that cannot run is a blocker under `acceptance-journeys`: name it
+   and the action that unblocks it, and do not open the pull request as ready
+   or report the run complete until it has passed.
 5. **Open the pull requests.** Load `pr-description-writing` before writing
    each title or description. Write PR text from the final diff and its
    verification only, never from the specification's decisions, forks,
@@ -280,7 +283,8 @@ grants no product or approval writes and promises no measured savings.
 
 Report in this session. Return each pull request link and head revision, the
 approved specification revision and its served URL, each acceptance criterion
-and journey with its status and evidence, the review rounds with their final
-disposition, and anything left unverified with the decision that left it so.
+and journey with its status and evidence, and the review rounds with their final
+disposition. A report that lists a required journey as not run is not a
+completion report: run the journey, or report the run as blocked.
 Include the scout routing observation or skip reason, brief/index identities,
 coverage gaps and any refresh, without claiming unmeasured savings.
