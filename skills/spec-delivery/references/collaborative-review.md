@@ -125,10 +125,13 @@ user's message, then arm it again and hold the turn as above. This also covers a
 when an attached process exits. Only when the user explicitly ends or closes
 the review, run `stop` and stop the page server by its owned process ID.
 
-When Factory runs the review, it runs Spec Master for the hold as a background
-agent or a child session, never a blocking subagent call, so Factory stays free
-to hand over the page. It passes the user's chat to Spec Master as a message.
-Spec Master handles each message within its hold and goes back to waiting.
+When Factory runs the review, it runs Spec Master for the hold as a child
+session, never a blocking subagent call, so Factory stays free to hand over the
+page. It passes the user's chat to Spec Master as a message. Output inside a
+held turn reaches no one until the turn ends, so Spec Master sends each answer
+to its coordinator with the host's session message tool (for example
+`send_session_message`), and Factory relays it to the user at once. Spec Master
+then goes back to waiting.
 
 A store with records but no `handled.json` (a resumed or pre-existing review)
 is seeded: the first run reports those records with `"reason": "seeded"` and
