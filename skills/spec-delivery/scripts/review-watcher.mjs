@@ -1,14 +1,22 @@
 #!/usr/bin/env node
-// Event-driven feedback watcher for a Promptlings specification review store.
-// Waits on one recursive file-change watch, prints every record not yet in handled.json and exits.
+// Feedback watcher for a Promptlings specification review store.
+// Waits on a recursive file-change watch plus a rescan every 5 seconds, prints every record not yet in
+// handled.json and exits. After 10 minutes with nothing new it exits with reason "timeout" so the agent
+// starts it again. Only one watcher runs per store.
 //
 //   node review-watcher.mjs <store> [--channels all|share]     wait, print new records as JSON, exit 0
 //   node review-watcher.mjs <store> pending [--deferred]       print unhandled (or deferred) records now, never wait
 //   node review-watcher.mjs <store> mark <id...> [--deferred]  record IDs (and your reply IDs) as handled or deferred
-//   node review-watcher.mjs <store> status                     report whether a watcher is armed on this store
+//   node review-watcher.mjs <store> status                     report the watcher, the page server and the page's presence state
+//   node review-watcher.mjs <store> stop                       stop this store's watcher, so the page shows away
 //   node review-watcher.mjs <store> probe                      prove change notification on each channel
 //
-// Exit codes: 0 records printed or command done, 1 probe failed, 2 usage or unreadable store.
+// --channels share wakes for share requests and for notes or answers that mention Spec Master.
+// A note or answer that mentions only people never wakes the agent: it is deferred for the next incorporation.
+// --timeout <seconds> changes the 10 minute limit.
+//
+// Exit codes: 0 records printed, timeout or command done, 1 probe failed, 2 usage or unreadable store,
+// 3 another watcher is already running on this store (printed with reason "running").
 import { watch } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,8 +25,17 @@ import { randomUUID } from 'node:crypto';
 const CHANNELS = ['notes', 'answers', 'share'];
 const LEDGER = 'handled.json';
 const MARKER = 'watcher.json';
+const SERVER = 'server.json';
 const DEBOUNCE_MS = 400;
 const READ_ATTEMPTS = 6;
+const RESCAN_MS = 5000;
+const TIMEOUT_MS = 10 * 60 * 1000;
+// A beat older than this means the watcher is gone even if its process ID was reused.
+const STALE_MS = 20000;
+// How long the page keeps showing watching after a timeout restart, and replying after a wake.
+const RESTART_GRACE_MS = 25000;
+const REPLYING_MS = 2 * 60 * 1000;
+const AGENT_NAME = 'spec master';
 
 const fail = (message) => {
 	process.stderr.write(`review-watcher: ${message}\n`);
@@ -30,7 +47,7 @@ const args = process.argv.slice(2);
 const store = args.shift();
 if (!store || store.startsWith('-')) fail('pass the feedback store path first.');
 const root = path.resolve(store);
-const commands = new Set(['pending', 'mark', 'status', 'probe']);
+const commands = new Set(['pending', 'mark', 'status', 'stop', 'probe']);
 const command = commands.has(args[0]) ? args.shift() : 'wait';
 const flag = (name) => {
 	const at = args.indexOf(name);
@@ -41,6 +58,44 @@ const flag = (name) => {
 const channelOption = flag('--channels') ?? 'all';
 if (!['all', 'share'].includes(channelOption)) fail('--channels takes all or share.');
 const watched = channelOption === 'share' ? ['share'] : CHANNELS;
+// Share mode still reads notes and answers, but only those mentioning Spec Master count as new.
+const shareOnly = channelOption === 'share';
+const timeoutOption = flag('--timeout');
+const timeoutMs = timeoutOption === undefined ? TIMEOUT_MS : Number(timeoutOption) * 1000;
+if (!(timeoutMs > 0)) fail('--timeout takes a positive number of seconds.');
+
+const isAlive = (pid) => {
+	if (!pid) return false;
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (error) {
+		return error.code === 'EPERM';
+	}
+};
+const age = (time) => (time ? Date.now() - Date.parse(time) : Infinity);
+
+// The same rule the page server applies for the panel header: watching, replying or away.
+function presence(marker) {
+	if (!marker) return 'away';
+	const state = marker.state ?? 'watching';
+	if (state === 'restarting') return age(marker.since) < RESTART_GRACE_MS ? 'watching' : 'away';
+	if (state === 'replying') return age(marker.since) < REPLYING_MS ? 'replying' : 'away';
+	return isAlive(marker.pid) && age(marker.beat ?? marker.started) < STALE_MS ? 'watching' : 'away';
+}
+
+// Mentions are the names the page server recorded when the note or answer was saved.
+// Notes saved before mentions existed have none and follow the old rule.
+const mentionsOf = (item) => (Array.isArray(item?.mentions) ? item.mentions.filter((name) => typeof name === 'string') : []);
+const mentionsAgent = (mentions) => mentions.some((name) => name.trim().toLowerCase() === AGENT_NAME);
+const mentionFields = (item) => {
+	const mentions = mentionsOf(item);
+	const agent = mentionsAgent(mentions);
+	// A comment that names only people is for them, not for Spec Master.
+	return { mentions, mentionsAgent: agent, peopleOnly: mentions.length > 0 && !agent };
+};
+// Which records wake the agent: everything in all mode, share requests and Spec Master mentions in share mode.
+const wakes = (record) => !shareOnly || record.channel === 'share' || record.mentionsAgent;
 
 async function atomicWrite(file, value) {
 	const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
@@ -84,16 +139,29 @@ const quoteOf = (note) => {
 	return undefined;
 };
 
+// The page server writes agent-token once, keeps it across restarts and credits a reply to Spec Master only when it carries this header.
+async function agentHeaders() {
+	try {
+		return { 'X-Spec-Agent': (await readFile(path.join(root, 'agent-token'), 'utf8')).trim() };
+	} catch (error) {
+		if (error.code === 'ENOENT') return {};
+		throw error;
+	}
+}
+
 async function readRecords(channels) {
 	const records = [];
+	const headers = await agentHeaders();
 	if (channels.includes('notes')) {
 		for (const file of await jsonFiles(path.join(root, 'notes'))) {
 			const doc = await readJson(file);
 			const notes = Array.isArray(doc?.annotations) ? doc.annotations : [];
 			const byId = new Map(notes.map((note) => [note.id, note]));
 			for (const note of notes) {
-				if (!note?.id) continue;
+				// Replies the server authored as the agent never wake it.
+				if (!note?.id || note.author?.agent === true) continue;
 				const threadRoot = note.replyTo ?? note.id;
+				const { mentions, mentionsAgent: agent, peopleOnly } = mentionFields(note);
 				records.push({
 					channel: 'notes',
 					id: note.id,
@@ -106,7 +174,10 @@ async function readRecords(channels) {
 					created: note.created,
 					resolved: Boolean(note.resolved),
 					reviewedVersion: note.reviewedVersion,
-					reply: { method: 'POST', path: '/_annotations/api', body: { page: doc.page, change: { action: 'reply', replyTo: threadRoot, inReplyTo: note.id, body: '<your reply>' } } },
+					mentions,
+					mentionsAgent: agent,
+					needsReply: !peopleOnly,
+					reply: { method: 'POST', path: '/_annotations/api', headers, body: { page: doc.page, change: { action: 'reply', replyTo: threadRoot, inReplyTo: note.id, body: '<your reply>' } } },
 				});
 			}
 		}
@@ -117,6 +188,7 @@ async function readRecords(channels) {
 			// The agent's own replies carry clientId 'agent' (see the reply request below) and never wake it.
 			if (!entry?.id || entry.clientId === 'agent') continue;
 			const isReply = Boolean(entry.inReplyTo);
+			const { mentions, mentionsAgent: agent, peopleOnly } = mentionFields(entry);
 			records.push({
 				channel: 'answers',
 				id: entry.id,
@@ -129,8 +201,10 @@ async function readRecords(channels) {
 				author: entry.name,
 				created: entry.time,
 				reviewedVersion: entry.reviewedVersion,
-				needsReply: isReply || Boolean(entry.other || entry.explanation),
-				reply: { method: 'POST', path: '/_review/answers', body: { inReplyTo: entry.id, other: '<your reply>', picks: [], name: '<owner name>', clientId: 'agent' } },
+				mentions,
+				mentionsAgent: agent,
+				needsReply: !peopleOnly && (isReply || agent || Boolean(entry.other || entry.explanation)),
+				reply: { method: 'POST', path: '/_review/answers', headers, body: { inReplyTo: entry.id, other: '<your reply>', picks: [], name: '<owner name>', clientId: 'agent' } },
 			});
 		}
 	}
@@ -150,29 +224,34 @@ async function readLedger() {
 	return { handled: Array.isArray(doc.handled) ? doc.handled : [], deferred: Array.isArray(doc.deferred) ? doc.deferred : [] };
 }
 
-async function unhandled(channels) {
-	const records = await readRecords(channels);
+async function unhandled() {
+	const records = await readRecords(CHANNELS);
 	let ledger = await readLedger();
 	if (!ledger) {
-		// A store with records but no ledger is a resumed or pre-existing review: defer every channel's records once.
-		const all = channels.length === CHANNELS.length ? records : await readRecords(CHANNELS);
-		ledger = { handled: [], deferred: all.map((record) => record.id) };
+		// A store with records but no ledger is a resumed or pre-existing review: defer every record once.
+		ledger = { handled: [], deferred: records.map((record) => record.id) };
 		await atomicWrite(path.join(root, LEDGER), ledger);
-		return { reason: all.length ? 'seeded' : 'none', records: all };
+		return { reason: records.length ? 'seeded' : 'none', records };
 	}
 	const known = new Set([...ledger.handled, ...ledger.deferred]);
 	const fresh = records.filter((record) => !known.has(record.id));
-	return { reason: fresh.length ? 'new' : 'none', records: fresh };
+	// Comments that mention only people are kept for the next incorporation and never wake the agent.
+	const forPeople = fresh.filter((record) => record.channel !== 'share' && record.needsReply === false && record.mentions?.length);
+	if (forPeople.length) {
+		await atomicWrite(path.join(root, LEDGER), { handled: ledger.handled, deferred: [...ledger.deferred, ...forPeople.map((record) => record.id)] });
+	}
+	const waking = fresh.filter((record) => !forPeople.includes(record) && wakes(record));
+	return { reason: waking.length ? 'new' : 'none', records: waking, ...(forPeople.length ? { deferredForPeople: forPeople.map((record) => record.id) } : {}) };
 }
 
 const report = (result) => process.stdout.write(`${JSON.stringify({ store: root, channels: watched, ...result }, null, 2)}\n`);
 
-// Only record files wake the watcher; the ledger, marker, share status and temporary files never do.
-function relevant(filename, channels) {
+// Only record files wake the watcher; the ledger, marker, server file, share status and temporary files never do.
+function relevant(filename) {
 	if (!filename) return true;
 	const parts = filename.split(/[\\/]/);
 	const name = parts.at(-1);
-	if (!channels.includes(parts[0]) || parts.length < 2) return false;
+	if (!CHANNELS.includes(parts[0]) || parts.length < 2) return false;
 	if (!name.endsWith('.json')) return false;
 	return !(parts[0] === 'share' && name === 'status.json');
 }
@@ -181,19 +260,37 @@ async function prepare() {
 	for (const channel of CHANNELS) await mkdir(path.join(root, channel), { recursive: true });
 }
 
+// The marker is alive while its process runs and its beat is fresh; replying and restarting markers belong to exited watchers.
+const running = (marker) => Boolean(marker) && (marker.state ?? 'watching') === 'watching' && isAlive(marker.pid) && age(marker.beat ?? marker.started) < STALE_MS;
+
 async function wait() {
 	await prepare();
+	const marker = path.join(root, MARKER);
+	const existing = await readJson(marker);
+	if (existing?.pid !== process.pid && running(existing)) {
+		report({ reason: 'running', records: [], watcher: existing });
+		process.exit(3);
+	}
 	let timer;
 	let checking = false;
 	let again = false;
-	const marker = path.join(root, MARKER);
-	const finish = async (code) => {
+	let done = false;
+	const started = new Date().toISOString();
+	const stamp = (fields) => atomicWrite(marker, { pid: process.pid, channels: watched, started, ...fields });
+	// Exits that leave the marker tell the page what happened: replying after records, restarting after a timeout.
+	const leave = async (code, fields) => {
+		done = true;
 		try {
-			if ((await readJson(marker))?.pid === process.pid) await rm(marker, { force: true });
+			const current = await readJson(marker);
+			if (current?.pid === process.pid) {
+				if (fields) await stamp({ ...fields, since: new Date().toISOString() });
+				else await rm(marker, { force: true });
+			}
 		} catch {}
 		process.exit(code);
 	};
 	const check = async () => {
+		if (done) return;
 		if (checking) {
 			again = true;
 			return;
@@ -202,33 +299,56 @@ async function wait() {
 		try {
 			do {
 				again = false;
-				const result = await unhandled(watched);
+				const result = await unhandled();
 				if (result.records.length) {
 					report(result);
-					await finish(0);
+					await leave(0, { state: 'replying' });
 				}
 			} while (again);
 		} catch (error) {
 			process.stderr.write(`review-watcher: ${error.message}\n`);
-			await finish(2);
+			await leave(2);
 		} finally {
 			checking = false;
 		}
 	};
+	// The rescan catches writes the file watch misses and keeps the beat the page reads fresh.
+	const beat = async () => {
+		if (done) return;
+		const current = await readJson(marker).catch(() => undefined);
+		if (current?.pid !== process.pid) {
+			// Someone ran stop, or another watcher took the store: this one has no job left.
+			done = true;
+			if (current && running(current)) {
+				report({ reason: 'running', records: [], watcher: current });
+				process.exit(3);
+			}
+			report({ reason: 'stopped', records: [] });
+			process.exit(0);
+		}
+		await stamp({ state: 'watching', beat: new Date().toISOString() });
+		await check();
+	};
 	// Watch before the first read so a record saved between the two still wakes the check.
 	const watcher = watch(root, { recursive: true }, (_event, filename) => {
-		if (!relevant(filename && String(filename), watched)) return;
+		if (!relevant(filename && String(filename))) return;
 		clearTimeout(timer);
 		timer = setTimeout(check, DEBOUNCE_MS);
 	});
 	watcher.on('error', (error) => {
 		process.stderr.write(`review-watcher: watch failed: ${error.message}\n`);
-		finish(2);
+		leave(2);
 	});
-	for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => finish(130));
-	await atomicWrite(marker, { pid: process.pid, channels: watched, started: new Date().toISOString() });
+	for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => leave(130));
+	await stamp({ state: 'watching', beat: started });
+	setInterval(beat, RESCAN_MS);
+	setTimeout(() => {
+		if (done) return;
+		report({ reason: 'timeout', records: [] });
+		leave(0, { state: 'restarting' });
+	}, timeoutMs);
 	await check();
-	process.stderr.write(`review-watcher: armed on ${root} (${watched.join(', ')}), pid ${process.pid}\n`);
+	if (!done) process.stderr.write(`review-watcher: armed on ${root} (${watched.join(', ')}), pid ${process.pid}\n`);
 }
 
 async function mark() {
@@ -252,16 +372,35 @@ async function mark() {
 
 async function status() {
 	const info = await readJson(path.join(root, MARKER));
-	let alive = false;
-	if (info?.pid) {
+	const server = await readJson(path.join(root, SERVER));
+	process.stdout.write(
+		`${JSON.stringify(
+			{
+				store: root,
+				armed: running(info),
+				presence: presence(info),
+				watcher: info ?? null,
+				server: server ? { ...server, alive: isAlive(server.pid) } : null,
+			},
+			null,
+			2,
+		)}\n`,
+	);
+}
+
+// Ends watching on purpose, for example when Spec Master ends its turn, so the page shows away at once.
+async function stop() {
+	const marker = path.join(root, MARKER);
+	const info = await readJson(marker);
+	let stopped = false;
+	if (info?.pid && info.pid !== process.pid && isAlive(info.pid)) {
 		try {
-			process.kill(info.pid, 0);
-			alive = true;
-		} catch (error) {
-			alive = error.code === 'EPERM';
-		}
+			process.kill(info.pid);
+			stopped = true;
+		} catch {}
 	}
-	process.stdout.write(`${JSON.stringify({ store: root, armed: alive, watcher: info ?? null }, null, 2)}\n`);
+	await rm(marker, { force: true });
+	process.stdout.write(`${JSON.stringify({ store: root, stopped, watcher: info ?? null, presence: 'away' }, null, 2)}\n`);
 }
 
 // Copies each real write pattern: notes and answers rename a temporary file, share requests are written in place.
@@ -309,8 +448,9 @@ else if (command === 'pending') {
 	if (args.includes('--deferred')) {
 		const ledger = (await readLedger()) ?? { deferred: [] };
 		const later = new Set(ledger.deferred);
-		report({ reason: 'deferred', records: (await readRecords(watched)).filter((record) => later.has(record.id)) });
-	} else report(await unhandled(watched));
+		report({ reason: 'deferred', records: (await readRecords(CHANNELS)).filter((record) => later.has(record.id)) });
+	} else report(await unhandled());
 } else if (command === 'mark') await mark();
 else if (command === 'status') await status();
+else if (command === 'stop') await stop();
 else await probe();

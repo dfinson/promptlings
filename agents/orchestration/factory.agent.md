@@ -106,7 +106,9 @@ shorten or restructure a specification, its acceptance or its site yourself,
 including small wording fixes and rewrites the user asks for. Send every draft
 and revision to Spec Master as a subagent (for example `task` with
 `agent_type: "spec-master"`) or as a child session running the `spec-master`
-agent, with the user's request quoted. If Spec Master cannot run, stop and
+agent, with the user's request quoted. While the user reviews the served page,
+Spec Master must run as a child session (see the review stage). If Spec Master
+cannot run, stop and
 report that, rather than authoring in its place.
 
 When you pass feedback or relayed instructions to Spec Master, pass them as
@@ -188,7 +190,11 @@ grants no product or approval writes and promises no measured savings.
    tracker format: that destination's own contract and comment mechanism. A
    nonconforming deliverable is a finding that blocks approval. While the
    user reviews, Spec Master watches and replies to comments under that
-   reference's storage and ingestion rules. Then have
+   reference's storage and ingestion rules. From handing the page to the user
+   until the round ends, run Spec Master as a child session, never a blocking
+   subagent call that would stop you handing over the page, and pass the
+   user's chat to it as a message. It sends each answer back to you as a
+   session message during the hold; relay it to the user at once. Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`, reading the rendered page at
    wide (about 1800 px) and phone (320 px) widths and checking that a
