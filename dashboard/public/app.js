@@ -1877,7 +1877,7 @@
       blocks.length ? h("div", { class: "small text-secondary" }, `Blocks ${blocks.map((d) => str(d.title) || d.id).join(", ")}`) : null,
       moveLines(l),
       act ? h("div", { class: "mt-1" }, act) : null,
-      h("div", { class: "small text-secondary d-flex flex-wrap gap-2 lane-foot" }, h("span", null, hostName(l.harness)), h("span", { class: "cost-slot", "data-lane": l.id, hidden: true }), h("span", { class: "ms-auto" }, laneMark(l))),
+      h("div", { class: "small text-secondary d-flex flex-wrap gap-2 lane-foot" }, h("span", null, hostName(l.harness)), cardCost(l), h("span", { class: "ms-auto" }, laneMark(l))),
       h("details", { class: "small lane-activity" }, h("summary", null, `Activity (${acts.length})`),
         acts.length ? h("ul", { class: "list-unstyled mb-0" }, acts.map((x) => h("li", null, `${when(x.at)} ${str(x.who) || "Lane"}: ${str(x.what)}`))) : h("div", { class: "text-secondary" }, "Nothing yet.")));
   }
@@ -1971,8 +1971,184 @@
       h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, environmentSection(repo, file)),
       h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, worktreesSection(repo, file)));
   }
+  // Spend. The dashboard server runs CodeBurn's export when Spend opens or on its Refresh, never Foreman.
+  // The card, drawer and footer show the last read. Credits and money are never added together.
+  const SPEND = { data: null, error: null, open: false, openedAt: 0, peeked: false, timer: null };
+  const SPEND_PERIODS = [["today", "Today"], ["7d", "7 days"], ["30d", "30 days"]];
+  const SPEND_BY = [["lane", "Lane"], ["item", "Work item"], ["host", "Host"], ["model", "Model"], ["phase", "Phase"]];
+  async function loadSpend(read) {
+    clearTimeout(SPEND.timer);
+    try {
+      const response = await api(`/api/spend${read ? "?read=1" : ""}`);
+      if (response.status === 401) { lock(); return; }
+      if (response.ok) { SPEND.data = await response.json(); SPEND.error = null; }
+      else SPEND.error = `The dashboard could not read spend (HTTP ${response.status}).`;
+    } catch { SPEND.error = "The dashboard could not reach its server to read spend."; }
+    // A read takes minutes, so the page asks again until it finishes.
+    if (SPEND.data?.status === "reading") SPEND.timer = setTimeout(() => loadSpend(false), 3000);
+    render();
+  }
+  // The card, drawer and footer ask once for the last read; they never start one.
+  function spendPeek() { if (!SPEND.data && !SPEND.peeked && !S.locked) { SPEND.peeked = true; loadSpend(false); } }
+  const credits = (n) => { const v = num(n) || 0; return v > 0 && v < 10 ? v.toFixed(1).replace(/\.0$/, "") : Math.round(v).toLocaleString(); };
+  const money = (n) => `${str(obj(SPEND.data?.currency)?.symbol) || "$"}${(num(n) || 0).toFixed(2)}`;
+  const moneyName = () => str(SPEND.data?.moneyLabel) || "Claude Code";
+  const andList = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] || "");
+  // The one estimate wording: "52 credits estimated", or "about 52 credits" where the amount leads a sentence.
+  const marked = (text, est, lead) => (!est ? text : lead ? `about ${text}` : `${text} estimated`);
+  // One amount in each currency it has, side by side, each marked where CodeBurn estimated it.
+  function spendAmount(t) {
+    const out = [];
+    if (num(t.credits) || !num(t.money)) out.push(marked(`${credits(t.credits)} credits`, t.creditsEstimated));
+    if (num(t.money)) out.push(marked(money(t.money), t.moneyEstimated));
+    return out.join(", ");
+  }
+  const perDelivery = (t, n) => (n ? spendAmount({ ...t, credits: (num(t.credits) || 0) / n, money: (num(t.money) || 0) / n }) : "not yet");
+  const spendLane = (id) => (SPEND.data?.status === "ready" || SPEND.data?.periods ? obj(obj(SPEND.data.lanes)?.[id]) : null);
+  // A lane's amounts, named by its registered harness: Copilot in credits, Claude Code in money; any other harness names no product.
+  function laneParts(c, card) {
+    const cr = marked(`${credits(c.credits)} credits`, c.creditsEstimated), mo = marked(money(c.money), c.moneyEstimated);
+    const crPart = card ? `Copilot, ${cr}` : `${credits(c.credits)} Copilot credits`;
+    const moPart = (name) => (card ? `${name}, ${mo}` : `${money(c.money)} on ${name}`);
+    if (c.unit === "credits") return [crPart, ...(num(c.money) ? [moPart(moneyName())] : [])];
+    if (c.unit === "money") return [moPart("Claude Code"), ...(num(c.credits) ? [crPart] : [])];
+    return [...(num(c.credits) ? [card ? cr : `${credits(c.credits)} credits`] : []), ...(num(c.money) ? [card ? mo : money(c.money)] : [])];
+  }
+  // The cost line on a lane card: "Copilot, 46 credits", marked estimated where CodeBurn marked it.
+  function cardCost(l) {
+    spendPeek();
+    const d = SPEND.data;
+    if (d?.status === "missing") return h("span", { class: "cost-slot", "data-lane": l.id }, "CodeBurn not installed");
+    const c = spendLane(l.id);
+    if (!c || !c.matched) return h("span", { class: "cost-slot", "data-lane": l.id, hidden: true });
+    const parts = laneParts(c, true);
+    return h("span", { class: "cost-slot", "data-lane": l.id, title: "Cost so far, from CodeBurn" }, parts.length ? parts.join("; ") : "No cost recorded");
+  }
+  // The drawer's Cost line.
+  function drawerCost(l) {
+    spendPeek();
+    const d = SPEND.data;
+    const slot = (text) => h("span", { class: "cost-slot", "data-lane": l.id }, text);
+    if (d?.status === "missing") return slot("CodeBurn not installed");
+    const c = spendLane(l.id);
+    if (!c) return slot(d?.status === "reading" ? "Reading CodeBurn now" : "Not read yet. Open Spend to read CodeBurn.");
+    if (!c.matched) return slot("No session recorded for this lane, so CodeBurn's calls cannot be matched to it");
+    const parts = laneParts(c, false);
+    const est = (num(c.credits) && c.creditsEstimated) || (num(c.money) && c.moneyEstimated);
+    return slot(`${parts.length ? parts.join(" and ") : "No cost recorded"} so far${c.partial ? " in the last 30 days" : ""}, from CodeBurn${est ? ", marked estimated" : ""}`);
+  }
+  // The sidebar footer's today's cost, which opens Spend.
+  function footerCost(f) {
+    if (S.page !== "spend") SPEND.open = false;
+    spendPeek();
+    const d = SPEND.data;
+    let text = str(obj(f.cost)?.text);
+    if (!text && d?.status === "missing") text = "Today's cost: CodeBurn not installed";
+    else if (!text && obj(d?.periods)?.today) {
+      const t = d.periods.today.all;
+      text = `Today ${marked(`${credits(t.credits)} Copilot credits`, t.creditsEstimated, true)}${num(t.money) ? ` and ${marked(money(t.money), t.moneyEstimated, true)} on ${moneyName()}` : ""}`;
+    } else if (!text && d) text = "Today's cost: not read yet";
+    return text ? h("div", null, h("button", { type: "button", class: "linkish cost-slot", "data-key": "foot:cost", onclick: () => selectPage("spend") }, text))
+      : h("span", { class: "cost-slot", hidden: true });
+  }
+  function spendChart(title, days, key, fmt) {
+    const vals = days.map((d) => num(d[key]) || 0);
+    const max = Math.max(0, ...vals);
+    const many = days.length > 7;
+    const dayName = (day) => { const t = new Date(`${day}T12:00:00`); return many ? String(t.getDate()) : t.toLocaleDateString(undefined, { weekday: "short" }); };
+    const said = days.map((d, i) => `${d.day} ${fmt(vals[i])}${d[`${key}Estimated`] ? " estimated" : ""}`).join(", ");
+    return h("figure", { class: "spend-chart-wrap mb-0" },
+      h("figcaption", { class: "small text-secondary mb-1" }, title),
+      h("div", { class: "spend-chart", role: "img", "aria-label": `${title}: ${said}` }, days.map((d, i) => {
+        const est = Boolean(d[`${key}Estimated`]);
+        const bar = h("span", { class: `spend-bar${est ? " est" : ""}` });
+        bar.style.height = `${max ? Math.max(vals[i] ? 2 : 0, (vals[i] / max) * 100) : 0}%`;
+        return h("div", { class: "spend-col", title: `${d.day}: ${fmt(vals[i])}${est ? " estimated" : ""}` },
+          h("div", { class: "spend-track" }, bar),
+          h("span", { class: "spend-day", "aria-hidden": "true" }, !many || i % 5 === 0 || i === days.length - 1 ? dayName(d.day) : ""));
+      })));
+  }
+  function spendTable(p, by) {
+    const rows = arr(p.by?.[by]);
+    if (!rows.length) return empty("CodeBurn recorded no calls in this period.");
+    const head = (SPEND_BY.find((b) => b[0] === by) || ["", "Lane"])[1];
+    const laneOf = (r) => (r.lane ? storeLanes("all").find((l) => l.id === r.lane) : null);
+    const name = (r) => { const l = laneOf(r); return l ? laneButton(str(l.repo), l.id, str(r.label) || l.id, `spend:lane|${l.id}`) : str(r.label); };
+    const isLane = by === "lane";
+    const table = h("div", { class: "table-responsive d-none d-md-block" }, h("table", { class: "table card-table table-vcenter dense-table" },
+      h("thead", null, h("tr", null, h("th", null, head),
+        isLane ? [h("th", null, "Work items"), h("th", null, "Host")] : null,
+        h("th", { class: "w-num" }, "Calls"), h("th", null, "Spend"),
+        isLane ? [h("th", { class: "w-num" }, "Accepted deliveries"), h("th", null, "Per delivery")] : null)),
+      h("tbody", null, rows.map((r) => h("tr", null, h("td", { class: "row-title" }, name(r)),
+        isLane ? [h("td", null, r.lane ? andList(strs(r.workItems)) || "No work item" : ""), h("td", null, str(r.host))] : null,
+        h("td", { class: "w-num" }, String(num(r.calls) || 0)), h("td", null, spendAmount(r)),
+        isLane ? [h("td", { class: "w-num" }, r.lane ? String(num(r.deliveries) || 0) : ""), h("td", null, r.lane ? perDelivery(r, num(r.deliveries)) : "")] : null)))));
+    // Narrow screens get one sentence per row instead of the table.
+    const phone = list(rows.map((r) => h("li", { class: "list-group-item small" }, name(r),
+      [isLane && r.lane ? andList(strs(r.workItems)) || "No work item" : "", isLane && r.lane ? str(r.host) : "", spendAmount(r),
+        isLane && r.lane ? `per delivery ${perDelivery(r, num(r.deliveries))}` : ""].filter(Boolean).map((x) => `, ${x}`).join(""))), "d-md-none");
+    const shared = by === "item" ? h("p", { class: "small text-secondary mb-0" }, "A lane with several work items counts in full under each of them, so these rows can add up to more than the total.") : null;
+    return [table, phone, shared];
+  }
   function viewSpend() {
-    return section("spend", "Spend", null, null, h("span", { class: "cost-slot", hidden: true }), empty("Spend arrives with the spend lane: each lane's cost by session, matched from CodeBurn."));
+    if (!SPEND.open) {
+      SPEND.open = true;
+      const recent = Date.now() - SPEND.openedAt < 45000;
+      SPEND.openedAt = Date.now();
+      loadSpend(!recent);
+    }
+    const d = SPEND.data;
+    const period = remembered("foreman-spend-period", "7d", SPEND_PERIODS.map((x) => x[0]));
+    const by = remembered("foreman-spend-by", "lane", SPEND_BY.map((x) => x[0]));
+    const reading = d?.status === "reading";
+    const refresh = h("button", { type: "button", class: "btn btn-sm", "data-key": "spend:refresh", disabled: reading || d?.status === "missing" ? true : null, onclick: () => loadSpend(true) }, reading ? "Reading\u2026" : "Refresh");
+    const src = d?.readAt ? `From CodeBurn on this PC, read ${ago(d.readAt)}` : reading ? "Reading CodeBurn on this PC" : "From CodeBurn on this PC";
+    const tab = (k, label) => h("button", { type: "button", class: "fchip", "aria-pressed": period === k ? "true" : "false", "data-key": `spend:period|${k}`,
+      onclick: () => { remember("foreman-spend-period", k); render(); } }, label);
+    const bySel = h("select", { id: "spend-by", class: "form-select form-select-sm w-auto", "data-key": "spend:by",
+      onchange: (e) => { remember("foreman-spend-by", e.target.value); render(); } }, SPEND_BY.map(([k, label]) => h("option", { value: k, selected: k === by }, label)));
+    const bar = h("div", { class: "card-strip d-flex flex-wrap align-items-center gap-2" },
+      h("div", { class: "fchips", role: "group", "aria-label": "Period" }, SPEND_PERIODS.map(([k, label]) => tab(k, label))),
+      h("label", { class: "small text-secondary", for: "spend-by" }, "Break down by"), bySel,
+      h("span", { class: "small text-secondary ms-auto" }, src));
+    if (!d) return section("spend", "Spend", null, refresh, empty(SPEND.error || "Reading spend\u2026"));
+    if (d.status === "missing") return section("spend", "Spend", null, refresh, h("p", { class: "mb-1 fw-medium" }, "CodeBurn not installed"),
+      empty("Spend reads CodeBurn's export on this PC. Install CodeBurn and open Spend again; nothing else changes."));
+    const p = obj(obj(d.periods)?.[period]);
+    const notes = [
+      SPEND.error ? h("p", { class: "small c-red mb-2" }, SPEND.error) : null,
+      d.status === "failed" ? h("p", { class: "small c-red mb-2" }, `The last CodeBurn read failed: ${str(d.error)}`) : null,
+      reading && p ? h("p", { class: "small text-secondary mb-2" }, `Reading CodeBurn again since ${when(d.readingSince)}; these figures are from the previous read.`) : null,
+    ];
+    if (!p) return section("spend", "Spend", null, refresh, bar, notes,
+      empty(reading ? `Reading CodeBurn on this PC since ${when(d.readingSince)}. A 30-day read can take a few minutes.` : "Not read yet. Refresh reads CodeBurn on this PC."));
+    const plabel = (SPEND_PERIODS.find((x) => x[0] === period) || ["", ""])[1];
+    const all = obj(p.all) || {}, lanesT = obj(p.lanes) || {}, fm = obj(p.foreman) || {}, other = obj(p.other) || {};
+    const dl = obj(p.deliveries) || {};
+    const est = (t, k) => (t[`${k}Estimated`] ? note("estimated") : null);
+    const fig = (label, value, sub, mark) => h("div", { class: "spend-fig" }, h("div", { class: "small text-secondary" }, label), h("div", { class: "spend-val" }, value, mark), h("div", { class: "small" }, sub));
+    const share = num(all.credits) ? Math.round(((num(fm.credits) || 0) / all.credits) * 100) : 0;
+    const figs = h("div", { class: "spend-figs" },
+      fig(`Copilot, ${plabel}`, `${all.creditsEstimated ? "about " : ""}${credits(all.credits)} credits`,
+        `${credits(lanesT.credits)} on lanes, ${credits(fm.credits)} on Foreman, ${credits(other.credits)} in other sessions`, est(all, "credits")),
+      fig(`${moneyName()}, ${plabel}`, money(all.money),
+        [`${money(lanesT.money)} on lanes`, num(fm.money) ? `${money(fm.money)} on Foreman` : "", `${money(other.money)} in other sessions`].filter(Boolean).join(", "), est(all, "money")),
+      fig("Per accepted delivery", dl.credits ? `${credits((num(lanesT.credits) || 0) / dl.credits)} credits` : "not yet",
+        [dl.credits ? `${credits(lanesT.credits)} lane credits over ${plural(dl.credits, "accepted delivery", "accepted deliveries")}` : "no Copilot lane delivered yet",
+          dl.money ? `${money((num(lanesT.money) || 0) / dl.money)} per ${moneyName()} delivery` : `no ${moneyName()} lane delivered yet`].join(", "),
+        dl.credits ? est(lanesT, "credits") : null),
+      fig("Foreman itself", d.foremanKnown ? spendAmount(fm) : "not known yet",
+        d.foremanKnown ? `${share}% of Copilot spend, ${plural(num(fm.calls) || 0, "model call")}` : "Foreman has not reported its own session yet, so its calls count as other sessions"));
+    const unit = str(obj(d.currency)?.code) === "USD" || !str(obj(d.currency)?.code) ? "dollars" : str(d.currency.code);
+    const days = arr(p.daily);
+    const charts = h("div", { class: "spend-charts" },
+      spendChart("Copilot credits per day, estimated where Copilot did not record exact credits", days, "credits", (v) => `${credits(v)} credits`),
+      spendChart(`${moneyName()} ${unit} per day, counted apart from Copilot credits and never added to them`, days, "money", money));
+    return section("spend", "Spend", null, refresh, bar, notes, figs, charts,
+      num(all.unpriced) ? h("p", { class: "small text-secondary mb-0" }, `CodeBurn could not price ${plural(all.unpriced, "call")} in this period; they count as zero.`) : null,
+      spendTable(p, by),
+      h("p", { class: "small text-secondary mb-0" }, "Spend only reads CodeBurn. It sets no budget, raises no alert and never stops or holds a lane."));
   }
   // Phone access: started, extended and stopped, and phones paired and unpaired, from this PC only.
   const PHONE = { status: null, code: null, error: null, busy: false, loading: false };
@@ -2133,8 +2309,7 @@
     foot.replaceChildren(
       h("div", null, "Lanes reporting: ", hosts.length ? hosts.map(([k, n]) => `${n} ${hostName(k)}`).join(", ") : "none"),
       h("div", null, h("span", { "aria-hidden": "true" }, fm.online ? "\u2713 " : "\u00d7 "), fm.online ? "Foreman online" : "Foreman offline", fm.lastChecked ? `, checked in ${when(fm.lastChecked)}` : ""),
-      f.cost ? h("div", null, h("button", { type: "button", class: "linkish cost-slot", "data-key": "foot:cost", onclick: () => selectPage("spend") }, str(obj(f.cost)?.text) || "Today's cost"))
-        : h("span", { class: "cost-slot", hidden: true }),
+      footerCost(f),
       h("div", null, h("button", { type: "button", class: "linkish", "data-key": "foot:phone", onclick: () => selectPage("phone") },
         "Phone access: ", p && p.on ? `on${p.until ? ` until ${when(p.until)}` : ""}${p.paired ? ", paired" : ""}` : "off")),
       ...connLines());
@@ -2406,7 +2581,7 @@
     const outcomes = arr(l.recentEvents).filter((e) => e.kind === "completion" || e.kind === "applied").map((e) => `${str(e.kind)} ${when(e.at)}`);
     body.push(h("h3", { class: "h4 mt-3" }, "Lane"),
       kv([["Work items", itemsOf(l).length ? itemLine(l) : "No work item"], ["Phase", `${str(l.phase) || "Starting"}${num(l.attempt) ? `, attempt ${l.attempt}` : ""}`],
-        ["Cost", h("span", { class: "cost-slot", "data-lane": l.id }, "Not read yet")],
+        ["Cost", drawerCost(l)],
         ["Depends on", deps.length ? deps.map((d) => `${str(d.title) || d.id}${d.merged ? " (merged)" : ""}`).join(", ") : "Nothing"],
         ["Attention", `${str(a.word) || "Unknown"}${a.cause ? `: ${str(a.cause)}` : ""}`],
         ["Decisions", arr(l.decisions).length ? arr(l.decisions).map((d) => `${str(d.answer)} (${str(obj(d.delivery)?.word) || str(d.state)}, from ${str(d.device) || (d.source === "phone" ? "phone" : "this PC")})`).join("; ") : "None"],

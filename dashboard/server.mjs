@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
 import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { createSpend } from "./cost.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -133,6 +134,8 @@ const collector = createCollector({
     };
   },
 });
+// Spend reads CodeBurn only when asked and keeps no cost store of its own.
+const spend = createSpend({ spendContext: () => store.spendContext(), log });
 
 function readStatus(name) {
   const key = name.slice(0, -5);
@@ -1014,6 +1017,12 @@ async function pageRoute(path, request, response, target) {
   if (path === "/api/phone") {
     const result = await phoneSetup("status", null);
     send(response, result.status, result.body);
+    return;
+  }
+  if (path === "/api/spend") {
+    // CodeBurn runs only when Spend opens or on its Refresh; the card and footer read the last result.
+    if (target.searchParams.get("read") === "1") spend.read();
+    send(response, 200, spend.snapshot());
     return;
   }
   if (path === "/api/lane") {
