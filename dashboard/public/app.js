@@ -2332,13 +2332,15 @@
   }
   function closeLane() {
     const opener = S.opener;
+    const id = S.lane;
     S.lane = null;
     S.detail = null;
     S.opener = null;
     writeHash();
     render();
-    const target = opener && document.querySelector(`[data-key="${CSS.escape(opener)}"]`);
+    const target = (opener && document.querySelector(`[data-key="${CSS.escape(opener)}"]`)) || [...document.querySelectorAll("#main [data-key]")].find((el) => el.dataset.key.endsWith(`|${id}`) || el.dataset.key.endsWith(`:${id}|title`));
     if (target) target.focus();
+    else $("main").focus({ preventScroll: true });
   }
 
   // Data.
@@ -2380,6 +2382,7 @@
     S.detail = null;
     S.lane = null;
     S.lastNeeds = null;
+    S.seenInbox = null;
     if (events) { events.close(); events = null; }
     render();
   }
@@ -2388,7 +2391,9 @@
     events = new EventSource(`/events?key=${encodeURIComponent(pageKey)}`);
     events.addEventListener("hello", () => { setOffline(false); loadState(); });
     // Bursts of lane reports arrive together; one read of the state follows them.
-    events.addEventListener("state", () => { clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 150); });
+    // Store changes arrive as their own event types; each, like a state push, leads to one read of the state.
+    const refresh = () => { clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 150); };
+    for (const type of ["state", "lane", "event", "decision", "move", "restart"]) events.addEventListener(type, refresh);
     events.onerror = () => {
       if (!events) return;
       setOffline(true);
@@ -2407,7 +2412,16 @@
     if (!S.data || S.locked) return;
     const scope = S.view || "all";
     const count = scopeNeeds(scope);
-    if (S.lastNeedsView === scope && S.lastNeeds !== null && count !== S.lastNeeds) {
+    // Inbox arrivals are tracked across every project, so changing the view never hides one; the first load only records them.
+    const items = arr(S.data.inbox);
+    const keyOf = (i) => `${i.lane}|${i.request?.seq ?? ""}|${i.word ?? ""}`;
+    const fresh = S.seenInbox ? items.filter((i) => !S.seenInbox.has(keyOf(i))) : [];
+    S.seenInbox = new Set(items.map(keyOf));
+    if (fresh.length) {
+      const first = fresh[0];
+      const what = first.request?.question || first.word || "needs you";
+      $("live").textContent = `New in Inbox: ${first.title || first.lane}: ${what}${fresh.length > 1 ? `, and ${fresh.length - 1} more` : ""}`;
+    } else if (S.lastNeedsView === scope && S.lastNeeds !== null && count !== S.lastNeeds) {
       $("live").textContent = `Needs you: ${count}, ${count > S.lastNeeds ? "up" : "down"} from ${S.lastNeeds}`;
     }
     S.lastNeeds = count;
@@ -2436,11 +2450,14 @@
     renderLegend();
     renderDetail();
     announce();
-    if (focusKey && document.activeElement !== active) {
-      const el = document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
+    if (document.activeElement !== active) {
+      const el = focusKey && document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
       if (el) {
         el.focus({ preventScroll: true });
         if (selection && el.setSelectionRange) { try { el.setSelectionRange(selection[0], selection[1]); } catch {} }
+      } else if (S.detailShown && active && !active.isConnected) {
+        // A replaced control with no key keeps focus in the open drawer.
+        $("dtitle").focus({ preventScroll: true });
       }
     }
     window.scrollTo(0, y);
@@ -2488,8 +2505,20 @@
     else $("main").focus({ preventScroll: true });
   });
   $("detail-close").addEventListener("click", () => closeLane());
-  // Escape, the backdrop and the close button all end here; the offcanvas owns the focus trap.
+  // Escape, the backdrop and the close button all end here.
   $("detail").addEventListener("hidden.bs.offcanvas", () => { S.detailShown = false; if (S.lane) closeLane(); });
+  // The offcanvas trap only reacts to focus landing outside it, so Tab past either end of the drawer wraps here.
+  $("detail").addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || !S.detailShown) return;
+    const items = [...$("detail").querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,iframe,[tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], at = document.activeElement;
+    const atStart = at === first || at === $("dtitle") || at === $("detail");
+    if (e.shiftKey ? atStart : at === last) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  });
   $("detail").addEventListener("shown.bs.offcanvas", () => $("dtitle").focus());
   window.addEventListener("hashchange", () => {
     if (location.hash === S.hash) return;
