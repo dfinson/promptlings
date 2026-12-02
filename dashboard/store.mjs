@@ -91,7 +91,8 @@ export function classify(lane, now = Date.now()) {
   const lastEvent = at(lane.lastEventAt);
   const open = lane.openRequest;
   if (lane.completedAt || lane.phase === "Done") return { category: "done", word: "Done", inbox: false };
-  if (!lane.connectedAt && Number.isFinite(started) && now - started >= NOT_REPORTING_AFTER) {
+  // A queued lane has not been started yet, so its silence is expected.
+  if (!lane.queued && !lane.connectedAt && Number.isFinite(started) && now - started >= NOT_REPORTING_AFTER) {
     const cause = lane.turnSeen
       ? "the session is running but has not loaded the lane tools"
       : "a folder trust prompt, a harness that is missing or signed out, or a crash at start";
@@ -107,7 +108,7 @@ export function classify(lane, now = Date.now()) {
     return { category: "judgment", word: "Needs judgment", inbox: true, stoppedWithoutReason: true, lastMessage: lane.lastMessage ?? null };
   }
   const waitsOn = (lane.dependsOn ?? []).filter((dep) => !dep.merged);
-  if (waitsOn.length) return { category: "dependency", word: "Queued", inbox: false, waitsOn: waitsOn.map((dep) => dep.title || dep.id) };
+  if (waitsOn.length || lane.queued) return { category: "dependency", word: "Queued", inbox: false, waitsOn: waitsOn.map((dep) => dep.title || dep.id) };
   if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) return { category: "recovering", word: "Stalled", inbox: false, stalled: true };
   if (lane.recovery && lane.recovery.attempts > 0) return { category: "recovering", word: "Recovering", inbox: false, recovery: lane.recovery };
   return { category: "moving", word: "Moving", inbox: false };
@@ -234,10 +235,12 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   const registerLane = tx((lane) => {
     if (!lane || !LANE_ID.test(String(lane.id ?? ""))) throw new Error("A lane needs an id of letters, digits, dot, colon, dash or underscore.");
     const existing = laneRow(lane.id);
-    const startedAt = existing?.started_at ?? lane.startedAt ?? iso();
+    // A queued lane's start time is set again when Foreman starts it, so the 2-minute rule counts from the launch.
+    const starting = existing && json(existing.data, {}).queued && !lane.data?.queued;
+    const startedAt = starting ? lane.startedAt ?? iso() : existing?.started_at ?? lane.startedAt ?? iso();
     q(`INSERT INTO lanes (id, repo, title, harness, session_id, worktree, tab, started_at, depends_on, work_items, data)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET repo = excluded.repo, title = excluded.title, harness = excluded.harness, session_id = excluded.session_id,
+       ON CONFLICT(id) DO UPDATE SET started_at = excluded.started_at, repo = excluded.repo, title = excluded.title, harness = excluded.harness, session_id = excluded.session_id,
        worktree = excluded.worktree, tab = excluded.tab, depends_on = excluded.depends_on, work_items = excluded.work_items, data = excluded.data, ended_at = NULL`)
       .run(lane.id, lane.repo ?? null, lane.title ?? lane.id, lane.harness ?? null, lane.sessionId ?? null, lane.worktree ?? null, lane.tab ?? null, startedAt,
         JSON.stringify(lane.dependsOn ?? []), JSON.stringify(lane.workItems ?? []), JSON.stringify(lane.data ?? {}));

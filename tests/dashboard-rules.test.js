@@ -100,6 +100,8 @@ test("a lane that depends on an unmerged lane is Queued naming it, and moves onc
   const queued = classify(lane({ dependsOn: [{ id: "core", title: "Core", merged: false }, { id: "phone", title: "Phone", merged: true }] }), now);
   assert.deepEqual([queued.word, queued.waitsOn], ["Queued", ["Core"]]);
   assert.equal(classify(lane({ dependsOn: [{ id: "core", title: "Core", merged: true }] }), now).word, "Moving");
+  const waiting = classify(lane({ queued: true, connectedAt: null, startedAt: ago(10 * MIN), dependsOn: [{ id: "core", title: "Core", merged: false }] }), now);
+  assert.deepEqual([waiting.word, waiting.inbox], ["Queued", false], "a lane not started yet is never Not reporting");
   assert.equal(classify(lane({ phase: "Done" }), now).word, "Done");
 });
 
