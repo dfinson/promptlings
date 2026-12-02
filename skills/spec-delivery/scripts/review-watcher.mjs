@@ -401,9 +401,13 @@ async function stop(pausing = false) {
 			stopped = true;
 		} catch {}
 	}
-	if (pausing) await atomicWrite(marker, { pid: process.pid, channels: info?.channels ?? watched, state: 'replying', since: new Date().toISOString() });
-	else await rm(marker, { force: true });
-	process.stdout.write(`${JSON.stringify({ store: root, stopped, watcher: info ?? null, presence: pausing ? 'replying' : 'away' }, null, 2)}\n`);
+	if (pausing) {
+		// On POSIX the dying watcher's signal handler removes a marker that still names it, so write only after it exits.
+		for (let waited = 0; stopped && isAlive(info.pid) && waited < 2000; waited += 50) await sleep(50);
+		await atomicWrite(marker, { pid: process.pid, channels: info?.channels ?? watched, state: 'replying', since: new Date().toISOString() });
+	} else await rm(marker, { force: true });
+	const stored = await readJson(marker).catch(() => undefined);
+	process.stdout.write(`${JSON.stringify({ store: root, stopped, watcher: info ?? null, presence: presence(stored) }, null, 2)}\n`);
 }
 
 // Copies each real write pattern: notes and answers rename a temporary file, share requests are written in place.
