@@ -174,7 +174,7 @@ dl.spend dd { margin: 0; }
       $("unreachable").hidden = true;
       return;
     }
-    if (!reachable) return;
+    if (!reachable) { scheduleRetry(); return; }
     reachable = false;
     const since = time(lastContact) || time(new Date().toISOString());
     $("unreachable").textContent = `Can't reach your PC since ${since}. It may be asleep or offline. Decisions are off until it answers again, and nothing is queued. What you see is how things stood at ${since}.`;
