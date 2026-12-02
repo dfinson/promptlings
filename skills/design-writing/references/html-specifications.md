@@ -118,7 +118,8 @@ and marketing copy.
 
 The opening carries the decision and any real fork with its recommended
 answer, so the page ends at acceptance and discussion with no closing line
-or synthesis. Reference material follows as cards or disclosures.
+or synthesis. A requested catalogue or changelog sits between acceptance and
+the discussion.
 
 Lead with the selected outcome and actual decision sought. Omit redundant
 "not implemented or approved" disclaimers and internal investigation labels.

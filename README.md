@@ -249,9 +249,9 @@ Essential behavior and acceptance remain visible outside annotations.
 
 Every intent document begins with a clear top-down overview before its detail
 and closes with the reader's actual decision. A demo/script briefing closes with
-a shorter synthesis of the outcome, approach and commitment. A full visual
-specification opens with the product, problem, proposal and decision, and a bounded
-correction is short enough to need no synthesis, so both close in one line. The framing helps the reader understand and own the proposal, without
+a shorter synthesis of the outcome, approach and commitment. A visual
+specification states the decision and any real fork once, above its first heading,
+and ends at acceptance and the discussion with no close. The framing helps the reader understand and own the proposal, without
 changing verbatim narration or adding boilerplate to routine comments.
 
 Engineering synthesis comes first: select the smallest coherent mechanism
