@@ -164,9 +164,15 @@ For writing-only work:
    component boundary), the How to comment panel shows no storage detail and
    there is one journey unless the shape's exception applies. For every page,
    confirm the review panel and journeys come from the shared template's
-   components rather than hand-written replacements, no slug or journey status
-   line appears in readable text, and at 320 CSS px no figure forces
-   page-level sideways scrolling. Cut or fix a page that fails
+   components rather than hand-written replacements, no slug, status or
+   revision line, hash, path, inline code or command line appears in
+   readable text, no paragraph introduces or trails a list or section, and
+   at 320 CSS px no figure forces
+   page-level sideways scrolling. Confirm each figure the template's Mermaid
+   blocks or chart shortcodes can draw uses them, not hand-drawn SVG or a
+   page-specific shortcode, that only a genuinely two-dimensional figure
+   scrolls inside its own frame at 320 CSS px, and that no caption tells the
+   reader how to read a figure. Cut or fix a page that fails
    before presenting it.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
    and size and write the journeys by it: they are the acceptance section

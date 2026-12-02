@@ -95,11 +95,12 @@ and component by whether it shortens that path.
   content needs no h3, and h4 is never used to subdivide. An option, rule,
   screen or appendix entry does not get its own heading: use a card, a
   labeled step or a disclosure.
-- Put status, revision number, owner and review round in a one-line header,
-  not a metadata block, badge row or color legend.
+- Show no status, revision number, owner or review round on the page: not a
+  header line, metadata block, badge row or color legend. The review record
+  and the approval request carry them.
 
-Every specification opens top down in plain sentences. Under the one-line
-header comes the product context spec-delivery's
+Every specification opens top down in plain sentences. Under the title
+comes the product context spec-delivery's
 [template](../../spec-delivery/references/spec-template.md) requires: two to
 four plain sentences on the product, its users, what the change means for
 them and the business reason, before any cause, code or mechanism. Then come

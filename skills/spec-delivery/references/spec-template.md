@@ -24,7 +24,7 @@ optional experiments and policy choices distinct. A request for comprehensive
 understanding does not select every discovered opportunity for delivery.
 The main reading path must make the referent of "implement it" unmistakable.
 Open every specification, in either shape, with a product context directly
-under the one-line header, before any cause, code or mechanism: two to four
+under the title, before any cause, code or mechanism: two to four
 plain sentences saying what the product is, who uses it, what this change
 means for them and why it matters to the business. Write it for this change
 in the product's own words, without code identifiers or a product tour. It is
@@ -35,7 +35,9 @@ true to form, including each state the change makes newly reachable. That
 comparison survives every trim too, in either shape. Then, top down in plain
 sentences that name who acts and use everyday words, state the reported
 problem, the proposal and the decision sought, before design detail. Name
-revisions by number; a hash never appears in visible text. Omit empty
+revisions by number; a hash never appears in visible text. Name commands,
+agents, files and settings in words: visible text carries no inline code,
+path, function name or command line. Omit empty
 decision sections and a changelog for a new draft rather than inventing
 content to fill the template.
 
@@ -181,7 +183,8 @@ decision section.
 ```markdown
 # <Meaningful outcome>
 
-<One-line header: status, revision number, owner, review round.>
+<Only the template's Share control sits above the context: no status,
+revision, owner or review-round line.>
 
 <Product context, with no heading of its own: two to four sentences on the
 product, its users, what this change means for them and the business
@@ -199,17 +202,17 @@ each state the change makes newly reachable.
 
 One line per rule, in product terms: the new behavior, each choice settled by
 its recommended default, the existing behaviors a reviewer could fear the
-change breaks, and what the user sees in a newly reachable state. End with
-"Nothing else changes."
+change breaks, and what the user sees in a newly reachable state. No
+paragraph follows the list.
 
 ## Acceptance
 
 One live journey through the real entry point for the main behavior, titled
 in words and drawn as numbered steps in the acceptance-journeys record form,
-with no status line; delivery records status in its report. Then the
-focused unit tests that prove the remaining rules, each named by the rule it
-proves, including the original failure for a bug. Add a journey only for a
-rule that no unit test can observe.
+with no status line; delivery records status in its report. Then a short
+list of the focused unit tests that prove the remaining rules, one line each,
+named by the rule it proves, including the original failure for a bug. Add a
+journey only for a rule that no unit test can observe.
 
 <Close in one line: the real fork with its recommended answer when one
 exists, otherwise the next action. Place a requested catalogue or changelog
@@ -221,7 +224,8 @@ after Acceptance, before this line.>
 ```markdown
 # <Meaningful outcome>
 
-<One-line header: status, revision number, owner, review round.>
+<Only the template's Share control sits above the context: no status,
+revision, owner or review-round line.>
 
 <Product context, with no heading of its own: two to four sentences on the
 product, its users, what this change means for them and the business reason.>
@@ -336,7 +340,8 @@ understand and judge, nor leave a requirement, constraint or acceptance
 condition of the selected outcome unstated. Repeating a stated fact does not
 aid understanding. Investigation evidence, implementation detail, edge cases
 no reviewer would fear, a list of unaffected cases, an unrequested catalogue
-and a recap usually fail it. The product context always passes: without it a
+and a recap usually fail it, as does a paragraph that introduces a list or
+section or qualifies it afterwards. The product context always passes: without it a
 reader outside the code cannot judge why the change matters. For a visible
 change, the screens today and proposed always pass too: without them the
 reader cannot see what changes. There is no word

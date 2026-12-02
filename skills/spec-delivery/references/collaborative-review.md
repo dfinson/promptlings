@@ -169,7 +169,11 @@ to a static server for Hugo's `public` output. A single local reviewer uses
 `staticAuth` with the owner's name, so there is no sign-in. Notes are one JSON file per page, keyed by the URL path
 without its trailing slash (the home page is `index`). The API lives under
 `/_annotations`. A reply carries `replyTo` (the thread's root note ID) and
-`inReplyTo` (the note it answers), and the thread renders nested to any depth. Writes
+`inReplyTo` (the note it answers), and the thread renders nested to any depth.
+A reader replies with the single Reply at the bottom of the thread; do not add
+a Reply control to each message. The review panel's layout and controls are
+the user's approved design: a specification run fixes a defect in them in
+the shared template, never changes their design. Writes
 must come from the served origin, so bind and browse on `127.0.0.1`
 consistently rather than mixing in `localhost`. Serve only through this
 server: a leftover preview or static server on the same port answers instead
