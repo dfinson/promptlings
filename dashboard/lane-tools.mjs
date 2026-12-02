@@ -1,0 +1,355 @@
+#!/usr/bin/env node
+// The lane tools: a local MCP server over stdio that any MCP-capable harness loads.
+// Lanes report phase changes, decision requests and completion, read their state and wait for your decisions.
+// Foreman uses the same tools with the lane name "foreman" to record the lanes it starts and to wait for requests.
+// Everything goes to the dashboard on this PC only; reports are kept on disk while it is down and sent in order later.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { validateReport, KINDS, LANE_ID, WAIT_LIMIT_MS } from "./store.mjs";
+
+const VERSION = "1.0.0";
+const base = join(homedir(), ".promptlings", "foreman");
+const infoFile = join(base, "dashboard.json");
+const spoolDir = join(base, "spool");
+const BEAT_MS = 30 * 1000;
+// Below the dashboard's own limit and the harnesses' MCP call limits, so an empty wait returns and the lane waits again.
+const WAIT_MS = 40 * 1000;
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const log = (message) => process.stderr.write(`[lane-tools] ${message}\n`);
+
+// ---------- the dashboard ----------
+
+class Down extends Error {}
+
+// dashboard.json is reread on every call: the dashboard picks a new key each time it starts.
+function dashboard() {
+  let info;
+  try { info = JSON.parse(readFileSync(infoFile, "utf8")); } catch { throw new Down("The dashboard is not running on this PC."); }
+  let url;
+  try { url = new URL(info.url); } catch { throw new Down("dashboard.json has no usable address."); }
+  if (url.protocol !== "http:" || !LOCAL_HOSTS.has(url.hostname)) throw new Down("dashboard.json points away from this PC, so nothing was sent.");
+  if (typeof info.laneKey !== "string" || !info.laneKey) throw new Down("dashboard.json has no lane tools key.");
+  return { origin: url.origin, key: info.laneKey };
+}
+
+async function call(path, { body, method = body === undefined ? "GET" : "POST", timeoutMs = 10000, signal } = {}) {
+  const { origin, key } = dashboard();
+  const timeout = AbortSignal.timeout(timeoutMs);
+  let response;
+  try {
+    response = await fetch(`${origin}${path}`, {
+      method,
+      headers: { "x-foreman-lane-key": key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch (problem) {
+    if (signal?.aborted) throw problem;
+    throw new Down(`The dashboard did not answer (${problem.cause?.code ?? problem.name}).`);
+  }
+  let payload = null;
+  try { payload = await response.json(); } catch {}
+  // A 401 means the key changed under us: the next call rereads dashboard.json.
+  if (response.status === 401) throw new Down("The dashboard restarted; the lane tools will use its new key on the next call.");
+  return { status: response.status, body: payload ?? {} };
+}
+
+// ---------- sequence numbers and the spool ----------
+
+const spoolFile = (lane) => join(spoolDir, `${lane}.jsonl`);
+const seqFile = (lane) => join(spoolDir, `${lane}.seq`);
+const lastSeq = new Map();
+const refusedLater = new Map();
+
+function ensureSpool() { mkdirSync(spoolDir, { recursive: true }); }
+
+function savedSeq(lane) {
+  try { return Number.parseInt(readFileSync(seqFile(lane), "utf8"), 10) || 0; } catch { return 0; }
+}
+
+function rememberSeq(lane, seq) {
+  lastSeq.set(lane, seq);
+  ensureSpool();
+  writeFileSync(seqFile(lane), String(seq));
+}
+
+// The next number continues from whatever is highest: this process, the file kept beside the spool, or the dashboard's record.
+async function nextSeq(lane) {
+  let known = Math.max(lastSeq.get(lane) ?? 0, savedSeq(lane));
+  if (!lastSeq.has(lane)) {
+    try {
+      const { status, body } = await call(`/lane/state?lane=${encodeURIComponent(lane)}`);
+      if (status === 200 && Number.isInteger(body.lastSeq)) known = Math.max(known, body.lastSeq);
+    } catch {}
+  }
+  const seq = known + 1;
+  rememberSeq(lane, seq);
+  return seq;
+}
+
+function spooled(lane) {
+  try { return readFileSync(spoolFile(lane), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; }
+}
+
+function keep(lane, report) {
+  ensureSpool();
+  appendFileSync(spoolFile(lane), `${JSON.stringify(report)}\n`);
+}
+
+// Kept reports go first and in order. One that the dashboard refuses is dropped and its message returned on the lane's next call.
+let flushing = Promise.resolve();
+function flush(lane) {
+  const run = flushing.then(async () => {
+    const waiting = spooled(lane);
+    if (!waiting.length) return;
+    let sent = 0;
+    // A refused report leaves no gap: the reports after it move down one number so the dashboard does not hold them.
+    let dropped = 0;
+    try {
+      for (const kept of waiting) {
+        const report = { ...kept, seq: kept.seq - dropped };
+        const { status, body } = await call("/lane/report", { body: report });
+        if (status === 422 || status === 404) {
+          refusedLater.set(lane, `Report ${report.seq} (${report.kind}) kept while the dashboard was down was refused: ${body.message ?? body.error ?? status}`);
+          dropped += 1;
+        } else if (status !== 200) break;
+        sent += 1;
+      }
+    } catch (problem) {
+      if (!(problem instanceof Down)) throw problem;
+    }
+    const rest = waiting.slice(sent).map((report) => ({ ...report, seq: report.seq - dropped }));
+    if (dropped) rememberSeq(lane, Math.max(0, (lastSeq.get(lane) ?? savedSeq(lane)) - dropped));
+    if (rest.length) {
+      writeFileSync(`${spoolFile(lane)}.tmp`, rest.map((report) => `${JSON.stringify(report)}\n`).join(""));
+      renameSync(`${spoolFile(lane)}.tmp`, spoolFile(lane));
+    } else if (existsSync(spoolFile(lane))) writeFileSync(spoolFile(lane), "");
+  });
+  flushing = run.catch(() => {});
+  return run;
+}
+
+// ---------- beats and disconnecting ----------
+
+const lanes = new Set();
+function known(lane) {
+  if (lanes.has(lane)) return;
+  lanes.add(lane);
+  if (lanes.size === 1) setInterval(beatAll, BEAT_MS).unref();
+}
+
+async function beatAll() {
+  for (const lane of lanes) {
+    try {
+      if (lane !== "foreman") await flush(lane);
+      await call("/lane/beat", { body: { lane } });
+    } catch {}
+  }
+}
+
+// The harness closing stdin means its session ended or its terminal closed.
+async function disconnectAll(reason) {
+  await Promise.allSettled([...lanes].filter((lane) => lane !== "foreman").map((lane) => call("/lane/disconnect", { body: { lane, reason }, timeoutMs: 2000 })));
+}
+
+// ---------- the three tools ----------
+
+const laneProperty = { type: "string", description: "Your lane identity from your kickoff, or \"foreman\" for Foreman." };
+const TOOLS = [
+  {
+    name: "report",
+    description: "Report to the Foreman dashboard: a phase change, a decision you need, a recovery, a decision you applied, a subagent, completion or the end of the lane. "
+      + "A decision request must carry every field an Inbox item shows (question, why, recommendation, reasoning, alternatives each with option and consequence, links, attempt, dependencies, binds with kind, revision and attempt, and category judgment, authorization or outside); "
+      + "one missing any field is refused and names what to add, so correct it and report again in the same turn. The sequence number is assigned for you. "
+      + "Foreman reports with lane \"foreman\" and kind register, move, taken or hello.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lane: laneProperty,
+        kind: { type: "string", description: `One of ${KINDS.join(", ")}; for Foreman one of register, move, taken, hello.` },
+        phase: { type: "string", description: "For a phase report: Specify, Review spec, Implement, Spar, PR open or Done." },
+        seq: { type: "integer", description: "Optional. Leave it out and the lane tools number the report." },
+      },
+      required: ["lane", "kind"],
+      additionalProperties: true,
+    },
+  },
+  {
+    name: "state",
+    description: "Read your lane's state on the dashboard: its attention, its open request and its decisions. Foreman passes lane \"foreman\" to read the agenda of requests and lane changes.",
+    inputSchema: { type: "object", properties: { lane: laneProperty }, required: ["lane"], additionalProperties: false },
+  },
+  {
+    name: "wait",
+    description: "Wait for your decision instead of ending your turn when you need the person. Returns the decision as soon as it is made, or returns empty with waitAgain before its time limit, so call wait again. "
+      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda as soon as it changes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lane: laneProperty,
+        since: { type: "string", description: "Foreman only: the agenda signature it last saw." },
+        timeoutMs: { type: "integer", description: `Optional. At most ${WAIT_MS} ms.` },
+      },
+      required: ["lane"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const laneOf = (args) => {
+  const lane = typeof args?.lane === "string" ? args.lane : "";
+  if (lane !== "foreman" && !LANE_ID.test(lane)) throw new Refused("Name the lane by the identity from your kickoff.");
+  return lane;
+};
+
+class Refused extends Error {}
+
+const withLater = (lane, result) => {
+  const later = refusedLater.get(lane);
+  if (!later) return result;
+  refusedLater.delete(lane);
+  return { ...result, earlierRefusal: later };
+};
+
+async function report(args) {
+  const lane = laneOf(args);
+  known(lane);
+  if (lane === "foreman") {
+    const { status, body } = await call("/lane/report", { body: args });
+    if (status !== 200) throw new Refused(body.error ?? body.message ?? `The dashboard answered ${status}.`);
+    return body;
+  }
+  const input = { ...args };
+  if (!Number.isInteger(input.seq)) {
+    const check = validateReport({ ...input, seq: 1 });
+    if (!check.ok) throw new Refused(check.message);
+    input.seq = await nextSeq(lane);
+  } else if (input.seq > (lastSeq.get(lane) ?? savedSeq(lane))) rememberSeq(lane, input.seq);
+  input.at = input.at ?? new Date().toISOString();
+  const check = validateReport(input);
+  if (!check.ok) throw new Refused(check.message);
+  await flush(lane);
+  if (spooled(lane).length) {
+    keep(lane, input);
+    return withLater(lane, { ok: true, kept: true, seq: input.seq, message: "The dashboard is not reachable, so this report is kept on this PC and sent in order when it is back." });
+  }
+  try {
+    const { status, body } = await call("/lane/report", { body: input });
+    if (status === 200) return withLater(lane, { ...body, seq: input.seq });
+    // The number goes back so the next report does not leave a gap.
+    if ((lastSeq.get(lane) ?? 0) === input.seq) rememberSeq(lane, input.seq - 1);
+    throw new Refused(body.message ?? body.error ?? `The dashboard answered ${status}.`);
+  } catch (problem) {
+    if (!(problem instanceof Down)) throw problem;
+    keep(lane, input);
+    return withLater(lane, { ok: true, kept: true, seq: input.seq, message: `${problem.message} This report is kept on this PC and sent in order when it is back.` });
+  }
+}
+
+async function state(args) {
+  const lane = laneOf(args);
+  known(lane);
+  if (lane !== "foreman") await flush(lane).catch(() => {});
+  const { status, body } = await call(`/lane/state?lane=${encodeURIComponent(lane)}`);
+  if (status !== 200) throw new Refused(body.error ?? `The dashboard answered ${status}.`);
+  return withLater(lane, body);
+}
+
+// While the dashboard is down the wait keeps trying until its limit, then returns empty so the caller waits again.
+async function wait(args, signal) {
+  const lane = laneOf(args);
+  known(lane);
+  const limit = Math.max(1000, Math.min(Number.isInteger(args.timeoutMs) ? args.timeoutMs : WAIT_MS, WAIT_MS, WAIT_LIMIT_MS));
+  const deadline = Date.now() + limit;
+  let down = null;
+  while (Date.now() < deadline - 500) {
+    if (signal.aborted) return null;
+    try {
+      if (lane !== "foreman") await flush(lane);
+      const body = { lane, timeoutMs: deadline - Date.now(), ...(typeof args.since === "string" ? { since: args.since } : {}) };
+      const { status, body: answer } = await call("/lane/wait", { body, timeoutMs: deadline - Date.now() + 5000, signal });
+      if (status !== 200) throw new Refused(answer.error ?? `The dashboard answered ${status}.`);
+      return withLater(lane, answer);
+    } catch (problem) {
+      if (signal.aborted) return null;
+      if (!(problem instanceof Down)) throw problem;
+      down = problem.message;
+      await sleep(Math.min(2000, Math.max(0, deadline - Date.now())));
+    }
+  }
+  return withLater(lane, lane === "foreman" ? { unchanged: true, waitAgain: true, dashboard: down } : { decision: null, waitAgain: true, ...(down ? { dashboard: down } : {}) });
+}
+
+// ---------- MCP over stdio ----------
+
+const write = (message) => new Promise((done) => process.stdout.write(`${JSON.stringify(message)}\n`, done));
+const textResult = (value, isError = false) => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) });
+const running = new Map();
+
+async function toolCall(id, params) {
+  const controller = new AbortController();
+  running.set(id, controller);
+  const args = params?.arguments ?? {};
+  let result;
+  try {
+    if (params?.name === "report") result = textResult(await report(args));
+    else if (params?.name === "state") result = textResult(await state(args));
+    else if (params?.name === "wait") {
+      const answer = await wait(args, controller.signal);
+      if (answer === null) return;
+      result = textResult(answer);
+      await write({ jsonrpc: "2.0", id, result });
+      // The decision is in the harness's hands now; the dashboard shows it as received.
+      if (answer.decision?.id) await call("/lane/received", { body: { lane: args.lane, decision: answer.decision.id } }).catch(() => {});
+      return;
+    } else {
+      await write({ jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown tool ${params?.name}.` } });
+      return;
+    }
+  } catch (problem) {
+    if (problem instanceof Refused || problem instanceof Down) result = textResult(problem.message, true);
+    else { log(problem.stack ?? String(problem)); result = textResult(`The lane tools failed: ${problem.message}`, true); }
+  } finally {
+    running.delete(id);
+  }
+  await write({ jsonrpc: "2.0", id, result });
+}
+
+async function handle(message) {
+  const { id, method, params } = message;
+  if (method === "initialize") {
+    const asked = params?.protocolVersion;
+    await write({ jsonrpc: "2.0", id, result: {
+      protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
+      capabilities: { tools: {} },
+      serverInfo: { name: "foreman-lane-tools", version: VERSION },
+      instructions: "Foreman's lane tools. Report with your lane identity from your kickoff, and call wait instead of ending your turn when you need the person.",
+    } });
+    return;
+  }
+  // A cancelled wait means the person typed into the session; the dashboard shows the session as taken over.
+  if (method === "notifications/cancelled") { running.get(params?.requestId)?.abort(); return; }
+  if (method?.startsWith("notifications/")) return;
+  if (method === "ping") { await write({ jsonrpc: "2.0", id, result: {} }); return; }
+  if (method === "tools/list") { await write({ jsonrpc: "2.0", id, result: { tools: TOOLS } }); return; }
+  if (method === "tools/call") { await toolCall(id, params); return; }
+  if (id !== undefined) await write({ jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } });
+}
+
+const input = createInterface({ input: process.stdin });
+input.on("line", (line) => {
+  if (!line.trim()) return;
+  let message;
+  try { message = JSON.parse(line); } catch { write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error." } }); return; }
+  handle(message).catch((problem) => log(problem.stack ?? String(problem)));
+});
+input.on("close", async () => {
+  for (const controller of running.values()) controller.abort();
+  await disconnectAll("terminal closed");
+  process.exit(0);
+});
