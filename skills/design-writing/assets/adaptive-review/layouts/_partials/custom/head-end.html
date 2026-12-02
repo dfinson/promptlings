@@ -1,0 +1,15 @@
+{{- range slice "css/custom.css" "css/annotations.css" "css/charts.css" "css/adaptive-review.css" }}
+  {{- with resources.Get . | minify | fingerprint }}
+<link rel="stylesheet" href="{{ .RelPermalink }}">
+  {{- end }}
+{{- end }}
+{{- $opts := dict "format" "esm" "minify" true "target" "es2020" }}
+{{- if and .File (eq .File.BaseFileName "annotations") }}
+  {{- $ov := resources.Get "js/annotations/client/overview.js" | js.Build (merge $opts (dict "targetPath" "js/annotations-overview.js")) | fingerprint }}
+<script type="module" src="{{ $ov.RelPermalink }}"></script>
+{{- else }}
+  {{- $an := resources.Get "js/annotations/client/annotations.js" | js.Build (merge $opts (dict "targetPath" "js/annotations.js")) | fingerprint }}
+<script type="module" src="{{ $an.RelPermalink }}"></script>
+{{- end }}
+{{- $reading := resources.Get "js/adaptive-review.js" | js.Build (merge $opts (dict "targetPath" "js/adaptive-review.js")) | fingerprint }}
+<script type="module" src="{{ $reading.RelPermalink }}"></script>

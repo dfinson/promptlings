@@ -1,0 +1,149 @@
+/* Shared reading roles. Product frames keep their authentic type scale. */
+:root {
+  --sl-content-width: 90rem;
+  --sl-text-body: 1.25rem;
+  --reading-gap: 1rem;
+  --comment-space: 4rem;
+}
+html { overflow-wrap: anywhere; }
+body { font-size: 1.25rem; line-height: 1.6; }
+.main-pane, main, .sl-container, .sl-markdown-content { min-inline-size: 0; }
+.content-panel {
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+.content-panel .sl-container {
+  inline-size: 100%;
+  max-inline-size: 90rem;
+  margin-inline: auto;
+}
+.sl-markdown-content > p,
+.sl-markdown-content > ul > li,
+.sl-markdown-content > ol:not([class]) > li { font-size: 1.25rem; line-height: 1.6; }
+.sl-markdown-content :is(p, li, figcaption) { overflow-wrap: anywhere; }
+.sl-markdown-content p, .sl-markdown-content li { max-inline-size: 68ch; }
+.sl-markdown-content :is(.scope, .moves, .card-grid, .op-previews) > * { min-inline-size: 0; max-inline-size: none; }
+.sl-markdown-content :is(.scope, .moves, .card-grid, .op-previews),
+[data-resizable-sections] {
+  --section-min: 20rem;
+  display: grid;
+  gap: var(--reading-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--section-min)), 1fr));
+  position: relative;
+}
+.sl-markdown-content :is(.scope, .moves, .card-grid) > :is(div, section, li),
+.sl-markdown-content :is(.card, .scope, .moves, .journey-body) p,
+.sl-markdown-content .journey-body { font-size: 1.125rem; line-height: 1.6; }
+.sl-markdown-content :is(.refs, .chip, .recommended, .card-title, figcaption),
+.review-ui, .review-ui :is(button, input, textarea, select),
+.section-width-tools, .commenting-help { font-size: 1rem; line-height: 1.6; }
+.annot-ui { --sl-text-sm: 1rem; --sl-text-xs: 1rem; }
+.annot-ui .annot-agent-label, .comment-count { font-size: 1rem; }
+/* These are embedded product output, not explanatory prose. */
+.sl-markdown-content :is(.mock-frame, .op-stage, .lv-app, .scn-frame) p,
+.sl-markdown-content :is(.mock-frame, .op-stage, .lv-app, .scn-frame) li { font-size: inherit; }
+.sl-markdown-content :is(img, video, svg) { max-inline-size: 100%; }
+.sl-markdown-content img { block-size: auto; }
+.sl-markdown-content pre { max-inline-size: 100%; overflow-x: auto; }
+.has-comment-rail { position: relative; }
+.has-comment-rail:not(.comment-rail-under) > .sl-markdown-content { padding-inline-end: 0; }
+.comment-rail { inset-inline: 0; inline-size: auto; margin: 0; padding: 0; pointer-events: none; }
+.comment-rail .comment-hint {
+  inset-inline-end: auto;
+  pointer-events: auto;
+}
+.sl-markdown-content .comment-block:not(tr) { max-inline-size: min(68ch, calc(100% - var(--comment-space))); }
+.sl-markdown-content .comment-block.comment-block-under { max-inline-size: 68ch; }
+.comment-hint { font-size: 1rem; min-inline-size: 2rem; min-block-size: 2rem; }
+.comment-hint.is-under {
+  position: static;
+  display: flex;
+  inline-size: max-content;
+  margin-block-start: .4rem;
+  opacity: 1;
+}
+.comment-hint:focus-visible, .section-divider:focus-visible,
+.review-ui button:focus-visible, .section-width-tools button:focus-visible {
+  outline: 3px solid var(--sl-color-text-accent);
+  outline-offset: 3px;
+}
+.section-width-tools { margin-block: .75rem; }
+.section-divider {
+  position: absolute;
+  inset-block: 0;
+  inline-size: var(--reading-gap);
+  touch-action: none;
+  cursor: col-resize;
+  z-index: 1;
+  border: 0;
+  border-inline: 1px solid var(--sl-color-gray-3);
+  background: transparent;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+.section-divider:hover, .section-divider:focus-visible { background: var(--sl-color-gray-6); }
+.is-resizing { cursor: col-resize; user-select: none; }
+.sections-stacked { grid-template-columns: minmax(0, 1fr) !important; }
+.commenting-tutorial {
+  max-inline-size: 68ch;
+  padding: 1rem;
+  margin-block: 0 1.25rem;
+  background: var(--sl-color-bg-sidebar);
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: .6rem;
+}
+.commenting-tutorial :is(p, img) { margin-block: .5rem; }
+.commenting-tutorial img { display: block; inline-size: min(100%, 50rem); block-size: auto; }
+.commenting-tutorial [hidden], [hidden].commenting-tutorial, [hidden].commenting-help,
+[hidden].section-width-tools, [hidden].section-divider { display: none !important; }
+.tutorial-heading, .tutorial-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.tutorial-heading { justify-content: space-between; }
+.commenting-help {
+  margin-block: .5rem 1rem;
+  padding: .25rem .6rem;
+  color: var(--sl-color-text-accent);
+  background: transparent;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: .35rem;
+  cursor: pointer;
+}
+.commenting-help:hover { background: var(--sl-color-bg-sidebar); }
+/* A single ordinary navigation list, never a mobile popover or a second TOC. */
+.right-sidebar-container, mobile-starlight-toc { display: none !important; }
+@media (min-width: 50rem) {
+  :root { --sl-sidebar-width: clamp(12rem, 16vw, 18rem); }
+}
+@media (max-width: 49.999rem) {
+  html[data-has-sidebar] { --sl-sidebar-width: 0rem; }
+  .page { display: block; padding-block-start: var(--sl-nav-height); }
+  .sidebar-pane {
+    display: block !important;
+    position: static !important;
+    inline-size: auto !important;
+    max-block-size: none !important;
+    margin: 0 !important;
+    padding: 1rem !important;
+    border: 0 !important;
+    contain: none !important;
+  }
+  .sidebar-content { padding: 0; }
+  starlight-menu-button, .mobile-preferences { display: none !important; }
+  .header .header { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+  .header .header > div:nth-child(2) { display: none; }
+  .header .right-group { display: flex; }
+  .header :is(.title-wrapper, .site-title) { min-inline-size: 0; }
+  .header .site-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  starlight-theme-select { font-size: 1rem; }
+  .main-frame { padding-inline-start: 0 !important; padding-block-start: 0; }
+  .content-panel { padding-inline: 1rem; }
+}
+@media print {
+  .commenting-help, .section-width-tools, .section-divider { display: none !important; }
+  .review-ui.commenting-tutorial { display: block !important; background: none; color: black; border-color: #555; }
+  .commenting-tutorial .tutorial-motion, .commenting-tutorial button { display: none !important; }
+  .commenting-tutorial .tutorial-still { display: block !important; }
+  .content-panel .sl-container { max-inline-size: none; }
+  .comment-block:not(tr) { max-inline-size: 68ch; }
+  .sl-markdown-content :is(.scope, .moves, .card-grid, .op-previews),
+  [data-resizable-sections] { display: block; }
+}

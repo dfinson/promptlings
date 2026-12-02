@@ -19,8 +19,8 @@ record and project memory. Default to
 documents folder), with `notes\` for annotations and threads, `answers\` for
 question answers and `share\` for share requests and status. Never use the
 build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`. The reading site's
-"How to comment" panel names the review round, and the agent can always find
-feedback from the recorded store path without asking the user.
+review record names the review round, and the agent can always find feedback
+from the recorded store path without asking the user.
 
 The store holds two record channels, and every read covers both. Notes and
 their threads are saved by the annotations library under `notes\` (one file
@@ -184,15 +184,21 @@ blocked capability. Do not substitute a static mock that looks commentable.
 
 ## Put feedback where the question occurs
 
-Teach commenting on first view with a short, dismissible "How to comment"
-panel: hovering a paragraph offers Comment, selecting text offers Annotate,
-captions take comments on images and questions have their own answer cards.
+Use design-writing's bundled adaptive-review overlay. Teach commenting with
+its compact single-play GIF above the title, shown once per page and existing
+browser-local review identity, not once per revision. Close hides it and quiet
+Commenting help reopens it. Reduced motion starts with its still until explicit
+replay, and equivalent text remains available to assistive technology and print.
+Hovering a paragraph offers Comment, selecting text offers Annotate, captions
+take comments on images and questions have their own answer cards. The tutorial
+and composer retain the distinction between feedback and approval.
 The new-note box takes focus and scrolls into view; the plugin focuses it while its drawer is still
 hidden, so move focus and scroll once the drawer's opening transition ends. A hover
 Comment button can select the block's text and hand it to the plugin's own
 Annotate control. Place it, and each block's note count, in the comment rail
-the layout reserves beside the prose column (see design-writing's
+the layout reserves beside each local prose measure (see design-writing's
 `references/html-specifications.md`), never inline with or over the text.
+When local space is too narrow, put the control below its block in reading order.
 Preserve keyboard and touch access, not only a hover trigger. Count a block's
 notes from the stored note, not the request that created it: the annotations
 server accepts `target.exact` on create but stores the quote as
