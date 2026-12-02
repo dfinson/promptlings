@@ -145,3 +145,12 @@ test("events survive a restart in order with no duplicates", (t) => {
   const ids = reopened.since(0).map((entry) => entry.id);
   assert.deepEqual(ids, [...ids].sort((a, b) => a - b));
 });
+
+test("a phone decision names the paired phone and a PC decision names none", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  const made = approve(store, { source: "phone", device: "Pixel 9" });
+  assert.equal(made.decision.source, "phone");
+  assert.equal(made.decision.device, "Pixel 9");
+  const other = laneWaitingForApproval(t).store;
+  assert.equal(approve(other, { device: "Pixel 9" }).decision.device, null);
+});

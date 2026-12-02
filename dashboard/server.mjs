@@ -332,7 +332,7 @@ function footerOf(lanes) {
     foreman: { online: foremanOnline(), lastChecked: foremanSeenAt ? new Date(foremanSeenAt).toISOString() : null, ...(store.meta("foreman") ?? {}) },
     // Filled by the spend and phone lanes; absent until then.
     cost: null,
-    phone: phone?.status ? phone.status() : null,
+    phone: phoneFooter(),
   };
 }
 
@@ -345,6 +345,11 @@ function agendaOf(lanes = lanesView()) {
   const agenda = { requests, moves: pendingMoves(lanes), startable, resume, attention };
   const signature = JSON.stringify([requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);
   return { ...agenda, signature };
+}
+
+// The phone listener's footer slot: { on, until, url, paired, signInNeeded }, or null while there is no listener.
+function phoneFooter() {
+  try { return phone?.footer ? phone.footer() ?? null : phone?.status ? phone.status() ?? null : null; } catch { return null; }
 }
 
 function broadcast(event) {
@@ -952,8 +957,10 @@ function removeInfo() {
 }
 
 // The phone lane's start point. When dashboard/phone.mjs is installed, its startPhoneListener receives the store,
-// the page state, a subscription to store changes and the PC decision path with source "phone", and may return
-// { stop(), status() }; status() fills the sidebar footer's phone slot. Without the file there is no phone access.
+// the page state, a subscription to store changes, the PC decision path with source "phone" (an optional device names
+// the paired phone on the decision record) and changed(), which pushes a state broadcast to open pages after a start,
+// stop or expiry. It may return { stop(), footer() }; footer() fills the sidebar footer's phone slot. Without the file
+// there is no phone access.
 async function startPhone() {
   const file = join(here, "phone.mjs");
   if (!existsSync(file)) return;
@@ -962,7 +969,8 @@ async function startPhone() {
     if (typeof module.startPhoneListener !== "function") return;
     const subscribe = (listener) => { changeListeners.add(listener); return () => changeListeners.delete(listener); };
     const decide = (input) => store.decide({ ...input, source: "phone" });
-    phone = (await module.startPhoneListener({ store, state: pageState, subscribe, decide, log })) ?? null;
+    const changed = () => broadcast("state");
+    phone = (await module.startPhoneListener({ store, state: pageState, subscribe, decide, changed, log })) ?? null;
     broadcast("state");
   } catch (error) {
     log(`The phone listener did not start: ${error.message}`);

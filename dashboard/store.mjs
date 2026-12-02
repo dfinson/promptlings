@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS held (lane TEXT NOT NULL, seq INTEGER NOT NULL, body 
 CREATE TABLE IF NOT EXISTS phases (lane TEXT NOT NULL, seq INTEGER NOT NULL, phase TEXT NOT NULL, attempt INTEGER NOT NULL, by TEXT, at TEXT NOT NULL, PRIMARY KEY (lane, seq));
 CREATE TABLE IF NOT EXISTS decisions (
   id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, lane TEXT NOT NULL, kind TEXT NOT NULL, revision TEXT NOT NULL, attempt INTEGER NOT NULL,
-  answer TEXT NOT NULL, note TEXT, source TEXT NOT NULL, state TEXT NOT NULL, request_seq INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  answer TEXT NOT NULL, note TEXT, source TEXT NOT NULL, device TEXT, state TEXT NOT NULL, request_seq INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS decision_log (decision TEXT NOT NULL, state TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS moves (item TEXT NOT NULL, lane TEXT, from_state TEXT, to_state TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL);
@@ -190,6 +190,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
   db.exec(SCHEMA);
+  // Stores made before decisions named the paired phone gain the column.
+  if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "device")) db.exec("ALTER TABLE decisions ADD COLUMN device TEXT");
   const iso = () => new Date(clock()).toISOString();
   const q = (sql) => db.prepare(sql);
   const tx = (fn) => (...args) => {
@@ -216,7 +218,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   });
   const decisionOut = (row) => row && ({
     id: row.id, lane: row.lane, kind: row.kind, revision: row.revision, attempt: row.attempt, answer: row.answer, note: row.note, source: row.source,
-    state: row.state, createdAt: row.created_at, updatedAt: row.updated_at,
+    device: row.device ?? null, state: row.state, createdAt: row.created_at, updatedAt: row.updated_at,
     history: q("SELECT state, at FROM decision_log WHERE decision = ? ORDER BY rowid").all(row.id).map((entry) => ({ ...entry })),
   });
   const setDecision = (id, state) => {
@@ -319,7 +321,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   });
 
   // A decision is recorded and authorized before anything is sent. A repeat returns the existing record; a superseded revision is refused.
-  const decide = tx(({ lane: laneId, kind, revision, attempt, answer, note = null, source }) => {
+  const decide = tx(({ lane: laneId, kind, revision, attempt, answer, note = null, source, device = null }) => {
     if (!["pc", "phone"].includes(source)) return { ok: false, error: "unauthorized", message: "Only the PC page or a paired phone can record a decision." };
     const lane = laneRow(laneId);
     if (!lane) return { ok: false, error: "unknown-lane", message: `No lane named ${laneId}.` };
@@ -334,8 +336,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     }
     const id = randomUUID();
     const at = iso();
-    q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, answer, note, source, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
-      .run(id, key, laneId, kind, String(revision), attempt, String(answer), note, source, open.seq ?? null, at, at);
+    q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, answer, note, source, device, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
+      .run(id, key, laneId, kind, String(revision), attempt, String(answer), note, source, source === "phone" && typeof device === "string" ? device.slice(0, 120) : null, open.seq ?? null, at, at);
     q("INSERT INTO decision_log (decision, state, at) VALUES (?, 'recorded', ?)").run(id, at);
     const row = setDecision(id, "authorized");
     return { ok: true, decision: decisionOut(row) };
