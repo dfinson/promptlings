@@ -240,7 +240,12 @@ before handling anything. Records
 already waiting make it exit immediately with them, and the page shows you
 replying; reply to them before the chat, `mark` them, then re-arm and hold.
 This per-turn arm also covers a host that does not wake an idle agent
-on process exit. Answer "was it saved?" from the store or its APIs, never from the page
+on process exit. A record from the page's Approve button is the user's
+approval of exactly the revision hash it names, like approval in chat: reply
+with its `reply` request, `mark` it, and tell your coordinator the revision,
+its full hash and the approval record by the same route as a chat answer.
+Notes, answers and picks never approve.
+Answer "was it saved?" from the store or its APIs, never from the page
 or browser storage. Reply to every new note, thread reply, answer reply and
 explained answer in the turn you read it, including questions that need only
 an answer. If the user prefers to batch comments, arm with `--channels share`,

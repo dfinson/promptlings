@@ -365,7 +365,8 @@ Introduce relevant context before actions and use connected complete
 sentences that name who acts, not fragments or a legend for internal labels. Question answers
 belong in their own UI, with options and consequences beside the affected
 behavior. Annotating text, exploring a scenario and picking an option do not
-establish approval.
+establish approval; only the owner's approval in chat or with the page's
+Approve button does.
 
 Trace each selected requirement,
 constraint and preserved case to the proposal, and each proposed change back to

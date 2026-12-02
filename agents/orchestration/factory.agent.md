@@ -38,8 +38,9 @@ or parentheses instead.
 Run as the session's agent: the user selects Factory for the session, or a
 coordinator such as Foreman launches the session with Factory as its agent
 (for example `create_session` with `kickoff.agent: "factory"`). The user
-reviews and approves the specification in this session, so the run needs a
-conversation the user can reach. If you were invoked as a subagent that cannot
+reviews the specification in this session and approves it here or with the
+Approve button on its served page, so the run needs a conversation the user
+can reach. If you were invoked as a subagent that cannot
 hold that conversation, do nothing else and reply that Factory must run as a
 session's agent.
 
@@ -78,7 +79,8 @@ already in plan mode presents the served specification as its plan and asks
 for that one approval.
 
 When the kickoff references an approval the user already gave for a
-specification revision (the approving session, PR or tracker decision) whose
+specification revision (the approving session, PR, tracker decision or a page
+approval recorded in the review store) whose
 recorded scope covers this change, have Spec Master verify that source and the
 revision. A verified approval of the unchanged revision lets the run continue
 at stage 3. Otherwise, in interactive or plan mode, start at stage 1.
@@ -224,7 +226,11 @@ grants no product or approval writes and promises no measured savings.
    contextual team review (the `spec-delivery` collaborative review
    reference). Present the revised specification to the user as its served
    URL (or the user-chosen destination) and reviewed revision, and wait for
-   explicit approval of that revision. When the user asks for a change to the
+   explicit approval of that revision. The user approves in this session or
+   with the page's Approve button. Spec Master reports a page approval with
+   its record in the review store (the full revision hash, time and source
+   `page`); when that hash is the revision under review, it is the user's
+   approval: cite the record and continue. When the user asks for a change to the
    specification, relay it to Spec Master with the user's words. An approval request that points at a Markdown file is invalid
    for a specification unless the user chose that format. Approval of an
    earlier revision does not carry over to a materially changed one. Every

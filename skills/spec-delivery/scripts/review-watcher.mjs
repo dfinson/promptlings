@@ -12,7 +12,7 @@
 //   node review-watcher.mjs <store> pause                      stop it but show replying for 2 minutes, while a background agent's answer is relayed
 //   node review-watcher.mjs <store> probe                      prove change notification on each channel
 //
-// --channels share wakes for share requests and for notes or answers that mention Spec Master.
+// --channels share wakes for share requests, page approvals and notes or answers that mention Spec Master.
 // A note or answer that mentions only people never wakes the agent: it is deferred for the next incorporation.
 // --timeout <seconds> changes the 10 minute limit.
 //
@@ -23,7 +23,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-const CHANNELS = ['notes', 'answers', 'share'];
+const CHANNELS = ['notes', 'answers', 'share', 'approvals'];
 const LEDGER = 'handled.json';
 const MARKER = 'watcher.json';
 const SERVER = 'server.json';
@@ -58,7 +58,7 @@ const flag = (name) => {
 };
 const channelOption = flag('--channels') ?? 'all';
 if (!['all', 'share'].includes(channelOption)) fail('--channels takes all or share.');
-const watched = channelOption === 'share' ? ['share'] : CHANNELS;
+const watched = channelOption === 'share' ? ['share', 'approvals'] : CHANNELS;
 // Share mode still reads notes and answers, but only those mentioning Spec Master count as new.
 const shareOnly = channelOption === 'share';
 const timeoutOption = flag('--timeout');
@@ -95,8 +95,8 @@ const mentionFields = (item) => {
 	// A comment that names only people is for them, not for Spec Master.
 	return { mentions, mentionsAgent: agent, peopleOnly: mentions.length > 0 && !agent };
 };
-// Which records wake the agent: everything in all mode, share requests and Spec Master mentions in share mode.
-const wakes = (record) => !shareOnly || record.channel === 'share' || record.mentionsAgent;
+// Which records wake the agent: everything in all mode; share requests, approvals and Spec Master mentions in share mode.
+const wakes = (record) => !shareOnly || record.channel === 'share' || record.channel === 'approvals' || record.mentionsAgent;
 
 async function atomicWrite(file, value) {
 	const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
@@ -214,6 +214,30 @@ async function readRecords(channels) {
 			const name = path.basename(file, '.json');
 			if (!name.startsWith('request-')) continue;
 			records.push({ channel: 'share', id: name, request: await readJson(file) });
+		}
+	}
+	if (channels.includes('approvals')) {
+		const doc = await readJson(path.join(root, 'approvals', 'index.json'));
+		for (const entry of Array.isArray(doc?.entries) ? doc.entries : []) {
+			if (!entry?.id) continue;
+			const label = String(entry.displayRevision ?? 'the revision').replace(/^\p{Lu}/u, (c) => c.toLowerCase());
+			records.push({
+				channel: 'approvals',
+				id: entry.id,
+				version: entry.version,
+				displayRevision: entry.displayRevision,
+				reviewRound: entry.reviewRound,
+				time: entry.time,
+				author: entry.name,
+				source: entry.source,
+				needsReply: true,
+				reply: {
+					method: 'POST',
+					path: '/_review/answers',
+					headers,
+					body: { questionId: 'discussion', other: `Received your approval of ${label} and passed it to Factory, which starts delivery.`, picks: [], clientId: 'agent' },
+				},
+			});
 		}
 	}
 	return records;
