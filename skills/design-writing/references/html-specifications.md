@@ -24,8 +24,15 @@ code frames, fonts and widths) is carried over as Hugo templates, CSS and fonts
 under Starlight's MIT license, with no Hugo theme underneath. Reuse the stored
 Hugo spec-site template at the durable location the host's environment memory
 records. It provides Mermaid code blocks and donut, bars and line shortcodes.
-Fix a site defect in that shared template first, then rebuild each spec site
-from it, never in one site alone. When none exists, derive one once: take the plain CSS from the pinned
+Use the [adaptive review authoring guidance](../assets/adaptive-review/README.md)
+for the reading scale, local comment placement, section widths and first-visit
+tutorial. It supplies procedures and static tutorial resources, not a copy-only
+runtime correction. Make necessary production changes through the existing
+template clients in the authorized external site workspace, and record its
+working source, build and acceptance evidence. Keep reusable procedures here,
+not executable payloads. Rebuild older sites deliberately; never change another
+running site or reinstall the external template silently.
+When none exists, derive one once: take the plain CSS from the pinned
 `@astrojs/starlight` package's `dist/style`, take the compiled component CSS
 and markup fragments from a one-time build of a minimal Starlight page, keep
 Starlight's license notice, then record the template's location in environment
@@ -79,18 +86,21 @@ and component by whether it shortens that path.
   matters.
 - Show a table of contents only when it has at least two entries: then it
   is one simple, high-level list of the sections on the left, never nested,
-  collapsing into the single hamburger menu on narrow screens. Otherwise, and
+  becoming ordinary links above the reading area on narrow screens. Otherwise, and
   always for a small change, there is no table of contents and the left
   sidebar is hidden with `sidebar: { hide: true }` in the page's front
   matter. There is never a right-hand "On this page" list: the stored
   template shows it only when a page sets `toc: true` in front matter, and a
   specification never does.
-- Let content use the available width. Never leave a narrow centered column
-  with wide empty gutters. Widen the content area to fill the space beside
-  the left list with modest padding (in the site CSS, override the carried-over
-  `--sl-content-width` and the `.sl-container` margins), and
-  bound only the prose measure so figures, prototypes and product frames span
-  the full width. Inspect at about 1800px wide as well as at 320px.
+- Center a fluid reading canvas capped at 90rem with at least 1rem outside
+  padding. Align titles, prose and components to its shared edges. Keep prose
+  near 68 characters, while figures and product frames can use the canvas.
+  Use 1.25rem prose, 1.125rem explanatory cards and at least 1rem secondary
+  labels with 1.6 body line height, without shrinking these roles on phones.
+  Preserve authentic product-frame type. Adjacent sections resize relatively
+  through dividers, arrow keys and Reset widths; they stack when
+  their readable minimums no longer fit. Inspect at 2560px as well as 320px
+  and at native 200% browser zoom.
 - Use few headings. An h2 marks a reader question worth jumping to. Most
   content needs no h3, and h4 is never used to subdivide. An option, rule,
   screen or appendix entry does not get its own heading: use a card, a
@@ -369,7 +379,7 @@ maintained exporter, new app or repository-owned scripts.
   [NN/g's heading-led scanning research](https://www.nngroup.com/articles/layer-cake-pattern-scanning/)
   supports a readable hierarchy, not a particular decorative theme.
 - Provide stable in-page links. The left-hand contents list, when present,
-  becomes one hamburger menu on narrow screens.
+  becomes ordinary links above the reading area on narrow screens, never a menu.
 - Design the comment space into the page grid from the first layout, not
   after the content is built. Reserve a narrow comment rail on the right of
   the bounded prose column, present even when a page has
@@ -381,9 +391,10 @@ maintained exporter, new app or repository-owned scripts.
   and touch. It never sits inline with text, overlaps it or floats over a
   figure. Blocks with notes show their marker without hover, and the open
   thread appears in the drawer or beside the block without shifting the
-  reading column. Threads nest: every note and reply has its own Reply
-  control, and a reply indents under the note it answers, flattening only past
-  a readable depth. Wide figures and product frames keep a rail position at
+  reading column. Threads nest, and a reply indents under the note it answers,
+  flattening only past a readable depth. Use the single Reply control at the
+  bottom of the thread, never a separate Reply control on each message.
+  Wide figures and product frames keep a rail position at
   their caption. On narrow screens the rail collapses into an in-flow control
   under each block. A table whose rows carry comment controls stacks or wraps
   its cells on narrow screens rather than scrolling sideways, so no control
@@ -483,10 +494,11 @@ For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
 
 Check the page as a reader would. A table of contents appears only with at
-least two entries, on the left, high-level and not nested, collapsing to one
-hamburger on narrow screens, with no right-hand or "On this page" list
-anywhere, and a small change has none. Content fills the width with no wide
-empty gutters. No fact, requirement or rationale is stated twice, and no
+least two entries, on the left, high-level and not nested, becoming ordinary
+links on narrow screens, with no right-hand or "On this page" list
+anywhere, and a small change has none. Content uses a centered fluid canvas,
+capped at 90rem, with readable prose rather than unbounded lines.
+No fact, requirement or rationale is stated twice, and no
 hash appears in visible text. Each figure reads from its title, labels and
 line words alone, with no legend and no step control named by position; a
 moving figure moves only where motion carries order, cause or change over
