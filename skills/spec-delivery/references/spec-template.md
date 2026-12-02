@@ -51,7 +51,11 @@ supportable recommendation and is cheap to change later is a rule.
 
 Describe behavior in product terms. File, module, function and field names,
 per-file change lists, code-path walkthroughs and how values are resolved
-internally belong to delivery and the conversation, not this page. An exact
+internally belong to delivery and the conversation, not this page. So do
+links to source, commits or line ranges and the investigation behind the
+proposal: what was read, measured or could not be reproduced. The page states
+the problem and the change as facts; an uncertainty the approver must weigh
+becomes a rule or a real fork, not narration. An exact
 interface appears only when it is itself what the reader approves: a public
 API, schema or contract that consumers outside the change rely on. A change
 that alters how parts fit together is drawn in `technical-illustration`'s

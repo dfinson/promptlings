@@ -49,12 +49,14 @@ removed in words on the drawing, never by colour alone. A dependency view
 draws every edge the diff adds or removes, a removed edge included, marks an
 unchanged edge as unchanged, and its `desc` states the same delta as the
 drawing. Labels never touch a box, line or
-arrowhead at delivery size. A small change gets
+arrowhead at delivery size. Put a part's change words on its box and keep an
+edge label to a few words, so the drawing fits a phone frame. A small change gets
 one view, and only when it crosses a component boundary. Each view carries an
 SVG `title` and `desc`, and at 320 CSS px no view widens the page or shrinks
 its labels: it reflows or stacks, or, when a genuinely two-dimensional
 diagram cannot, it stays inside its own frame and offers a full-size view. A
-chain or column of boxes is not two-dimensional: draw it so it stacks. Draw a
+chain or column of boxes is not two-dimensional: it stacks, and the template's
+Mermaid blocks redraw a left-to-right flowchart top-down at phone width. Draw a
 view with the template's Mermaid blocks when they can express it, which also
 gives the full-size link, rather than hand-drawn SVG or a page-specific
 shortcode.

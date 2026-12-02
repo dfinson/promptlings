@@ -167,7 +167,9 @@ For writing-only work:
    components rather than hand-written replacements, no slug, status or
    revision line, hash, path, inline code or command line appears in
    readable text (a public contract the reader approves sits in a code
-   frame), no paragraph other than the closing line introduces or trails a
+   frame), no link points to source code, a commit or a line range, no
+   sentence narrates the investigation or its caveats, no paragraph other
+   than the closing line introduces or trails a
    list or section, and
    at 320 CSS px no figure forces
    page-level sideways scrolling. Confirm each figure the template's Mermaid
