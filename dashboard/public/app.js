@@ -98,7 +98,7 @@
     verify: { label: "Verify on the environment", writes: "Starts a lane that checks the item on the test environment, creating test data and removing it afterwards.", never: "Never deploys, and never moves the item without a separate confirmation." },
     "daily-update": { label: "Write my update", writes: "Writes a draft of your daily update to your private Foreman storage.", never: "Posts nothing and sends nothing to anyone." },
     connect: { label: "Set up connections", writes: "Asks Foreman to set up or repair this repository's connections (code host, tracker, deploys and team). Foreman writes the settings to its own profile for this repository.", never: "Stores no credentials, and this page posts no settings." },
-    refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to run one poll now, reading its lanes, checkpoints and observers.", never: "Changes nothing in any source." },
+    refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to refresh now, reading its lanes, checkpoints and observers.", never: "Changes nothing in any source." },
     "refresh-lane": { label: "Refresh lane", writes: "Asks Foreman to read this lane again now.", never: "Changes nothing in the lane." },
     "recover-lane": { label: "Recover lane", writes: "Asks Foreman to recover this lane's session, or to report why it cannot.", never: "A restart or other destructive step comes back to you as a decision." },
     "launch-lane": { label: "Launch lane", writes: "Asks Foreman to start this prepared lane with its recorded agent and inputs.", never: "Assigns Foreman to no work lane." },
@@ -107,7 +107,7 @@
     "remove-worktree": { label: "Remove worktree", writes: "Asks Foreman to remove this one worktree after checking it is inside the review folder and unused.", never: "Removes nothing else." },
     "resume-lane": { label: "Open in session", writes: "Asks Foreman to bring this lane's session to the front, or to resume it in the same session if it has ended.", never: "Starts no second session for the lane and sends nothing to it." },
   };
-  const TRIGGERS = { briefing: "briefing", poll: "poll", request: "your request", oversight: "lane state change" };
+  const TRIGGERS = { briefing: "briefing", wait: "lane tools", request: "your request", oversight: "lane state change" };
   const REMOVABLE = new Set(["superseded head", "PR merged, removable", "PR closed, removable"]);
   const CHECKPOINT_SECTIONS = [["next", "Next action"], ["blockers", "Blockers"], ["remaining", "Remaining work"], ["decisions", "Decisions"], ["verification", "Verification"]];
 
@@ -393,7 +393,7 @@
   const shotsOf = (lane) => arr(obj(obj(lane.observation)?.preview)?.screenshots).filter((s) => /^[A-Za-z0-9._-]{1,120}$/.test(str(s.id)));
   function observationParts(repo, lane) {
     const ob = obj(lane.observation);
-    if (!ob) return [empty("No observation yet. Foreman's observers read active lanes in the background while Foreman polls.")];
+    if (!ob) return [empty("No observation yet. Foreman's observers read active lanes in the background while Foreman runs.")];
     const st = OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?", "off"];
     const out = [];
     out.push(h("p", { class: "small text-secondary mb-2" }, "Written by a background observer. It sits beside the note and checkpoint and never marks a lane done."));
@@ -444,23 +444,12 @@
   }
   const needKey = (repo, item) => `${repo}|${str(item.kind)}|${str(item.lane)}|${str(item.title)}`;
 
-  // Staleness and polling of Foreman's own refresh (lanes, observers); the collector keeps its own times per source.
-  function pollingText(p, short) {
-    const state = obj(p) ? p.state : null;
-    if (state === "polling") return `${short ? "polls" : "Foreman polls"} every ${num(p.everyMin) ?? "?"} min`;
-    if (state === "viewing") return `${short ? "polls" : "Foreman polls"} every ${num(p.everyMin) ?? "?"} min while you view`;
-    if (state === "host-cannot-schedule") return "not polling on this host";
-    if (state === "no-active-lanes") return "not polling: no active lanes";
-    if (state === "existing-schedule") return "not polling: this session already has a schedule";
-    return "polling state not recorded";
-  }
+  // Staleness of Foreman's own refresh (lanes, observers); the collector keeps its own times per source.
   function staleness(file) {
     const refresh = obj(file.refresh) || {};
     const at = parse(refresh.at) ?? parse(obj(file.briefing) && file.briefing.at);
     if (at === null) return null;
-    const p = obj(refresh.polling);
-    const every = p && (p.state === "polling" || p.state === "viewing") ? num(p.everyMin) : null;
-    const limit = every && every > 0 ? 3 * every * 60000 : 2 * 3600000;
+    const limit = 2 * 3600000;
     const span = Date.now() - at;
     return span > limit ? { at, age: span } : null;
   }
@@ -751,8 +740,7 @@
       const stale = staleness(file);
       fresh.append(h("div", null, "Briefing ", h("b", null, when(b.at) || "unknown"), hostPhrase(b.host)));
       fresh.append(h("div", { class: stale ? "c-yellow" : null }, stale ? "! " : "",
-        "Lanes refreshed ", h("b", null, when(r.at) || "unknown"), r.trigger ? ` (${TRIGGERS[r.trigger] || human(r.trigger)})` : "",
-        `, ${pollingText(r.polling, true)}`));
+        "Lanes refreshed ", h("b", null, when(r.at) || "unknown"), r.trigger ? ` (${TRIGGERS[r.trigger] || human(r.trigger)})` : ""));
       const reads = srcList(S.view).map((s) => parse(s.at)).filter((t) => t !== null);
       if (reads.length) fresh.append(h("div", null, "Sources read ", h("b", null, ago(Math.max(...reads)))));
     } else if (S.view === "all" && !S.locked) {
@@ -837,18 +825,9 @@
     } else if (e && e.status === "ok") {
       const file = e.file;
       const stale = staleness(file);
-      if (stale) {
-        const p = obj(obj(file.refresh) && file.refresh.polling);
-        const reason = !p ? "" : p.state === "no-active-lanes" ? " Polling stopped: no active lanes."
-          : p.state === "host-cannot-schedule" ? " This host cannot schedule polls."
-          : p.state === "existing-schedule" ? " Polling is off: this session already has a schedule." : "";
-        out.push(banner(false, `Foreman last refreshed its lanes for ${nameOf(e)} at ${when(stale.at)}, ${duration(stale.age)} ago.${reason}`));
-      }
+      if (stale) out.push(banner(false, `Foreman last refreshed its lanes for ${nameOf(e)} at ${when(stale.at)}, ${duration(stale.age)} ago.`));
       const cap = obj(file.capabilities);
-      if (cap && (cap.schedule === false || cap.subagents === false)) {
-        const missing = [cap.schedule === false ? "scheduled polling" : null, cap.subagents === false ? "background observers" : null].filter(Boolean).join(" and ");
-        out.push(banner(false, `This host cannot run ${missing}. ${str(cap.reason)}`.trim()));
-      }
+      if (cap && cap.subagents === false) out.push(banner(false, `This host cannot run background observers. ${str(cap.reason)}`.trim()));
     }
     $("banners").replaceChildren(...out);
   }
@@ -1566,7 +1545,7 @@
           h("td", null, String(g.reviews || 0)),
           h("td", null, g.blocked ? chip(["", "\u00d7", "bad"], String(g.blocked)) : "0"),
           h("td", null, laneText),
-          h("td", null, h("span", { class: stale ? "c-yellow" : null }, stale ? "! " : "", `${when(r.at)}, ${pollingText(r.polling, true)}`)),
+          h("td", null, h("span", { class: stale ? "c-yellow" : null }, stale ? "! " : "", when(r.at))),
         ] : h("td", { colspan: "6", class: "text-warning" }, e.status === "newer" ? "Written by a newer Foreman. Update Promptlings to read it." : `Could not be read: ${str(e.error)}`));
     });
     main.append(col(section("all:repos", "Repositories", repos.length, null,

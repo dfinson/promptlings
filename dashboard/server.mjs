@@ -33,7 +33,6 @@ const statusDir = join(base, "status");
 const cacheDir = join(base, "cache");
 const profileDir = join(base, "profiles");
 const shotDir = join(base, "screenshots");
-const viewerFile = join(base, "viewer.json");
 const infoFile = join(base, "dashboard.json");
 const logFile = join(base, "dashboard.log");
 
@@ -176,16 +175,6 @@ function readProfile(key) {
   } catch {
     return { signature };
   }
-}
-
-// While a page holds /events open, tell Foreman someone is watching so it keeps polling.
-function writeViewer() {
-  if (!clients.size) return;
-  const temporary = `${viewerFile}.${process.pid}.tmp`;
-  try {
-    writeFileSync(temporary, `${JSON.stringify({ at: new Date().toISOString(), pid: process.pid })}\n`, { mode: 0o600 });
-    renameSync(temporary, viewerFile);
-  } catch {}
 }
 
 function screenshot(key, id) {
@@ -950,7 +939,6 @@ async function pageRoute(path, request, response, target) {
       for (const change of store.since(last)) response.write(`id: ${change.id}\nevent: ${change.type}\ndata: ${JSON.stringify({ lane: change.lane ?? null, body: change.body ?? {}, replay: true })}\n\n`);
     }
     clients.add(response);
-    writeViewer();
     collector.setActive(true);
     request.on("close", () => {
       clients.delete(response);
@@ -1050,7 +1038,6 @@ server.listen(port, "127.0.0.1", () => {
   setInterval(scan, 1000);
   setInterval(() => {
     for (const response of clients) response.write(": keep-alive\n\n");
-    writeViewer();
   }, 15000);
   log(`Foreman dashboard ${version} listening at ${url}, reading ${statusDir}`);
   startPhone();
