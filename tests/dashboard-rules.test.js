@@ -1,0 +1,177 @@
+// Criteria any-harness-lane, recovery-routing, ticket-moves, ready-messages and one-decision (the wait).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { detectHarness, launchCommand, classify, laneStage, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
+
+const MIN = 60 * 1000;
+const now = Date.parse("2026-11-20T10:00:00Z");
+const ago = (ms) => new Date(now - ms).toISOString();
+const sessionId = "11111111-1111-1111-1111-111111111111";
+
+// ---------- harness detection and the launch command ----------
+
+test("the harness is detected from the session tool, then Copilot, then Claude Code, and a lane is Prepared only without a session tool or terminal", () => {
+  assert.deepEqual(detectHarness({ sessionTool: true, env: { COPILOT_CLI: "1" } }), { harness: "copilot-app", launch: "session-tool" });
+  assert.deepEqual(detectHarness({ env: { COPILOT_CLI: "1" }, terminal: true }), { harness: "copilot-cli", launch: "terminal" });
+  assert.deepEqual(detectHarness({ env: { COPILOT_AGENT_SESSION_ID: "x" }, terminal: false }), { harness: "copilot-cli", launch: "prepared", missing: "Windows Terminal (wt.exe)" });
+  assert.deepEqual(detectHarness({ env: { CLAUDECODE: "1" }, terminal: true }), { harness: "claude-code", launch: "terminal" });
+  assert.equal(detectHarness({ env: { CLAUDECODE: "1" } }).launch, "prepared");
+  const unknown = detectHarness({ env: { CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1" }, terminal: true });
+  assert.equal(unknown.harness, "unknown");
+  assert.equal(unknown.launch, "prepared");
+  assert.match(unknown.missing, /session tool or a terminal/);
+});
+
+test("a Copilot lane opens a Windows Terminal tab with factory, its session id and the kickoff after -i", () => {
+  const { argv, command } = launchCommand({ harness: "copilot-cli", title: "Core", worktree: "C:\\work\\core", sessionId, kickoff: "Do the core; then hand off" });
+  assert.deepEqual(argv, ["wt", "-w", "0", "new-tab", "--title", "Core", "-d", "C:\\work\\core", "copilot", "--agent", "factory", "--session-id", sessionId, "-i", "Do the core\\; then hand off"]);
+  assert.equal(command, `wt -w 0 new-tab --title Core -d C:\\work\\core copilot --agent factory --session-id ${sessionId} -i "Do the core\\; then hand off"`);
+});
+
+test("a Claude Code lane passes the kickoff as its prompt with no -i, and a resume reuses the same session id", () => {
+  const claude = launchCommand({ harness: "claude-code", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Start" }).argv;
+  assert.deepEqual(claude.slice(8), ["claude", "--agent", "factory", "--session-id", sessionId, "Start"]);
+  assert.ok(!claude.includes("-i"));
+  for (const harness of ["copilot-cli", "claude-code"]) {
+    const resumed = launchCommand({ harness, title: "Core", worktree: "C:\\w", sessionId, resume: true }).argv;
+    assert.deepEqual(resumed.slice(9), ["--agent", "factory", "--resume", sessionId]);
+  }
+});
+
+test("there is no terminal recipe for an unknown harness, and a new lane needs its kickoff", () => {
+  assert.throws(() => launchCommand({ harness: "copilot-app", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Start" }), /No terminal launch recipe/);
+  assert.throws(() => launchCommand({ harness: "unknown", title: "Core", worktree: "C:\\w", sessionId, kickoff: "Start" }), /No terminal launch recipe/);
+  assert.throws(() => launchCommand({ harness: "copilot-cli", title: "Core", worktree: "C:\\w", sessionId }), /needs its kickoff/);
+});
+
+// ---------- the 2-minute rule and attention ----------
+
+const lane = (extra = {}) => ({ id: "core", sessionId, startedAt: ago(5 * MIN), connectedAt: ago(4 * MIN), lastEventAt: ago(MIN), ...extra });
+
+test("a lane that has not connected 2 minutes after it started is Not reporting and goes to Needs outside action", () => {
+  assert.equal(classify(lane({ connectedAt: null, startedAt: ago(NOT_REPORTING_AFTER - 1000) }), now).word, "Moving");
+  const silent = classify(lane({ connectedAt: null, startedAt: ago(NOT_REPORTING_AFTER) }), now);
+  assert.deepEqual([silent.word, silent.category, silent.inbox, silent.notReporting], ["Not reporting", "outside", true, true]);
+  assert.match(silent.cause, /folder trust prompt/);
+  const turns = classify(lane({ connectedAt: null, startedAt: ago(10 * MIN), turnSeen: true }), now);
+  assert.equal(turns.word, "Not reporting");
+  assert.match(turns.cause, /has not loaded the lane tools/);
+  assert.equal(classify(lane({ startedAt: ago(10 * MIN), turnSeen: true }), now).word, "Moving");
+});
+
+test("a lane with no event for 20 minutes is Stalled unless it is waiting for you", () => {
+  assert.equal(classify(lane({ lastEventAt: ago(STALLED_AFTER - 1000) }), now).word, "Moving");
+  const stalled = classify(lane({ lastEventAt: ago(STALLED_AFTER) }), now);
+  assert.deepEqual([stalled.word, stalled.inbox], ["Stalled", false]);
+  assert.equal(classify(lane({ lastEventAt: ago(STALLED_AFTER), waiting: true }), now).word, "Moving");
+});
+
+test("three failed recoveries escalate to Needs judgment, and a recovery that needs the outside goes to Needs outside action", () => {
+  assert.equal(classify(lane({ recovery: { attempts: 2, problem: "tests fail" } }), now).word, "Recovering");
+  const escalated = classify(lane({ recovery: { attempts: 3, problem: "tests fail" } }), now);
+  assert.deepEqual([escalated.word, escalated.category, escalated.inbox, escalated.escalated], ["Needs judgment", "judgment", true, true]);
+  const outside = classify(lane({ recovery: { attempts: 1, needs: "outside", problem: "signed out" } }), now);
+  assert.deepEqual([outside.word, outside.category, outside.inbox], ["Needs outside action", "outside", true]);
+});
+
+test("an open request maps to its category word, and only the three needs reach the Inbox", () => {
+  const word = (openRequest) => classify(lane({ openRequest }), now);
+  assert.deepEqual([word({ category: "authorization", needs: "Needs merge approval" }).word, word({ category: "authorization" }).word], ["Needs merge approval", "Needs approval"]);
+  assert.equal(word({ category: "judgment" }).word, "Needs judgment");
+  assert.equal(word({ category: "outside" }).word, "Needs outside action");
+  assert.ok(["judgment", "authorization", "outside"].every((category) => word({ category }).inbox));
+  for (const quiet of [lane(), lane({ completedAt: ago(1000) }), lane({ dependsOn: [{ id: "spend", title: "Spend", merged: false }] }), lane({ lastEventAt: ago(STALLED_AFTER) })]) assert.equal(classify(quiet, now).inbox, false);
+});
+
+test("a turn that ended without a wait or request reads Stopped without saying why, and a phase report after it clears it", () => {
+  const stopped = classify(lane({ turnEndedAt: ago(30 * 1000), lastAskAt: ago(60 * 1000), lastMessage: "Done for now." }), now);
+  assert.deepEqual([stopped.word, stopped.stoppedWithoutReason, stopped.lastMessage], ["Needs judgment", true, "Done for now."]);
+  assert.equal(classify(lane({ turnEndedAt: ago(30 * 1000), waiting: true }), now).word, "Moving");
+  assert.equal(classify(lane({ turnEndedAt: ago(30 * 1000), lastAskAt: ago(10 * 1000) }), now).word, "Moving");
+});
+
+test("a lane that depends on an unmerged lane is Queued naming it, and moves once it merges", () => {
+  const queued = classify(lane({ dependsOn: [{ id: "core", title: "Core", merged: false }, { id: "phone", title: "Phone", merged: true }] }), now);
+  assert.deepEqual([queued.word, queued.waitsOn], ["Queued", ["Core"]]);
+  assert.equal(classify(lane({ dependsOn: [{ id: "core", title: "Core", merged: true }] }), now).word, "Moving");
+  assert.equal(classify(lane({ phase: "Done" }), now).word, "Done");
+});
+
+// ---------- the tracker ----------
+
+const mapping = { Doing: "Active", Testing: "In review", Accepting: "Resolved", Done: "Closed", beyond: ["Blocked"] };
+
+test("a lane's stage is Doing while it works, Testing from Spar and Accepting only once its verified change merged", () => {
+  assert.equal(laneStage({ phase: "Implement" }), "Doing");
+  assert.equal(laneStage({ phase: "Spar" }), "Testing");
+  assert.equal(laneStage({ phase: "PR open", merged: true }), "Testing");
+  assert.equal(laneStage({ phase: "Done", merged: true, verified: true }), "Accepting");
+});
+
+test("a work item moves only forward to the mapped state, never backward or to Done", () => {
+  assert.deepEqual(itemMove({ state: "New", lanes: [{ phase: "Implement" }], mapping }), { stage: "Doing", to: "Active" });
+  assert.deepEqual(itemMove({ state: "Active", lanes: [{ phase: "Spar" }], mapping }), { stage: "Testing", to: "In review" });
+  assert.equal(itemMove({ state: "In review", lanes: [{ phase: "Implement" }], mapping }), null);
+  assert.equal(itemMove({ state: "Closed", lanes: [{ phase: "Done", merged: true, verified: true }], mapping }), null);
+  assert.equal(itemMove({ state: "Blocked", lanes: [{ phase: "Spar" }], mapping }), null);
+  assert.equal(itemMove({ state: "Resolved", lanes: [{ phase: "Done", merged: true, verified: true }], mapping: { ...mapping, Accepting: "Closed" } }), null);
+  assert.equal(itemMove({ state: "New", lanes: [{ phase: "Implement" }], mapping: null }), null);
+});
+
+test("an item with several lanes moves only as far as its least advanced open lane", () => {
+  const lanes = [{ phase: "Done", merged: true, verified: true }, { phase: "Spar" }, { phase: "Implement", endedAt: ago(MIN) }];
+  assert.deepEqual(itemMove({ state: "Active", lanes, mapping }), { stage: "Testing", to: "In review" });
+  assert.equal(itemMove({ state: "Active", lanes: [{ phase: "Spar" }, { phase: "Implement" }], mapping }), null);
+});
+
+// ---------- ready messages ----------
+
+test("a review request addresses the named colleague by first name, and there is none without a colleague", () => {
+  assert.equal(reviewRequest({ colleague: "Dana Levi", title: "Foreman core", url: "https://github.com/o/r/pull/1", summary: "Adds the lane tools." }), 'Hi Dana, could you review "Foreman core"? Adds the lane tools. https://github.com/o/r/pull/1');
+  assert.equal(reviewRequest({ colleague: "  ", title: "Foreman core" }), null);
+});
+
+test("the daily update fills the saved template, or the default one, and says Nothing for an empty list", () => {
+  const filled = dailyUpdate("{name} {date}: {done} | {planned} | {waiting}", { done: ["Core"], planned: ["Spend", "Phone"], waiting: [], name: "David", date: "2026-11-20" });
+  assert.equal(filled, "David 2026-11-20: - Core | - Spend\n- Phone | - Nothing");
+  assert.equal(dailyUpdate("", { name: "David", date: "2026-11-20" }), "Update for 2026-11-20 (David)\n\nDone:\n- Nothing\n\nPlanned:\n- Nothing\n\nWaiting:\n- Nothing");
+});
+
+// ---------- the wait ----------
+
+const freePort = () => new Promise((done) => { const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => done(port)); }); });
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+test("a wait with nothing to hand over returns empty before its limit so the lane waits again, and the repeat receives the decision", { timeout: 30000 }, async (t) => {
+  assert.ok(WAIT_LIMIT_MS < 60 * 1000, "the wait limit stays below the harness MCP call timeout");
+  const home = mkdtempSync(join(tmpdir(), "foreman-wait-"));
+  const port = await freePort();
+  const server = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/server.mjs", import.meta.url)), "--port", String(port)], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: "ignore" });
+  t.after(async () => { server.kill(); await sleep(500); rmSync(home, { recursive: true, force: true }); });
+  let info;
+  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = JSON.parse(readFileSync(join(home, ".promptlings", "foreman", "dashboard.json"), "utf8")); } catch {} }
+  assert.ok(info, "the dashboard wrote its info file");
+  const base = `http://127.0.0.1:${port}`;
+  const key = new URL(info.page).hash.slice(5);
+  const lane = (path, body) => fetch(`${base}/lane/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-lane-key": info.laneKey }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.json()]);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);
+  assert.equal((await lane("report", { lane: "core", seq: 1, kind: "decision", category: "authorization", needs: "Needs approval", question: "Approve?", why: "Needed.", recommendation: "Approve", reasoning: "Resolved.", alternatives: [{ option: "Revise", consequence: "Another round." }], links: ["http://127.0.0.1/"], attempt: 1, dependencies: [], binds: { kind: "spec-approval", revision: "r7", attempt: 1 } }))[0], 200);
+
+  const started = Date.now();
+  assert.deepEqual(await lane("wait", { lane: "core", timeoutMs: 1000 }), [200, { decision: null, waitAgain: true }]);
+  assert.ok(Date.now() - started >= 900, "the empty wait held until its limit");
+
+  const again = lane("wait", { lane: "core", timeoutMs: 10000 });
+  await sleep(300);
+  const decided = await fetch(`${base}/api/decide`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-key": key }, body: JSON.stringify({ lane: "core", kind: "spec-approval", revision: "r7", attempt: 1, answer: "approve" }) });
+  assert.equal(decided.status, 200);
+  const [status, body] = await again;
+  assert.equal(status, 200);
+  assert.deepEqual([body.decision.answer, body.decision.state], ["approve", "dispatched"]);
+});
