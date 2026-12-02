@@ -110,7 +110,8 @@ For writing-only work:
    and the business reason. It is never cut as background and survives every
    trim, including a revision that shortens the page. Then the page runs top
    down in plain sentences that name who acts and use everyday words: the
-   problem, the proposal and the decision sought, each said once. A small
+   problem, the proposal and the decision sought, each said once and all
+   above the first section heading. A small
    change follows the product context with the change and, for a visible
    change, the screens today and proposed, then one-line rules and
    acceptance. Visible text names a revision by number, never by hash.
@@ -163,7 +164,8 @@ For writing-only work:
    no figure but its technical view, and that only when it crosses a
    component boundary), the How to comment panel shows no storage detail and
    there is one journey unless the shape's exception applies. For every page,
-   confirm the review panel and journeys come from the shared template's
+   confirm the decision sought is stated above the first section heading,
+   the review panel and journeys come from the shared template's
    components rather than hand-written replacements, no slug, status or
    revision line, hash, path, inline code or command line appears in
    readable text (a public contract the reader approves sits in a code

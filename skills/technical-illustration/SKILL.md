@@ -56,7 +56,9 @@ SVG `title` and `desc`, and at 320 CSS px no view widens the page or shrinks
 its labels: it reflows or stacks, or, when a genuinely two-dimensional
 diagram cannot, it stays inside its own frame and offers a full-size view. A
 chain or column of boxes is not two-dimensional: it stacks, and the template's
-Mermaid blocks redraw a left-to-right flowchart top-down at phone width. Draw a
+Mermaid blocks redraw a left-to-right flowchart top-down at phone width. A
+flowchart keeps at most two parts side by side in any row so that redraw
+fits; group or split a view that needs more. Draw a
 view with the template's Mermaid blocks when they can express it, which also
 gives the full-size link, rather than hand-drawn SVG or a page-specific
 shortcode.

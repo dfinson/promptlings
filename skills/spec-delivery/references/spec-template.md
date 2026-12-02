@@ -34,7 +34,8 @@ behavior also shows the screen as it is today beside the proposed screen,
 true to form, including each state the change makes newly reachable. That
 comparison survives every trim too, in either shape. Then, top down in plain
 sentences that name who acts and use everyday words, state the reported
-problem, the proposal and the decision sought, before design detail. Name
+problem, the proposal and the decision sought in the opening, above the
+first section heading; the one-line close does not replace it. Name
 revisions by number; a hash never appears in visible text. Name commands,
 agents, files and settings in words: visible text carries no inline code,
 path, function name or command line, except a public contract the reader

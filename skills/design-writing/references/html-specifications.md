@@ -104,7 +104,8 @@ comes the product context spec-delivery's
 [template](../../spec-delivery/references/spec-template.md) requires: two to
 four plain sentences on the product, its users, what the change means for
 them and the business reason, before any cause, code or mechanism. Then come
-the problem, the proposal and the decision sought, each said once, and in a
+the problem, the proposal and the decision sought, each said once above the
+first section heading, and in a
 full specification a compact in-scope and out-of-scope pair. Sentences name
 who acts and use everyday words. A small change, as spec-delivery's
 [template](../../spec-delivery/references/spec-template.md#small-change-shape)
