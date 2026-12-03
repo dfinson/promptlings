@@ -791,7 +791,7 @@ async function laneRoute(path, request, response, target) {
   if (!LANE_ID.test(lane)) { send(response, 400, { ok: false, error: "Name the lane by the identity from your kickoff." }); return; }
   if (pathName === "report") {
     const result = store.report(body);
-    send(response, result.ok ? 200 : 422, result);
+    send(response, result.ok ? 200 : result.error === "seq-conflict" ? 409 : 422, result);
     return;
   }
   if (!store.lane(lane)) { send(response, 404, { ok: false, error: `Foreman has no record of a lane named ${lane}. Use the lane identity from your kickoff.` }); return; }

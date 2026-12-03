@@ -114,21 +114,25 @@ function flush(lane) {
     let sent = 0;
     // A refused report leaves no gap: the reports after it move down one number so the dashboard does not hold them.
     let dropped = 0;
+    // The dashboard's own count can be ahead when another sender already used a number, so the next report continues from it.
+    let dashboardLast = 0;
     try {
       for (const kept of waiting) {
         const report = { ...kept, seq: kept.seq - dropped };
         const { status, body } = await call("/lane/report", { body: report });
-        if (status === 422 || status === 404) {
+        if (status === 422 || status === 404 || status === 409) {
           refusedLater.set(lane, `Report ${report.seq} (${report.kind}) kept while the dashboard was down was refused: ${body.message ?? body.error ?? status}`);
           dropped += 1;
         } else if (status !== 200) break;
+        else if (Number.isInteger(body.lastSeq)) dashboardLast = Math.max(dashboardLast, body.lastSeq);
         sent += 1;
       }
     } catch (problem) {
       if (!(problem instanceof Down)) throw problem;
     }
     const rest = waiting.slice(sent).map((report) => ({ ...report, seq: report.seq - dropped }));
-    if (dropped) rememberSeq(lane, Math.max(0, (lastSeq.get(lane) ?? savedSeq(lane)) - dropped));
+    const local = Math.max(0, (lastSeq.get(lane) ?? savedSeq(lane)) - dropped);
+    if (dropped || dashboardLast > local) rememberSeq(lane, Math.max(local, dashboardLast));
     if (rest.length) {
       writeFileSync(`${spoolFile(lane)}.tmp`, rest.map((report) => `${JSON.stringify(report)}\n`).join(""));
       renameSync(`${spoolFile(lane)}.tmp`, spoolFile(lane));
@@ -249,7 +253,13 @@ async function report(args) {
     return withLater(lane, { ok: true, kept: true, seq: input.seq, message: "The dashboard is not reachable, so this report is kept on this PC and sent in order when it is back." });
   }
   try {
-    const { status, body } = await call("/lane/report", { body: input });
+    let { status, body } = await call("/lane/report", { body: input });
+    // Another sender used this number first: take the next free one once, so the report is stored rather than lost.
+    if (status === 409 && body.error === "seq-conflict" && Number.isInteger(body.nextSeq) && !Number.isInteger(args.seq)) {
+      input.seq = Math.max(body.nextSeq, (lastSeq.get(lane) ?? 0) + 1);
+      rememberSeq(lane, input.seq);
+      ({ status, body } = await call("/lane/report", { body: input }));
+    }
     if (status === 200) return withLater(lane, { ...body, seq: input.seq });
     // The number goes back so the next report does not leave a gap.
     if ((lastSeq.get(lane) ?? 0) === input.seq) rememberSeq(lane, input.seq - 1);

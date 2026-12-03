@@ -78,6 +78,20 @@ test("resent and late, out-of-order events each appear once and in order, and no
   assert.deepEqual(store.phases("core").map((entry) => entry.phase), ["Specify", "Review spec", "Implement"]);
 });
 
+test("a different report under a sequence number already held is refused as a conflict, not dropped as a repeat", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "core" });
+  assert.equal(store.report({ lane: "core", seq: 1, kind: "phase", phase: "Specify", at: "2026-11-20T10:00:00Z" }).ok, true);
+  assert.equal(store.report({ lane: "core", seq: 1, kind: "phase", phase: "Specify", at: "2026-11-20T10:00:05Z" }).duplicate, true);
+  const conflict = store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", doing: "Writing the store." });
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.error, "seq-conflict");
+  assert.equal(conflict.lastSeq, 1);
+  assert.equal(store.report({ lane: "core", seq: 3, kind: "phase", phase: "Implement" }).held, true);
+  assert.equal(store.report({ lane: "core", seq: 3, kind: "phase", phase: "PR open" }).error, "seq-conflict");
+  assert.equal(store.lane("core").phase, "Specify");
+});
+
 test("each recovery attempt stays listed after the next one is reported", (t) => {
   const store = temporary(t).open("f.db");
   store.registerLane({ id: "core" });

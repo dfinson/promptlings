@@ -58,6 +58,14 @@ export function validateReport(report) {
 
 // ---------- harness and launching ----------
 
+// Two reports are the same when they match apart from the time the lane tools stamped on them.
+const canonical = (value) => (Array.isArray(value) ? value.map(canonical) : value && typeof value === "object"
+  ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value);
+function sameReport(a, b) {
+  const strip = ({ at, seq, ...rest }) => rest;
+  return JSON.stringify(canonical(strip(a))) === JSON.stringify(canonical(strip(b)));
+}
+
 // The order matters: the Copilot app sets Copilot variables too, and CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS is set globally here, so it says nothing.
 export function detectHarness({ sessionTool = false, env = {}, terminal = false } = {}) {
   if (sessionTool) return { harness: "copilot-app", launch: "session-tool" };
@@ -358,8 +366,15 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     if (!check.ok) return { ok: false, refused: true, missing: check.missing, message: check.message };
     const lane = laneRow(input.lane);
     if (!lane) return { ok: false, refused: true, message: `Report refused: Foreman has no record of a lane named ${input.lane}. Use the lane identity from your kickoff.` };
-    if (input.seq <= lane.last_seq || q("SELECT 1 FROM held WHERE lane = ? AND seq = ?").get(input.lane, input.seq)) {
-      return { ok: true, duplicate: true, lastSeq: lane.last_seq };
+    const stored = input.seq <= lane.last_seq
+      ? q("SELECT body FROM events WHERE lane = ? AND seq = ?").get(input.lane, input.seq)
+      : q("SELECT body FROM held WHERE lane = ? AND seq = ?").get(input.lane, input.seq);
+    if (input.seq <= lane.last_seq || stored) {
+      // A repeat carries the same report; different content under a held number would be lost, so it is refused for renumbering.
+      if (stored && sameReport(JSON.parse(stored.body), input)) return { ok: true, duplicate: true, lastSeq: lane.last_seq };
+      if (!stored) return { ok: true, duplicate: true, lastSeq: lane.last_seq };
+      const top = Math.max(lane.last_seq, q("SELECT MAX(seq) AS seq FROM held WHERE lane = ?").get(input.lane)?.seq ?? 0);
+      return { ok: false, error: "seq-conflict", lastSeq: lane.last_seq, nextSeq: top + 1, message: `Report ${input.seq} differs from the report already held under that number. Send it as ${top + 1}.` };
     }
     if (input.seq > lane.last_seq + 1) {
       q("INSERT INTO held (lane, seq, body, at) VALUES (?, ?, ?, ?)").run(input.lane, input.seq, JSON.stringify(input), iso());

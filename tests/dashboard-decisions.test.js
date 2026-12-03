@@ -150,7 +150,8 @@ test("events survive a restart in order with no duplicates", (t) => {
   const { store, tmp } = laneWaitingForApproval(t);
   store.close();
   const reopened = tmp.open("foreman.db", { clock });
-  assert.equal(reopened.report({ lane: "core", seq: 2, kind: "phase", phase: "Implement" }).duplicate, true);
+  const resent = reopened.events("core").find((event) => event.seq === 2).report;
+  assert.equal(reopened.report(resent).duplicate, true);
   reopened.report({ lane: "core", seq: 3, kind: "phase", phase: "Implement" });
   assert.deepEqual(reopened.events("core").map((event) => event.seq), [1, 2, 3]);
   const ids = reopened.since(0).map((entry) => entry.id);
