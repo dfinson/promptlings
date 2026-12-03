@@ -248,9 +248,12 @@ its full hash and the approval record by the same route as a chat answer.
 Notes, answers and picks never approve.
 Once a revision is approved, in chat or with the page's Approve button, take
 its review down at once, in that same turn: reply to and `mark` any records
-still waiting, run `stop`, delete any live share tunnel, stop the page server
-by its owned process ID and confirm the review port no longer answers. Report
-the review as closed with the approval. Do not leave an approved revision
+still waiting, including deferred records that await your reply (people-only
+comments and unhandled seeded records stay deferred without one), run `stop`,
+delete any live share tunnel, even a kept one, stop the page server by its
+owned process ID and confirm neither the review port nor the owner-only port
+answers. Report the review as closed with the approval and any deferred
+records carried forward. Do not leave an approved revision
 served or watched, and do not restart it at a later turn start. A revision
 materially changed after approval goes back under review and is served again.
 Answer "was it saved?" from the store or its APIs, never from the page
