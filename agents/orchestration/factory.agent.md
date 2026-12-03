@@ -135,7 +135,9 @@ conversation stays where the user can also answer. The report kinds are
   evidence), `attempt`, `dependencies` (an empty list when there are none),
   `binds` (`kind`, `revision` and `attempt` the answer applies to) and
   `category` (`judgment`, `authorization` or `outside`), plus `needs` when it
-  helps. A report that answers "Report refused. Add: ..." is missing fields:
+  helps. For a specification approval, also add `specNote`: the review's
+  state in one short phrase, such as `3 comments, all answered, review
+  passed`. A report that answers "Report refused. Add: ..." is missing fields:
   add them and report again in the same turn.
 - **Waiting.** Then call `wait` instead of ending your turn, and call it again
   each time it returns `waitAgain`. A cancelled wait means the user typed into

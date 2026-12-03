@@ -2155,8 +2155,8 @@
   }
 
   const offcanvas = () => window.tabler.Offcanvas.getOrCreateInstance($("detail"));
-  // A lane from the lane store opens in the drawer; a lane from a status file keeps the old detail.
-  const isStoreLane = (repo, id) => !!storeLane(id) && !(repo && laneById(fileOf(repo), id));
+  // A lane in the lane store opens its store drawer, even when a status file lists it too; a lane only in a status file keeps the old detail.
+  const isStoreLane = (_repo, id) => !!storeLane(id);
   const STEPS = [["recorded", "Recorded"], ["authorized", "Authorized"], ["dispatched", "Dispatched"], ["received", "Received"], ["applied", "Applied"], ["confirmed", "Confirmed"]];
   const NOT_APPROVED = ["implementation", "pull request", "merge", "release"];
   // Only a page served on this PC can open inside the drawer.
@@ -2193,7 +2193,9 @@
     if (item) body.push(h("div", { class: "drawer-item" }, itemBody(item), decisionActions(item)));
     const last = arr(l.decisions).slice(-1)[0];
     if (last) body.push(h("h3", { class: "h4 mt-3" }, `Your last decision: ${str(last.answer)}`), decisionSteps(last));
-    const spec = specLink(r);
+    // After a decision is applied the request closes, so the specification stays reachable from the lane's latest decision report.
+    const asked = arr(l.recentEvents).filter((e) => e.kind === "decision").map((e) => obj(e.report) || {}).slice(-1)[0] || {};
+    const spec = specLink(r) || specLink(asked);
     if (spec) {
       const here = localUrl(spec.url);
       const openHere = here && S.specOpen === l.id;
@@ -2203,7 +2205,8 @@
           here ? h("button", { type: "button", class: "btn btn-sm", "data-key": `spec:${l.id}`, "aria-expanded": openHere ? "true" : "false",
             onclick: () => { S.specOpen = openHere ? false : l.id; render(); } }, openHere ? "Close spec" : "Read spec here") : null,
           link(spec.url, "Open in new tab", { class: "btn btn-sm" }),
-          h("span", { class: "small text-secondary" }, [here ? "Served on this PC" : "Served elsewhere, so it opens in a new tab", str(r.specNote) ? `, ${str(r.specNote)}` : ""].join(""))),
+          h("span", { class: "small text-secondary" }, [here ? "Served on this PC" : "Served elsewhere, so it opens in a new tab", str(r.specNote || asked.specNote) ? `, ${str(r.specNote || asked.specNote)}` : ""].join(""))),
+        openHere ? h("p", { class: "small text-secondary mb-1 mt-2" }, "Select text in the specification to comment. Your comments save to its review, as they do in a new tab.") : null,
         openHere ? h("iframe", { class: "spec-frame", src: here, title: `Specification for ${str(l.title) || l.id}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }) : null);
     }
     if (b) {
@@ -2250,7 +2253,7 @@
     const file = S.view && S.view !== "all" ? fileOf(S.view) : null;
     const body = $("detail-body");
     const scroll = body.scrollTop;
-    if (store && !(file && laneById(file, S.lane))) {
+    if (store) {
       $("detail-kind").textContent = "Lane";
       $("dtitle").textContent = str(store.title) || store.id;
       $("detail-state").replaceChildren(attnChip(store.attention));
@@ -2321,7 +2324,7 @@
   }
   async function openLane(repo, id, opener) {
     // A store lane opens in the current scope; its record is already in the page state.
-    if (isStoreLane(S.view, id) && (!repo || isStoreLane(repo, id))) {
+    if (isStoreLane(repo, id)) {
       S.lane = id;
       S.detail = null;
       S.opener = opener || null;
