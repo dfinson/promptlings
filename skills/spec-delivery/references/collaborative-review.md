@@ -209,11 +209,12 @@ The coordinator keeps the review answered while Spec Master is not holding:
 - It never replies on the page, runs `pending` or `mark`, or handles comments
   itself, so each comment gets exactly one reply, from Spec Master.
 - It closes a review only when the user approves a revision in chat or asks in
-  chat to close it: it writes the close note quoting that message. After a
-  chat approval Spec Master takes the review down (below); after a close
-  request the coordinator stops the page server by its owned process ID.
-  Spec Master never writes the close note. A review the user abandons stays
-  open until the user closes it.
+  chat to close it: it writes the close note quoting that message before it
+  relays the approval or acts on the request, because the watcher restarts a
+  stopped server while the review is open. After a chat approval Spec Master
+  takes the review down (below); after a close request the coordinator stops
+  the page server by its owned process ID. Spec Master never writes the close
+  note. A review the user abandons stays open until the user closes it.
 
 A store with records but no `handled.json` (a resumed or pre-existing review)
 is seeded: the first run reports those records with `"reason": "seeded"` and
@@ -496,7 +497,11 @@ Take the review down as soon as a revision is approved, by either route, in
 the same turn that handles the approval. Acknowledge the approval and reply to
 and `mark` any other waiting records first, since replies need the running
 server. A page approval has already closed the review; a chat approval is
-closed by the coordinator's close note. Then delete any live share tunnel,
+closed by the coordinator's close note. Run `status` and continue only when its
+`review.open` is `false`. While the review is still open, leave the server
+running, since the watcher would restart it, and tell the coordinator the
+close note is missing; with no coordinator, tell the user to approve with the
+page's Approve button. Then delete any live share tunnel,
 stop the page server by its owned process ID and confirm the review port no
 longer answers. Report the review as closed together with the approval. An
 approved revision is never left served or watched, and later turn starts do

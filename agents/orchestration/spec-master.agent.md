@@ -250,10 +250,13 @@ the user asks in chat to reopen the review.
 Notes, answers and picks never approve.
 Once a revision is approved, in chat or with the page's Approve button, take
 its review down at once, in that same turn: reply to and `mark` any records
-still waiting, delete any live share tunnel, stop the page server by its
-owned process ID and confirm the review port no longer answers. A page
-approval closes the review itself; a chat approval is closed by your
-coordinator's close note. Report
+still waiting, then run `status`. A page approval closes the review itself; a
+chat approval is closed by your coordinator's close note. Only once `status`
+shows `review.open` as `false`, delete any live share tunnel, stop the page server by
+its owned process ID and confirm the review port no longer answers. While it
+is still open, leave the server running and tell your coordinator the close
+note is missing; with no coordinator, ask the user to approve with the page's
+Approve button. Report
 the review as closed with the approval. Do not leave an approved revision
 served or watched, and do not restart it at a later turn start. A revision
 materially changed after approval goes back under review and is served again.
