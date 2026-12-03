@@ -41,6 +41,8 @@
   --tblr-card-border-radius: 12px; --tblr-card-inner-border-radius: 11px;
   color-scheme: light;
 }
+/* Tabler's text utility reads its own warning colour, which fails contrast on white; use the theme's readable yellow. */
+.text-warning { color: var(--fm-yellow) !important; }
 [data-bs-theme=light] body { background: var(--fm-bg); }
 [data-bs-theme=light] .card { --tblr-card-bg: var(--fm-panel); --tblr-card-border-color: var(--fm-line); box-shadow: none; }
 [data-bs-theme=light] .table thead th { background: transparent; color: var(--fm-muted); }
