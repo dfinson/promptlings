@@ -239,6 +239,8 @@ tr.row-me > td:first-child { box-shadow: inset 3px 0 0 var(--fm-blue, var(--tblr
 .seg-progress::before { content: "\25b6  "; }
 .seg-recovering { background: color-mix(in srgb, var(--fm-orange) 20%, transparent); border-color: var(--fm-orange); font-weight: 600; }
 .seg-recovering::before { content: "\21bb  "; }
+.seg-stalled { background: color-mix(in srgb, var(--fm-yellow) 18%, transparent); border-color: var(--fm-yellow); border-style: dotted; font-weight: 600; }
+.seg-stalled::before { content: "\2016  "; }
 .seg-needs { background: color-mix(in srgb, var(--fm-red) 20%, transparent); border-color: var(--fm-red); font-weight: 700; }
 .seg-needs::before { content: "! "; }
 .seg-back { border-style: dashed; border-color: var(--fm-yellow); }

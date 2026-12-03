@@ -1694,6 +1694,17 @@
   const sessionWords = (item) => `${str(item.title) || item.lane}, ${hostName(item.harness)}${item.tab ? `, tab ${str(item.tab)}` : item.sessionId ? `, session ${str(item.sessionId)}` : ""}`;
   const openInSession = (item, primary) => reqButton(VERBS["resume-lane"].label, { request: "resume-lane", repo: str(item.repo), lane: item.lane },
     { items: [sessionWords(item)], primary, quiet: true });
+  // Lane sentences already end in a period, so text that is joined to more text drops it.
+  const endless = (v) => str(v).trim().replace(/[.\s]+$/, "");
+  const deliveryWord = (d) => str(obj(d.delivery)?.word) || str(d.state);
+  // What a retry binds to, matching the server: the lane's revision and the recovery attempt it follows.
+  const retryBind = (lane, rec) => ({ kind: "retry", revision: str(lane?.revision) || "none", attempt: num(obj(rec)?.attempts) ?? 0 });
+  // The decision already recorded for exactly this request. A second answer would only repeat it, so the controls step aside.
+  const answeredFor = (laneId, items, bind) => (bind ? arr(storeLane(laneId)?.decisions || items).filter((d) =>
+    str(d.kind) === str(bind.kind) && str(d.revision) === str(bind.revision) && num(d.attempt) === num(bind.attempt)).slice(-1)[0] || null : null);
+  const answeredNote = (d) => h("div", { class: "small w-100", role: "status" }, d.state === "uncertain"
+    ? `Answered already (${str(d.answer)}). It is uncertain whether the lane got it, so nothing more is sent from here. Open its session to check.`
+    : `Answered already: ${str(d.answer)}, ${deliveryWord(d)}. Nothing more to send.`);
   const btn = (label, key, onclick, primary) => h("button", { type: "button", class: `btn btn-sm${primary ? " btn-primary" : ""}`, "data-key": key, disabled: S.offline,
     onclick: (e) => { e.stopPropagation(); onclick(); } }, label);
   // A typed answer or revision request. The text is kept while the page re-renders.
@@ -1717,13 +1728,19 @@
     const r = obj(item.request) || {};
     const b = obj(r.binds);
     const out = [];
+    const rec = obj(item.recovery);
+    const lane = storeLane(item.lane) || {};
+    const answered = answeredFor(item.lane, item.decisions, b || (rec ? retryBind(lane, rec) : null));
     if (item.notReporting || (item.stoppedWithoutReason && !b)) {
       out.push(openInSession(item, true));
-    } else if (item.recovery && !b) {
-      const rec = obj(item.recovery) || {};
-      const lane = storeLane(item.lane) || {};
-      out.push(btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", str(lane.revision) || "none", num(rec.attempts) ?? 0, "retry", null), true));
-      out.push(openInSession(item));
+    } else if (answered) {
+      out.push(answeredNote(answered), openInSession(item, true));
+    } else if (rec && !b) {
+      const bind = retryBind(lane, rec);
+      // After three tries the lane stopped on a judgment call, so looking at the session comes first and retrying is the alternative.
+      const sessionFirst = item.escalated && rec.needs !== "outside";
+      const retry = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", bind.revision, bind.attempt, "retry", null), !sessionFirst);
+      out.push(...(sessionFirst ? [openInSession(item, true), retry] : [retry, openInSession(item)]));
     } else if (b && item.category === "authorization") {
       out.push(btn("Approve", `${key}|approve`, () => decideNow(item, b.kind, b.revision, b.attempt, "approve", null), true));
       out.push(btn("Reject", `${key}|reject`, () => decideNow(item, b.kind, b.revision, b.attempt, "reject", null)));
@@ -1751,17 +1768,24 @@
     const links = Array.isArray(r.links) ? r.links : [];
     const body = [];
     const question = item.notReporting ? `Not reporting: ${str(item.cause) || "no connection and no turn within 2 minutes of starting"}` : item.stoppedWithoutReason ? "Stopped without saying why"
-      : str(r.question) || (rec ? `${str(rec.what) || "Recovery"} needs you` : str(item.word));
+      : str(r.question) || (rec ? `Needs you: ${endless(rec.what) || "a recovery the lane could not finish"}` : str(item.word));
     body.push(h("div", { class: "fw-medium" }, question));
     if (item.notReporting) body.push(h("div", { class: "small" }, `Where: ${hostName(item.harness)}${item.where ? `, ${str(item.where)}` : ""}`));
     if (item.stoppedWithoutReason && item.lastMessage) body.push(h("div", { class: "small copy-text" }, `Last message: ${clip(plain(item.lastMessage), 400)}`));
     if (str(r.why)) body.push(h("div", { class: "small" }, h("strong", null, "Why it needs you: "), str(r.why)));
-    if (rec) body.push(h("div", { class: "small" }, h("strong", null, "Recovery: "), plural(num(rec.attempts) ?? 0, "attempt"), str(rec.fix) ? `. Needs: ${str(rec.fix)}` : "", item.escalated ? ". Tried three times." : ""));
+    if (rec) {
+      body.push(h("div", { class: "small" }, h("strong", null, "Recovery: "), plural(num(rec.attempts) ?? 0, "attempt"), endless(rec.fix) ? `. Needs: ${endless(rec.fix)}` : "", item.escalated ? ". Tried three times." : "."));
+      // Every attempt the lane made, oldest first, so an escalated recovery shows what was already tried.
+      const tries = [...arr(rec.history), rec].filter((x) => num(obj(x)?.attempts));
+      if (tries.length > 1 || item.escalated) body.push(h("ol", { class: "small mb-1 recovery-attempts", "aria-label": "Recovery attempts" }, tries.map((x) =>
+        h("li", null, `Attempt ${num(x.attempts)}: ${endless(x.what) || "no description"}${endless(x.fix) ? `. Needs: ${endless(x.fix)}` : ""}${x.at ? `, ${when(x.at)}` : ""}.`))));
+    }
     if (str(r.recommendation)) body.push(h("div", { class: "small" }, h("strong", null, "Recommended: "), str(r.recommendation), str(r.reasoning) ? h("span", { class: "text-secondary" }, `. ${str(r.reasoning)}`) : null));
     const alts = arr(r.alternatives).filter((a) => str(obj(a)?.option));
     if (alts.length) body.push(h("ul", { class: "small mb-1" }, alts.map((a) => h("li", null, h("strong", null, str(a.option)), str(a.consequence) ? `: ${str(a.consequence)}` : ""))));
     if (links.length) body.push(h("div", { class: "d-flex flex-wrap gap-2 small" }, links.map((x) => (typeof x === "string" ? link(x, x) : link(obj(x)?.url, str(obj(x)?.label) || str(obj(x)?.title) || str(obj(x)?.url))))));
-    const meta = [`Lane ${str(item.title) || item.lane}`, num(item.attempt) ? `attempt ${item.attempt}` : null, deps.length ? `depends on ${deps.map((d) => str(d.title) || d.id).join(", ")}` : null, hostName(item.harness)].filter(Boolean).join(", ");
+    // A recovery counts its own attempts; the lane's phase attempt would contradict it.
+    const meta = [`Lane ${str(item.title) || item.lane}`, rec ? null : num(item.attempt) ? `attempt ${item.attempt}` : null, deps.length ? `depends on ${deps.map((d) => str(d.title) || d.id).join(", ")}` : null, hostName(item.harness)].filter(Boolean).join(", ");
     body.push(h("div", { class: "small text-secondary" }, meta));
     if (b) body.push(h("div", { class: "small binds" }, `Binds to: ${str(b.kind)}, revision ${str(b.revision)}, attempt ${str(b.attempt)}`));
     const last = arr(item.decisions).slice(-1)[0];
@@ -1797,7 +1821,12 @@
     if (needsYou(l)) {
       const item = [...inboxItems("all"), ...inboxItems("all", true)].find((i) => i.lane === l.id) || { lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId };
       if (a.notReporting || a.stoppedWithoutReason) act = openInSession(item, true);
-      else if (a.recovery && !l.openRequest) act = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", str(l.revision) || "none", num(obj(a.recovery)?.attempts) ?? 0, "retry", null), true);
+      else if (a.recovery && !l.openRequest) {
+        const done = answeredFor(l.id, l.decisions, retryBind(l, a.recovery));
+        act = done ? h("span", { class: "small", role: "status" }, `Retry ${low(deliveryWord(done))}`)
+          : a.escalated && obj(a.recovery)?.needs !== "outside" ? openInSession(item, true)
+          : btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", retryBind(l, a.recovery).revision, retryBind(l, a.recovery).attempt, "retry", null), true);
+      }
       else act = btn(a.category === "authorization" ? "Review and approve" : "Answer", `${key}|open`, () => openLane(str(l.repo), l.id, `${key}|open`), true);
     } else if (l.reviewRequest && str(l.reviewRequest.text)) act = copyBtn(str(l.reviewRequest.text), "Copy review request", `${key}|copy`);
     const doing = plain(l.doing) || plain(l.lastMessage) || (a.category === "dependency" ? `Queued by Foreman${deps.length ? "" : ", not started yet"}` : l.phase ? `In ${str(l.phase)}` : "Starting");
@@ -1824,8 +1853,8 @@
     const now = phaseIndex(columnOf(l));
     const back = returnsOf(l);
     const wentBack = new Set(back.map((x) => phaseIndex(x.from)));
-    const nowTone = a.category === "done" ? "finished" : needsYou(l) ? "needs" : a.category === "recovering" ? "recovering" : "progress";
-    const WORDS = { finished: "finished", progress: "in progress", recovering: "recovering", needs: "needs you", back: "went back from here", todo: "not reached" };
+    const nowTone = a.category === "done" ? "finished" : needsYou(l) ? "needs" : a.stalled || a.word === "Stalled" ? "stalled" : a.category === "recovering" ? "recovering" : "progress";
+    const WORDS = { finished: "finished", progress: "in progress", recovering: "recovering", stalled: "stalled", needs: "needs you", back: "went back from here", todo: "not reached" };
     return h("li", { class: "list-group-item life-row", "data-lane": l.id },
       h("div", { class: "d-flex flex-wrap align-items-center gap-2" }, attnChip(a), laneButton(str(l.repo), l.id, str(l.title) || l.id, `life:${l.id}`)),
       h("ol", { class: "life-bar", "aria-label": `Phases of ${str(l.title) || l.id}` }, PHASES.map((p, i) => {
@@ -2228,7 +2257,7 @@
       const not = NOT_APPROVED.filter((x) => !kind.toLowerCase().includes(x));
       body.push(h("h3", { class: "h4 mt-3" }, "Exactly what this approves"),
         kv([["Action", kind], ["Revision", str(b.revision)], ["Attempt", str(b.attempt)], ["Lane", str(l.title) || l.id],
-          ["Host", `${hostName(l.harness)}${l.connected ? ", session running" : l.endedAt || l.stopReason ? `, session stopped${l.endedAt ? ` at ${when(l.endedAt)}` : ""}` : ""}`]]),
+          ["Host", `${hostName(l.harness)}${l.endedAt || l.stopReason ? `, session stopped${l.endedAt ? ` at ${when(l.endedAt)}` : ""}${l.stopReason ? ` (${str(l.stopReason)})` : ""}` : l.connected ? ", session running" : ""}`]]),
         h("p", { class: "small mb-0" }, h("strong", null, "Does not approve: "), not.length > 1 ? `${not.slice(0, -1).join(", ")} or ${not.slice(-1)[0]}` : not[0] || "anything else"));
     }
     const deps = arr(l.dependsOn);
@@ -2250,7 +2279,7 @@
     if (acts.length) body.push(h("h3", { class: "h4 mt-3" }, "Subagents"), h("ul", { class: "list-unstyled small mb-0" }, acts.map((x) => h("li", null, `${when(x.at)} ${str(x.who) || "Lane"}: ${str(x.what)}`))));
     const ev = arr(l.recentEvents).slice(-10).reverse();
     body.push(h("details", { class: "small mt-3" }, h("summary", null, `Recent events (${ev.length})`),
-      ev.length ? h("ul", { class: "list-unstyled mb-0" }, ev.map((e) => h("li", null, `${when(e.at)} ${str(e.kind)}${str(obj(e.report)?.phase) ? `: ${str(e.report.phase)}` : ""}`))) : empty("None yet.")));
+      ev.length ? h("ul", { class: "list-unstyled mb-0" }, ev.map((e) => h("li", null, `${when(e.at)} ${str(e.kind)}${str(obj(e.report)?.phase) ? `: ${str(e.report.phase)}` : ""}${e.kind === "recovery" ? `: attempt ${num(obj(e.report)?.attempts) ?? "?"}${endless(obj(e.report)?.what) ? `, ${endless(e.report.what)}` : ""}` : ""}`))) : empty("None yet.")));
     const foot = [];
     if (l.reviewRequest && str(l.reviewRequest.text)) foot.push(copyBtn(str(l.reviewRequest.text), "Copy review request", `drawer:${l.id}|copy`));
     if (!item) foot.push(openInSession({ lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId }));
