@@ -49,11 +49,11 @@ function add(total, rec) {
   if (rec.unpriced) total.unpriced += 1;
 }
 
-// A lane's accepted delivery: done by completion or by reaching the Done phase, with the time it got there.
-function delivered(lane) {
-  const done = arr(lane.phases).filter((p) => p.phase === "Done").pop();
-  if (!lane.completedAt && !done && arr(lane.phases).at(-1)?.phase !== "Done") return null;
-  return time(lane.completedAt) ?? time(done?.at) ?? time(lane.endedAt) ?? 0;
+// A lane's accepted delivery: its change merged and is verified, dated at the merge. Completion or the Done
+// phase alone is not acceptance. When the code host gave no merge time, the lane's last known activity stands in.
+function delivered(lane, now) {
+  if (!lane?.merged || !lane?.verified) return null;
+  return time(lane.mergedAt) ?? time(arr(lane.phases).at(-1)?.at) ?? time(lane.endedAt) ?? now;
 }
 
 // Turns one CodeBurn export into the Spend view's totals. `context` is store.spendContext().
@@ -145,17 +145,19 @@ export function summarize(exported, context, now = Date.now()) {
     // Accepted deliveries in the period, counted toward Copilot credits or Claude Code money by the lane's harness.
     const deliveries = { credits: 0, money: 0 };
     for (const lane of lanes) {
-      const doneAt = delivered(lane);
+      const doneAt = delivered(lane, now);
       const unit = unitOf(lane.harness);
       if (doneAt === null || doneAt < start || !unit) continue;
       deliveries[unit] += 1;
     }
-    // What those deliveries cost: credits only from credits lanes, money only from money lanes, so each figure
-    // divides the same lanes it counts.
+    // What those deliveries cost: only lanes accepted in the period, credits only from credits lanes and money
+    // only from money lanes, so each figure divides the same lanes it counts.
     const deliveryCost = { credits: 0, money: 0, creditsEstimated: false, moneyEstimated: false };
     for (const entry of p.by.lane.values()) {
-      const unit = entry.lane ? unitOf(laneMeta.get(entry.lane)?.harness) : null;
-      if (!unit) continue;
+      const lane = entry.lane ? laneMeta.get(entry.lane) : null;
+      const unit = lane ? unitOf(lane.harness) : null;
+      const doneAt = lane ? delivered(lane, now) : null;
+      if (!unit || doneAt === null || doneAt < start) continue;
       deliveryCost[unit] += entry[unit];
       if (entry[`${unit}Estimated`]) deliveryCost[`${unit}Estimated`] = true;
     }
@@ -164,7 +166,7 @@ export function summarize(exported, context, now = Date.now()) {
       by[name] = [...map.values()].map((entry) => {
         if (!entry.lane) return entry;
         const lane = laneMeta.get(entry.lane);
-        const doneAt = delivered(lane);
+        const doneAt = delivered(lane, now);
         return {
           ...entry,
           workItems: arr(lane.workItems).map(itemId).filter(Boolean),

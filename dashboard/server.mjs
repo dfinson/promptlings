@@ -134,8 +134,22 @@ const collector = createCollector({
     };
   },
 });
-// Spend reads CodeBurn only when asked and keeps no cost store of its own.
-const spend = createSpend({ spendContext: () => store.spendContext(), log });
+// Spend reads CodeBurn only when asked and keeps no cost store of its own. A delivery counts once the lane's change
+// merged and is verified, so each lane carries those flags and the merge time from its record.
+const spend = createSpend({
+  spendContext: () => {
+    const context = store.spendContext();
+    const records = new Map(store.lanes().map((lane) => [lane.id, lane.data ?? {}]));
+    return {
+      ...context,
+      lanes: context.lanes.map((lane) => {
+        const data = records.get(lane.id) ?? {};
+        return { ...lane, merged: Boolean(data.merged), verified: Boolean(data.verified), mergedAt: data.mergedPr?.mergedAt ?? null };
+      }),
+    };
+  },
+  log,
+});
 
 function readStatus(name) {
   const key = name.slice(0, -5);
