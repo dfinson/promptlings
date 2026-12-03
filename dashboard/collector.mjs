@@ -181,6 +181,11 @@ export function copilotFacts(events) {
     }
     if (event.type === "subagent.completed" || event.type === "subagent.failed") { subagents.delete(data.toolCallId); continue; }
     if (event.type === "system.notification" && data.kind?.type === "agent_idle" && agents.has(data.kind.agentId)) { subagents.delete(agents.get(data.kind.agentId)); continue; }
+    // A prompt holds the lane whichever agent asked, so a subagent's prompt is recorded the same way as the lane's own.
+    if (event.type === "permission.requested") {
+      const request = data.permissionRequest ?? {};
+      permissions.set(data.requestId ?? request.toolCallId ?? String(permissions.size), { at: event.timestamp ?? null, kind: request.kind ?? null, intention: request.intention ?? null });
+    } else if (event.type === "permission.completed") permissions.delete(data.requestId ?? data.permissionRequest?.toolCallId ?? data.toolCallId);
     if (event.agentId || data.parentToolCallId) {
       const owner = data.parentToolCallId ?? agents.get(event.agentId);
       if (event.agentId && owner) agents.set(event.agentId, owner);
@@ -193,11 +198,7 @@ export function copilotFacts(events) {
       }
       continue;
     }
-    if (event.type === "permission.requested") {
-      const request = data.permissionRequest ?? {};
-      permissions.set(data.requestId ?? request.toolCallId ?? String(permissions.size), { at: event.timestamp ?? null, kind: request.kind ?? null, intention: request.intention ?? null });
-    } else if (event.type === "permission.completed") permissions.delete(data.requestId ?? data.permissionRequest?.toolCallId ?? data.toolCallId);
-    else if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; }
+    if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; }
     else if (event.type === "assistant.message") {
       const content = String(data.content ?? "").trim();
       if (content && !jsonOnly(content)) lastMessage = content.slice(0, 600);
@@ -209,7 +210,7 @@ export function copilotFacts(events) {
     }
   }
   const permission = permissions.size ? [...permissions.values()].at(-1) : null;
-  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, permission, subagents: started };
+  return { turnSeen, turnEndedAt: open || permission ? null : endedAt, lastMessage, permission, subagents: started };
 }
 
 const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();

@@ -242,6 +242,36 @@ test("a permission prompt still waiting for an answer is reported, and cleared o
   assert.equal(copilotFacts([...asked, ev("permission.completed", 50_000, { requestId: "p1", result: { kind: "approved" } })]).permission, null);
 });
 
+test("a permission prompt inside a subagent is reported, keeps the lane's turn open, and clears once answered", () => {
+  const child = (type, at, data = {}) => ev(type, at, { parentToolCallId: "X", ...data }, { agentId: "56e86ae3" });
+  const asked = [
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Starting the spec", toolRequests: [{ toolCallId: "X", name: "task" }] }),
+    ev("subagent.started", 58_500, { toolCallId: "X", agentName: "spec-master" }),
+    child("assistant.message", 58_000, { content: "Building the site", toolRequests: [{ toolCallId: "sh1", name: "powershell" }] }),
+    child("permission.requested", 57_000, { requestId: "sp1", permissionRequest: { kind: "shell", toolCallId: "sh1", intention: "Build the spec site" } }),
+    ev("assistant.message", 56_000, { content: "Waiting for the spec" }),
+    ev("assistant.turn_end", 55_000),
+    ev("session.idle", 54_000),
+  ];
+  const facts = copilotFacts(asked);
+  assert.deepEqual(facts.permission, { at: ago(57_000), kind: "shell", intention: "Build the spec site" });
+  assert.equal(facts.turnEndedAt, null);
+  const held = classify(lane({ data: { permission: facts.permission } }), now);
+  assert.deepEqual([held.word, held.inbox], ["Needs approval", true]);
+  const answered = copilotFacts([...asked, child("permission.completed", 50_000, { requestId: "sp1", result: { kind: "approved" } })]);
+  assert.equal(answered.permission, null);
+  assert.equal(classify(lane({ data: { permission: answered.permission } }), now).word, "Moving");
+  // A prompt from a subagent whose start the history does not show still holds the lane after its own turn ends.
+  const untracked = copilotFacts([
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Waiting for the spec" }),
+    ev("assistant.turn_end", 58_000),
+    child("permission.requested", 57_000, { requestId: "sp2", permissionRequest: { kind: "shell", toolCallId: "sh2" } }),
+  ]);
+  assert.deepEqual([untracked.turnEndedAt, untracked.permission?.kind], [null, "shell"]);
+});
+
 test("a lane that depends on an unmerged lane is Queued naming it, and moves once it merges", () => {
   const queued = classify(lane({ dependsOn: [{ id: "core", title: "Core", merged: false }, { id: "phone", title: "Phone", merged: true }] }), now);
   assert.deepEqual([queued.word, queued.waitsOn], ["Queued", ["Core"]]);
