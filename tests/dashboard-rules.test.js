@@ -362,6 +362,14 @@ test("a lane that reports completed with its pull request open offers a review r
   assert.match(view.reviewRequest.text, /^Hi Dana, could you review "PR #14, Multiply"\? https:\/\/github\.com\/o\/r\/pull\/14$/);
 });
 
+test("Foreman's reads and beats do not start a queued lane, so it stays startable", { timeout: 30000 }, async (t) => {
+  const { lane, agenda } = await startDashboard(t);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "square", title: "Square", harness: "copilot-cli", sessionId, data: { queued: true } } }))[0], 200);
+  assert.deepEqual((await agenda()).startable, [{ lane: "square", title: "Square" }]);
+  assert.equal((await lane("beat", { lane: "square" }))[0], 200);
+  assert.deepEqual((await agenda()).startable, [{ lane: "square", title: "Square" }], "a beat for a lane that has not started does not connect it");
+});
+
 test("a GitHub issue carries its parent so the Board can group lanes by it", () => {
   const child = issueToWorkItem({ number: 1, title: "Add", url: "u", state: "OPEN", parent: { number: 5, title: "Arithmetic helpers" } }, "me");
   assert.equal(child.parent, "5");

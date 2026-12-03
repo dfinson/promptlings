@@ -271,9 +271,9 @@ async function report(args) {
   }
 }
 
+// Reading state is not a sign of life: Foreman reads lanes it has not started, so a read does not add the lane to the beats.
 async function state(args) {
   const lane = laneOf(args);
-  known(lane);
   if (lane !== "foreman") await flush(lane).catch(() => {});
   const { status, body } = await call(`/lane/state?lane=${encodeURIComponent(lane)}`);
   if (status !== 200) throw new Refused(body.error ?? `The dashboard answered ${status}.`);

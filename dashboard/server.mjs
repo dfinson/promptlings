@@ -773,6 +773,8 @@ function waitFor(response, limitMs, check) {
   });
 }
 
+const notStarted = (lane) => Boolean(lane.data?.queued) && !lane.turnSeen && !lane.lastSeq && !lane.endedAt;
+
 const waitLimit = (value) => Math.max(1000, Math.min(Number.isFinite(Number(value)) ? Number(value) : WAIT_LIMIT_MS, WAIT_LIMIT_MS));
 
 async function laneRoute(path, request, response, target) {
@@ -790,7 +792,8 @@ async function laneRoute(path, request, response, target) {
   const lane = typeof body.lane === "string" ? body.lane : "";
   const now = Date.now();
   if (lane === "foreman") foremanSeenAt = now;
-  else if (LANE_ID.test(lane) && store.lane(lane)) beats.set(lane, now);
+  // A beat for a queued lane that has not reported yet comes from another session's tools, not the lane, so it neither connects nor keeps it alive.
+  else if (LANE_ID.test(lane) && store.lane(lane) && !(pathName === "beat" && notStarted(store.lane(lane)))) beats.set(lane, now);
   if (lane === "foreman") { await foremanRoute(pathName, body, request, response); return; }
   if (!LANE_ID.test(lane)) { send(response, 400, { ok: false, error: "Name the lane by the identity from your kickoff." }); return; }
   if (pathName === "report") {
@@ -800,7 +803,8 @@ async function laneRoute(path, request, response, target) {
   }
   if (!store.lane(lane)) { send(response, 404, { ok: false, error: `Foreman has no record of a lane named ${lane}. Use the lane identity from your kickoff.` }); return; }
   if (pathName === "beat") {
-    if (!store.lane(lane).connected) store.connection(lane, true);
+    const record = store.lane(lane);
+    if (!record.connected && !notStarted(record)) store.connection(lane, true);
     send(response, 200, { ok: true });
     return;
   }
