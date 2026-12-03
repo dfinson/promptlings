@@ -1055,9 +1055,9 @@
     const o = obj(a);
     if (!o) return "";
     const tool = obj(o.tool), intent = obj(o.intent), msg = obj(o.message);
-    if (low(o.state) === "busy" && tool && str(tool.title || tool.name)) return `${str(intent?.text) ? `${str(intent.text)}: ` : ""}${str(tool.title) || str(tool.name)}`;
-    if (str(intent?.text)) return str(intent.text);
-    return str(msg?.text);
+    if (low(o.state) === "busy" && tool && str(tool.title || tool.name)) return plain(`${str(intent?.text) ? `${str(intent.text)}: ` : ""}${str(tool.title) || str(tool.name)}`);
+    if (str(intent?.text)) return plain(intent.text);
+    return str(msg?.text) ? plain(msg.text) : "";
   }
   function activityText(activity) {
     const a = obj(activity);
@@ -1789,11 +1789,11 @@
     const links = Array.isArray(r.links) ? r.links : [];
     const body = [];
     const question = item.notReporting ? `Not reporting: ${str(item.cause) || "no connection and no turn within 2 minutes of starting"}` : item.stoppedWithoutReason ? "Stopped without saying why"
-      : str(r.question) || (rec ? `Needs you: ${endless(rec.what) || "a recovery the lane could not finish"}` : str(item.word));
+      : plain(r.question) || (rec ? `Needs you: ${endless(rec.what) || "a recovery the lane could not finish"}` : str(item.word));
     body.push(h("div", { class: "fw-medium" }, question));
     if (item.notReporting) body.push(h("div", { class: "small" }, `Where: ${hostName(item.harness)}${item.where ? `, ${str(item.where)}` : ""}`));
     if (item.stoppedWithoutReason && item.lastMessage) body.push(h("div", { class: "small copy-text" }, `Last message: ${clip(plain(item.lastMessage), 400)}`));
-    if (str(r.why)) body.push(h("div", { class: "small" }, h("strong", null, "Why it needs you: "), str(r.why)));
+    if (str(r.why)) body.push(h("div", { class: "small" }, h("strong", null, "Why it needs you: "), plain(r.why)));
     if (rec) {
       body.push(h("div", { class: "small" }, h("strong", null, "Recovery: "), plural(num(rec.attempts) ?? 0, "attempt"), endless(rec.fix) ? `. Needs: ${endless(rec.fix)}` : "", item.escalated ? ". Tried three times." : "."));
       // Every attempt the lane made, oldest first, so an escalated recovery shows what was already tried.
@@ -1803,7 +1803,7 @@
     }
     if (str(r.recommendation)) body.push(h("div", { class: "small" }, h("strong", null, "Recommended: "), str(r.recommendation), str(r.reasoning) ? h("span", { class: "text-secondary" }, `. ${str(r.reasoning)}`) : null));
     const alts = arr(r.alternatives).filter((a) => str(obj(a)?.option));
-    if (alts.length) body.push(h("ul", { class: "small mb-1" }, alts.map((a) => h("li", null, h("strong", null, str(a.option)), str(a.consequence) ? `: ${str(a.consequence)}` : ""))));
+    if (alts.length) body.push(h("ul", { class: "small mb-1" }, alts.map((a) => h("li", null, h("strong", null, plain(a.option)), str(a.consequence) ? `: ${plain(a.consequence)}` : ""))));
     if (links.length) body.push(h("div", { class: "d-flex flex-wrap gap-2 small" }, links.map((x) => (typeof x === "string" ? link(x, x) : link(obj(x)?.url, str(obj(x)?.label) || str(obj(x)?.title) || str(obj(x)?.url))))));
     // A recovery counts its own attempts; the lane's phase attempt would contradict it.
     const meta = [`Lane ${str(item.title) || item.lane}`, rec ? null : num(item.attempt) ? `attempt ${item.attempt}` : null, deps.length ? `depends on ${deps.map((d) => str(d.title) || d.id).join(", ")}` : null, hostName(item.harness)].filter(Boolean).join(", ");
