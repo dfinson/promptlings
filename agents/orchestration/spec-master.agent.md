@@ -233,7 +233,8 @@ IDs, and re-arm in the same turn. When you end the turn other than by that
 `pause`, run `stop`, so the
 page shows you as away rather than watching, and leave the page server running
 so the page still saves notes. Stop the page server only when the user
-explicitly ends or closes the review. At the start of every turn,
+explicitly ends or closes the review or approves the revision under review.
+At the start of every turn while a revision is under review,
 before acting on the chat message, run `status`, restart the page server if
 it is down and, unless `status` shows it armed, arm the watcher at once,
 before handling anything. Records
@@ -245,6 +246,13 @@ approval of exactly the revision hash it names, like approval in chat: reply
 with its `reply` request, `mark` it, and tell your coordinator the revision,
 its full hash and the approval record by the same route as a chat answer.
 Notes, answers and picks never approve.
+Once a revision is approved, in chat or with the page's Approve button, take
+its review down at once, in that same turn: reply to and `mark` any records
+still waiting, run `stop`, delete any live share tunnel, stop the page server
+by its owned process ID and confirm the review port no longer answers. Report
+the review as closed with the approval. Do not leave an approved revision
+served or watched, and do not restart it at a later turn start. A revision
+materially changed after approval goes back under review and is served again.
 Answer "was it saved?" from the store or its APIs, never from the page
 or browser storage. Reply to every new note, thread reply, answer reply and
 explained answer in the turn you read it, including questions that need only

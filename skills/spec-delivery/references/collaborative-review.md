@@ -123,7 +123,7 @@ Batch and shared-round deferral applies to notes and answers, never to share
 requests, which are always acted on when they arrive.
 
 Never leave a reviewer's comment silent while replying in chat instead. At the
-start of every turn while the review is open, before acting on the user's
+start of every turn while a revision is under review, before acting on the user's
 message, run `status`. If `server.json` names a process that is not alive, or
 there is none, start the page server again with the site, port, store and
 reviewer settings recorded for this review. Then, unless `status` shows it
@@ -131,8 +131,10 @@ armed, arm the watcher at once, before handling anything, so the page shows
 watching again. Records that arrived meanwhile make it exit immediately with
 them and the page shows replying; handle them as in steps 3 and 4 before the
 user's message, then arm it again and hold the turn as above. This also covers an app restart and a host that does not wake an idle agent
-when an attached process exits. Only when the user explicitly ends or closes
-the review, run `stop` and stop the page server by its owned process ID.
+when an attached process exits. Run `stop` and stop the page server by its
+owned process ID only when the user explicitly ends or closes the review, or
+approves the revision under review; on approval, take the review down at once
+as in [Approve from the page](#approve-from-the-page).
 
 When Factory runs the review, it runs Spec Master for the hold as a background
 subagent or a child session, never a blocking (sync) subagent call, so Factory
@@ -429,6 +431,16 @@ If Spec Master is away, it acknowledges at its next turn start. A page
 approval for the revision under review is the user's approval, equal to
 approval in chat; Factory's gate cites the record. Taking an approval back
 stays a chat message.
+
+Take the review down as soon as a revision is approved, by either route, in
+the same turn that handles the approval. Acknowledge the approval and reply to
+and `mark` any other waiting records first, since replies need the running
+server. Then run `node <skill>/scripts/review-watcher.mjs <store> stop`,
+delete any live share tunnel (see Stop above), stop the page server by its
+owned process ID and confirm the review port no longer answers. Report the
+review as closed together with the approval. An approved revision is never
+left served or watched, and later turn starts do not restart it. A revision
+materially changed after approval is a new review: freeze and serve it again.
 
 Record the local server, verified port and owned process/tunnel identities,
 stable shared URL, access policy and expiry in the existing session record.
