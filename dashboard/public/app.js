@@ -683,11 +683,10 @@
   const deferredUntil = (i) => parse(i.deferredUntil);
   const isDeferred = (i) => (deferredUntil(i) ?? 0) > Date.now();
   const inboxItems = (scope = S.view, deferred = false) => arr(S.data?.inbox).filter((i) => inScope(i.repo, scope) && isDeferred(i) === deferred);
-  // The scope picker counts lanes only, by the same rule as the headline and the Inbox; code-host work has its own tiles.
+  // The scope picker counts what needs you by the same rule as the headline and the Inbox; code-host work has its own tiles.
   const scopeNeeds = (scope) => laneCounts(reposFor(scope), scope).need;
 
   // Header, sidebar and summary.
-  const greeting = () => { const hr = new Date().getHours(); return hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"; };
   const repoView = () => !S.locked && !!S.view && S.view !== "all" && !!fileOf(S.view);
   function connLines() {
     if (S.locked || !S.data) return [];
@@ -788,11 +787,15 @@
     return out;
   }
   // Decisions that need you and lanes moving, counted once for the scope picker, the headline, the badges and the Inbox alike.
-  // Both count lanes in the lane store only, so the headline always agrees with the Board and the Inbox groups.
-  // Attention items Foreman's status file records for lanes the store does not hold are listed in the Inbox apart and are not decisions.
-  function laneCounts(_repos, scope = S.view) {
+  // Needs include the status-file items the Inbox lists for lanes the store does not hold; moving counts the Board's store lanes.
+  function laneCounts(repos = fileRepos(), scope = S.view) {
     const items = inboxItems(scope);
-    return { need: items.length, moving: storeLanes(scope).filter((l) => l.attention?.category === "moving").length, red: items.some((i) => i.escalated) };
+    const own = fileNeeds(repos);
+    return {
+      need: items.length + own.length,
+      moving: storeLanes(scope).filter((l) => l.attention?.category === "moving").length,
+      red: items.some((i) => i.escalated) || own.some((x) => RED.has(x.item.kind)),
+    };
   }
   function renderBanners() {
     const out = [];
@@ -2158,7 +2161,7 @@
       h("span", { class: "small text-secondary ms-auto" }, src));
     if (!d) return section("spend", "Spend", null, refresh, empty(SPEND.error || "Reading spend\u2026"));
     if (d.status === "missing") return section("spend", "Spend", null, refresh, h("p", { class: "mb-1 fw-medium" }, "CodeBurn not installed"),
-      empty("Spend reads CodeBurn's export on this PC. Run npx promptlings tools (or npm i -g codeburn@0.9.28), then open Spend again. The first read can take a couple of minutes."));
+      empty("Spend reads CodeBurn's export on this PC. Run npx promptlings tools, then open Spend again. The first read can take a couple of minutes."));
     const p = obj(obj(d.periods)?.[period]);
     const notes = [
       SPEND.error ? h("p", { class: "small c-red mb-2" }, SPEND.error) : null,
