@@ -274,9 +274,10 @@ that wait.
 Notes, answers and picks never approve.
 Once a revision is approved, in chat or with the page's Approve button, take
 its review down at once, in that same turn: reply to and `mark` any records
-still waiting, including a shared round's deferred records, then run `status`.
-A page approval closes the review itself; a chat approval is closed by your
-coordinator's close note. Only once `status` shows `review.open` as `false`,
+still waiting, including deferred records that await your reply (people-only
+comments and unhandled seeded records stay deferred without one), then run
+`status`. A page approval closes the review itself; a chat approval is closed
+by your coordinator's close note. Only once `status` shows `review.open` as `false`,
 delete any live share tunnel, even a kept one, stop the page server by its
 owned process ID and confirm neither the review port nor the owner-only port
 answers. While it is still open, leave the server running and tell your
