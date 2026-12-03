@@ -376,6 +376,12 @@ test("a lane's stage is Doing while it works, Testing from Spar and Accepting on
   assert.equal(laneStage({ phase: "Done", merged: true, verified: true }), "Accepting");
 });
 
+test("checks run while the specification is written or reviewed keep the lane's stage at Doing", () => {
+  assert.equal(laneStage({ phase: "Specify", testing: true }), "Doing");
+  assert.equal(laneStage({ phase: "Review spec", testing: true }), "Doing");
+  assert.equal(laneStage({ phase: "Implement", testing: true }), "Testing");
+});
+
 test("a work item moves only forward to the mapped state, never backward or to Done", () => {
   assert.deepEqual(itemMove({ state: "New", lanes: [{ phase: "Implement" }], mapping }), { stage: "Doing", to: "Active" });
   assert.deepEqual(itemMove({ state: "Active", lanes: [{ phase: "Spar" }], mapping }), { stage: "Testing", to: "In review" });

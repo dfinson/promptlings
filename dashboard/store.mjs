@@ -169,7 +169,8 @@ export function mergedPr(data, prs, startedAt) {
 
 export function laneStage(lane) {
   if (lane.merged && lane.verified) return "Accepting";
-  if (lane.testing || lane.phase === "Spar" || lane.phase === "PR open" || lane.phase === "Done") return "Testing";
+  const writingSpec = lane.phase === "Specify" || lane.phase === "Review spec";
+  if ((lane.testing && !writingSpec) || lane.phase === "Spar" || lane.phase === "PR open" || lane.phase === "Done") return "Testing";
   return "Doing";
 }
 
