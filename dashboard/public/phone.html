@@ -269,9 +269,25 @@ dl.spend dd { margin: 0; }
     }
   }
 
+  // The decision already made for this request, from the PC, so a reload or restart cannot offer it again.
+  function answeredFor(lane) {
+    const bind = lane.request?.binds;
+    if (!bind) return null;
+    if (lane.request.answered) return lane.request.answered;
+    return (lane.decisions || []).filter((d) => String(d.kind ?? "") === String(bind.kind ?? "")
+      && String(d.revision ?? "") === String(bind.revision ?? "") && Number(d.attempt) === Number(bind.attempt)
+      && (bind.escalation == null || Number(d.escalation ?? 0) === Number(bind.escalation))).slice(-1)[0] || null;
+  }
+  function answeredNote(d) {
+    return d.state === "uncertain"
+      ? `Answered already (${d.answer}). It is uncertain whether the lane got it, so nothing more is sent from here. Check its session on the PC.`
+      : `Answered already: ${d.answer}, ${d.delivery?.word || d.state}. Nothing more to send.`;
+  }
+
   function decisionPanel(lane) {
     const request = lane.request;
     if (!request) return null;
+    const answered = answeredFor(lane);
     const off = !reachable || pending.has(lane.id) || !request.binds;
     const answer = h("textarea", { "aria-label": "Your answer", placeholder: "Type an answer" });
     const buttons = [];
@@ -292,10 +308,10 @@ dl.spend dd { margin: 0; }
         ? h("li", {}, alternative)
         : h("li", {}, alternative.option || "", alternative.consequence ? `: ${alternative.consequence}` : ""))) : null,
       (request.links || []).length ? h("p", { class: "muted" }, "Links open on the PC: ", request.links.join(", ")) : null,
-      h("div", { class: "row" }, buttons),
-      h("div", { class: "row" }, answer, h("button", { type: "button", disabled: off, onclick: () => { if (answer.value.trim()) decide(lane, answer.value.trim()); } }, "Send answer")),
+      answered ? h("p", { class: "result ok", role: "status" }, answeredNote(answered)) : h("div", { class: "row" }, buttons),
+      answered ? null : h("div", { class: "row" }, answer, h("button", { type: "button", disabled: off, onclick: () => { if (answer.value.trim()) decide(lane, answer.value.trim()); } }, "Send answer")),
       !request.binds ? h("p", { class: "muted" }, "This request has nothing to bind a decision to, so answer it on the PC.") : null,
-      result ? h("p", { class: `result ${result.ok ? "ok" : "bad"}`, role: "status" }, result.text) : null);
+      result && !(answered && result.ok) ? h("p", { class: `result ${result.ok ? "ok" : "bad"}`, role: "status" }, result.text) : null);
   }
 
   // ---------- views ----------

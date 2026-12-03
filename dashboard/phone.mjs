@@ -40,7 +40,16 @@ const PAGE = join(dirname(fileURLToPath(import.meta.url)), "public", "phone.html
 
 const STATUS_FIELDS = ["category", "word", "inbox", "notReporting", "cause", "waitsOn", "stalled", "escalated", "stoppedWithoutReason", "lastMessage"];
 const REQUEST_FIELDS = ["seq", "at", "kind", "category", "needs", "question", "why", "recommendation", "reasoning", "alternatives", "links", "attempt", "binds", "dependencies"];
-const DECISION_FIELDS = ["id", "kind", "revision", "attempt", "answer", "note", "source", "device", "state", "createdAt", "updatedAt"];
+const DECISION_FIELDS = ["id", "kind", "revision", "attempt", "escalation", "answer", "note", "source", "device", "state", "createdAt", "updatedAt"];
+
+// The latest decision already made for this bind, matched the way the PC page matches it.
+export function answeredFor(decisions, bind) {
+  if (!bind) return null;
+  return (decisions ?? []).filter((decision) => String(decision.kind ?? "") === String(bind.kind ?? "")
+    && String(decision.revision ?? "") === String(bind.revision ?? "")
+    && Number(decision.attempt) === Number(bind.attempt)
+    && (bind.escalation == null || Number(decision.escalation ?? 0) === Number(bind.escalation))).slice(-1)[0] ?? null;
+}
 
 let current = null;
 
@@ -505,12 +514,19 @@ export function startPhoneListener(context, options = {}) {
     const status = pick(raw, STATUS_FIELDS);
     if (raw.recovery) status.recovery = pick(raw.recovery, ["attempts", "needs"]);
     const decisions = store.decisions(lane.id);
+    const safeDecision = (decision) => ({ ...pick(decision, DECISION_FIELDS), delivery: store.delivery(decision, lane) });
+    const request = lane.openRequest ? pick(lane.openRequest, REQUEST_FIELDS) : null;
+    // Matched over every decision, so the short list sent with the state cannot hide an answer.
+    if (request) {
+      const answered = answeredFor(decisions, request.binds);
+      request.answered = answered ? safeDecision(answered) : null;
+    }
     return {
       ...pick(lane, ["id", "title", "repo", "harness", "phase", "attempt", "revision", "startedAt", "endedAt", "completedAt", "connected", "waiting", "lastEventAt", "lastMessage", "stopReason"]),
       dependsOn: (lane.dependsOn ?? []).map((dep) => pick(dep, ["id", "title", "merged"])),
       status,
-      request: lane.openRequest ? pick(lane.openRequest, REQUEST_FIELDS) : null,
-      decisions: (recent ? decisions.slice(-recent) : decisions).map((decision) => ({ ...pick(decision, DECISION_FIELDS), delivery: store.delivery(decision, lane) })),
+      request,
+      decisions: (recent ? decisions.slice(-recent) : decisions).map(safeDecision),
     };
   };
 

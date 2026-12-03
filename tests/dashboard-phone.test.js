@@ -8,6 +8,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HOUR = 3600000;
@@ -427,6 +428,88 @@ test("a sleeping PC turns the phone's decisions off with nothing queued", async 
   const page = readFileSync(join(__dirname, "..", "dashboard", "public", "phone.html"), "utf8");
   assert.ok(page.includes("Decisions are off until it answers again, and nothing is queued."));
   assert.ok(page.includes("On your phone through Phone access. Decisions you make here go straight to your PC. Opening a session or reading a full specification needs the PC."));
+});
+
+// Runs phone.html's own script in a minimal stand-in for the browser DOM, fetching from a real phone listener as a paired phone.
+class FakeNode {
+  constructor(tag, text = null) {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.attrs = {};
+    this.listeners = {};
+    this.hidden = false;
+    this.className = "";
+    this.text = text;
+  }
+  append(...nodes) { this.text = null; this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.text = null; this.children = [...nodes]; }
+  setAttribute(key, value) { this.attrs[key] = value; }
+  addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+  click() { for (const fn of this.listeners.click ?? []) fn({ currentTarget: this, stopPropagation() {} }); }
+  contains(node) { return node === this || this.children.some((child) => child.contains(node)); }
+  all() { return [this, ...this.children.flatMap((child) => child.all())]; }
+  get textContent() { return this.text ?? this.children.map((child) => child.textContent).join(" "); }
+  set textContent(value) { this.children = []; this.text = String(value); }
+}
+
+async function phonePage(port, cookie) {
+  const html = readFileSync(join(__dirname, "..", "dashboard", "public", "phone.html"), "utf8");
+  const script = /<script nonce="\{\{nonce\}\}">([\s\S]*?)<\/script>/.exec(html)[1];
+  const ids = Object.fromEntries(["title", "menu", "menu-count", "from", "scrim", "sidebar", "through", "unreachable", "view"].map((id) => [id, new FakeNode("div")]));
+  const document = {
+    activeElement: null,
+    body: new FakeNode("body"),
+    getElementById: (id) => ids[id],
+    createElement: (tag) => new FakeNode(tag),
+    createTextNode: (text) => new FakeNode("#text", text),
+  };
+  const fetch = async (path, options = {}) => {
+    const res = await request(port, options.method ?? "GET", path, { cookie, headers: options.headers, body: options.body ? JSON.parse(options.body) : undefined });
+    return { status: res.status, ok: res.status >= 200 && res.status < 300, json: async () => res.json };
+  };
+  class EventSource { addEventListener() {} close() {} }
+  const context = vm.createContext({
+    document, Node: FakeNode, fetch, EventSource, setTimeout, clearTimeout,
+    location: { hash: "", pathname: "/" }, history: { replaceState() {} }, navigator: { userAgent: "Pixel 9 Chrome" },
+  });
+  vm.runInContext(script, context);
+  const settle = async (seen) => {
+    for (let i = 0; i < 100 && !seen(ids.view.textContent); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  const labels = () => ids.view.all().filter((node) => ["BUTTON", "TEXTAREA"].includes(node.tagName)).map((node) => node.tagName === "TEXTAREA" ? "textarea" : node.textContent.trim());
+  return { ids, settle, labels };
+}
+
+test("after a reload the phone shows an answered request as answered, with nothing more to send", async (t) => {
+  const { listener, store } = await setup(t);
+  await listener.setup("start");
+  const cookie = await pair(listener, "Pixel 9");
+  const made = await request(listener.port, "POST", "/api/decide", { cookie, headers: { "X-Foreman-Phone": "1" }, body: decision });
+  assert.equal(made.status, 200, made.text);
+
+  // A fresh page has no memory of what it sent: the answer has to come from the PC.
+  const reloaded = await phonePage(listener.port, cookie);
+  await reloaded.settle((text) => text.includes("Approve the specification?"));
+  const word = store.delivery(store.decisions("core")[0]).word;
+  assert.ok(reloaded.ids.view.textContent.includes(`Answered already: Approve, ${word}. Nothing more to send.`), reloaded.ids.view.textContent);
+  for (const label of ["Approve", "Ask for changes", "Retry", "Defer", "Send answer", "textarea"]) {
+    assert.ok(!reloaded.labels().includes(label), `${label} is not offered again`);
+  }
+
+  // A decision the lane may or may not have got is uncertain, and the phone sends nothing more for it either.
+  store.take("core");
+  store.received("core", made.json.decision.id);
+  store.vanish("core");
+  const later = await phonePage(listener.port, cookie);
+  await later.settle((text) => text.includes("Board"));
+  later.ids.sidebar.all().find((node) => node.tagName === "BUTTON" && node.textContent.includes("Board")).click();
+  await later.settle((text) => text.includes("Core"));
+  later.ids.view.all().find((node) => node.className === "lane-link").click();
+  await later.settle((text) => text.includes("Approve the specification?"));
+  assert.ok(later.ids.view.textContent.includes("Answered already (Approve). It is uncertain whether the lane got it, so nothing more is sent from here."), later.ids.view.textContent);
+  for (const label of ["Approve", "Ask for changes", "Retry", "Defer", "Send answer", "textarea"]) {
+    assert.ok(!later.labels().includes(label), `${label} is not offered for an uncertain decision`);
+  }
 });
 
 test("the pairing QR code encodes the address", async () => {
