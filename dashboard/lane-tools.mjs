@@ -29,6 +29,8 @@ const log = (message) => process.stderr.write(`[lane-tools] ${message}\n`);
 // ---------- the dashboard ----------
 
 class Down extends Error {}
+// Another answer than accepted, refused or taken stops the flush with the rest kept for the next try.
+class Stop extends Error {}
 
 // dashboard.json is reread on every call: the dashboard picks a new key each time it starts.
 function dashboard() {
@@ -106,33 +108,42 @@ function keep(lane, report) {
 }
 
 // Kept reports go first and in order. One that the dashboard refuses is dropped and its message returned on the lane's next call.
+// One whose number another sender took is sent at the dashboard's next number, and the rest follow it.
 let flushing = Promise.resolve();
 function flush(lane) {
   const run = flushing.then(async () => {
     const waiting = spooled(lane);
     if (!waiting.length) return;
     let sent = 0;
-    // A refused report leaves no gap: the reports after it move down one number so the dashboard does not hold them.
-    let dropped = 0;
+    // How far every report not yet sent moves. A refused report moves the rest down one so it leaves no gap.
+    // A number another sender already took moves this report and the rest up to the dashboard's next number.
+    let shift = 0;
     // The dashboard's own count can be ahead when another sender already used a number, so the next report continues from it.
     let dashboardLast = 0;
     try {
       for (const kept of waiting) {
-        const report = { ...kept, seq: kept.seq - dropped };
-        const { status, body } = await call("/lane/report", { body: report });
-        if (status === 422 || status === 404 || status === 409) {
-          refusedLater.set(lane, `Report ${report.seq} (${report.kind}) kept while the dashboard was down was refused: ${body.message ?? body.error ?? status}`);
-          dropped += 1;
-        } else if (status !== 200) break;
-        else if (Number.isInteger(body.lastSeq)) dashboardLast = Math.max(dashboardLast, body.lastSeq);
+        for (let tries = 0; ; tries += 1) {
+          const report = { ...kept, seq: kept.seq + shift };
+          const { status, body } = await call("/lane/report", { body: report });
+          if (status === 409 && body.error === "seq-conflict" && Number.isInteger(body.nextSeq) && body.nextSeq > report.seq && tries < 3) {
+            shift += body.nextSeq - report.seq;
+            continue;
+          }
+          if (status === 422 || status === 404 || status === 409) {
+            refusedLater.set(lane, `Report ${report.seq} (${report.kind}) kept while the dashboard was down was refused: ${body.message ?? body.error ?? status}`);
+            shift -= 1;
+          } else if (status !== 200) throw new Stop();
+          else if (Number.isInteger(body.lastSeq)) dashboardLast = Math.max(dashboardLast, body.lastSeq);
+          break;
+        }
         sent += 1;
       }
     } catch (problem) {
-      if (!(problem instanceof Down)) throw problem;
+      if (!(problem instanceof Down) && !(problem instanceof Stop)) throw problem;
     }
-    const rest = waiting.slice(sent).map((report) => ({ ...report, seq: report.seq - dropped }));
-    const local = Math.max(0, (lastSeq.get(lane) ?? savedSeq(lane)) - dropped);
-    if (dropped || dashboardLast > local) rememberSeq(lane, Math.max(local, dashboardLast));
+    const rest = waiting.slice(sent).map((report) => ({ ...report, seq: report.seq + shift }));
+    const local = Math.max(0, (lastSeq.get(lane) ?? savedSeq(lane)) + shift);
+    if (shift || dashboardLast > local) rememberSeq(lane, Math.max(local, dashboardLast));
     if (rest.length) {
       writeFileSync(`${spoolFile(lane)}.tmp`, rest.map((report) => `${JSON.stringify(report)}\n`).join(""));
       renameSync(`${spoolFile(lane)}.tmp`, spoolFile(lane));

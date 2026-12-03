@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -347,7 +347,31 @@ async function startDashboard(t) {
   const lane = (path, body) => fetch(`${base}/lane/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-lane-key": info.laneKey }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.json()]);
   const page = () => fetch(`${base}/api/state`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
   const agenda = () => fetch(`${base}/lane/state?lane=foreman`, { headers: { "x-foreman-lane-key": info.laneKey } }).then((r) => r.json()).then((body) => body.agenda);
-  return { lane, page, agenda };
+  const spend = () => fetch(`${base}/api/spend-context`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
+  return { lane, page, agenda, spend, home };
+}
+
+// The lane tools as a harness runs them: one MCP server over stdio, answering one JSON-RPC line at a time.
+function laneTools(t, home) {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/lane-tools.mjs", import.meta.url))], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: ["pipe", "pipe", "ignore"] });
+  t.after(() => child.kill());
+  const answers = new Map();
+  let buffer = "";
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+      const line = buffer.slice(0, at);
+      buffer = buffer.slice(at + 1);
+      const message = JSON.parse(line);
+      if (message.id !== undefined) answers.get(message.id)?.(message);
+    }
+  });
+  let next = 0;
+  return (method, params) => new Promise((done) => {
+    next += 1;
+    answers.set(next, done);
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: next, method, params })}\n`);
+  });
 }
 
 test("a lane that reports completed with its pull request open offers a review request with the pull request link", { timeout: 30000 }, async (t) => {
@@ -380,6 +404,29 @@ test("Foreman's move to Accepting is refused until every lane on the item is mer
   assert.match(body.error, /merged/);
   assert.equal((await lane("report", { lane: "foreman", kind: "move", item: "10", from: "Testing", to: "Accepting" }))[0], 422, "a lane linked through its work items counts too");
   assert.equal((await lane("report", { lane: "foreman", kind: "move", item: "8", from: "Todo", to: "Testing", forLane: "multiply" }))[0], 200, "earlier stages are still recorded");
+});
+
+test("a spooled report whose number another sender took is sent after it, and the reports kept after it follow in order", { timeout: 30000 }, async (t) => {
+  const { lane, spend, home } = await startDashboard(t);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);
+  assert.equal((await lane("report", { lane: "core", seq: 1, kind: "phase", phase: "Specify" }))[0], 200);
+  // Kept while the dashboard was down: 2 and 3. Meanwhile another sender stored a different report at 2.
+  const spool = join(home, ".promptlings", "foreman", "spool");
+  mkdirSync(spool, { recursive: true });
+  const at = new Date().toISOString();
+  writeFileSync(join(spool, "core.jsonl"), [{ lane: "core", seq: 2, kind: "phase", phase: "Review spec", at }, { lane: "core", seq: 3, kind: "phase", phase: "Implement", at }].map((report) => `${JSON.stringify(report)}\n`).join(""));
+  writeFileSync(join(spool, "core.seq"), "3");
+  assert.equal((await lane("report", { lane: "core", seq: 2, kind: "subagent", who: "explore", what: "Reads the spec" }))[0], 200);
+  const rpc = laneTools(t, home);
+  await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  const read = await rpc("tools/call", { name: "state", arguments: { lane: "core" } });
+  const answer = JSON.parse(read.result.content[0].text);
+  assert.equal(answer.earlierRefusal, undefined, "nothing kept was refused");
+  const phases = (await spend()).lanes.find((entry) => entry.id === "core").phases.map((entry) => [entry.seq, entry.phase]);
+  assert.deepEqual(phases, [[1, "Specify"], [3, "Review spec"], [4, "Implement"]], "both kept reports land after the taken number, in order");
+  assert.equal(readFileSync(join(spool, "core.jsonl"), "utf8"), "", "the spool is empty");
+  const reported = await rpc("tools/call", { name: "report", arguments: { lane: "core", kind: "phase", phase: "Spar" } });
+  assert.equal(JSON.parse(reported.result.content[0].text).seq, 5, "the next report continues after the flushed ones");
 });
 
 test("a GitHub issue carries its parent so the Board can group lanes by it", () => {
