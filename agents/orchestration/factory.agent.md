@@ -204,7 +204,8 @@ grants no product or approval writes and promises no measured savings.
    keep holding; after an approval or a close, send only relays. Carry out that
    reference's coordinator duties while the review is open: how you launch and
    wake Spec Master, the check at every turn start and resume, and closing the
-   review only on the user's chat request. Then have
+   review only when the user approves in chat or asks in chat to close it.
+   Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`, reading the rendered page at
    wide (about 1800 px) and phone (320 px) widths and checking that a

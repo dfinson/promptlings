@@ -66,7 +66,8 @@ The review opens with Spec Master's first watcher wait, which writes
 `<store>/review.json`. It closes only when one of these is recorded after it
 opened: a page approval of the frozen revision, or a close note,
 `<store>/closed.json` with `time` and `quote`, that the coordinator writes when
-the user asks in chat to close the review, quoting that request. A wait on a
+the user approves a revision in chat or asks in chat to close the review,
+quoting that message. A wait on a
 closed review exits at once with `"reason": "closed"` and leaves it closed;
 only a wait with `--reopen`, run when the user asks in chat to reopen it, opens
 it again. Nothing else ends a review: not a quiet page, the
@@ -207,8 +208,10 @@ The coordinator keeps the review answered while Spec Master is not holding:
   note, and the next chat turn brings the page and Spec Master back.
 - It never replies on the page, runs `pending` or `mark`, or handles comments
   itself, so each comment gets exactly one reply, from Spec Master.
-- It closes a review only when the user asks in chat: it writes the close note
-  quoting that request, then stops the page server by its owned process ID.
+- It closes a review only when the user approves a revision in chat or asks in
+  chat to close it: it writes the close note quoting that message. After a
+  chat approval Spec Master takes the review down (below); after a close
+  request the coordinator stops the page server by its owned process ID.
   Spec Master never writes the close note. A review the user abandons stays
   open until the user closes it.
 
@@ -492,11 +495,13 @@ stays a chat message.
 Take the review down as soon as a revision is approved, by either route, in
 the same turn that handles the approval. Acknowledge the approval and reply to
 and `mark` any other waiting records first, since replies need the running
-server. Then run `node <skill>/scripts/review-watcher.mjs <store> stop`,
-delete any live share tunnel (see Stop above), stop the page server by its
-owned process ID and confirm the review port no longer answers. Report the
-review as closed together with the approval. An approved revision is never
-left served or watched, and later turn starts do not restart it. A revision
+server. A page approval has already closed the review; a chat approval is
+closed by the coordinator's close note. Then delete any live share tunnel,
+stop the page server by its owned process ID and confirm the review port no
+longer answers. Report the review as closed together with the approval. An
+approved revision is never left served or watched, and later turn starts do
+not restart it, because the watcher restarts a server only while the review
+is open. A revision
 materially changed after approval is a new review: freeze and serve it again.
 
 Record the local server, verified port and owned process/tunnel identities,
