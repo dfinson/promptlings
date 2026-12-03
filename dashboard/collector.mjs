@@ -893,16 +893,37 @@ export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs
     return { ok: true };
   }
 
+  // Session activity is read every second, so a lane's intent, tool and last message reach the page within 2 seconds.
+  // The event log tails are cached by size and time, so an unchanged session costs one stat.
+  function pulse() {
+    for (const repo of repos.values()) {
+      if (!repo.file || repo.running.has("lanes")) continue;
+      let lanes;
+      try { lanes = readLanes(repo.file); } catch { continue; }
+      const signature = JSON.stringify(Object.entries(lanes).map(([id, lane]) => [id, lane.session, lane.activity && { ...lane.activity, read: undefined }]));
+      if (signature === repo.pulseSignature) continue;
+      const first = repo.pulseSignature === undefined;
+      repo.pulseSignature = signature;
+      if (first && repo.lanes) continue;
+      repo.lanes = lanes;
+      rebuild(repo, false);
+    }
+  }
+
   // Reads happen only while a page is open.
+  let pulseTimer = null;
   function setActive(value) {
     if (value === active) return;
     active = value;
     if (active) {
       timer = setInterval(() => tick().catch((error) => log(`Dashboard collection failed: ${error.message}`)), 5000);
+      pulseTimer = setInterval(pulse, 1000);
       tick().catch((error) => log(`Dashboard collection failed: ${error.message}`));
     } else if (timer) {
       clearInterval(timer);
+      clearInterval(pulseTimer);
       timer = null;
+      pulseTimer = null;
     }
   }
 
