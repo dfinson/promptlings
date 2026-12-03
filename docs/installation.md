@@ -146,7 +146,7 @@ pinned package dependencies.
 | `--no-demo` | Skip VS Code, Demo Time, vscode-playwright, motion-art-direction, animation-principles, the Remotion runtime and Headless Shell, LibreOffice, Poppler, and diff2html |
 | `--no-skills` | Skip external published skills, not bundled Promptlings skills |
 | `--no-readside` | Skip the global memory read-side rule |
-| `--no-dashboard` | Skip Foreman's dashboard, its bridge extension, and its settings file |
+| `--no-dashboard` | Skip Foreman's dashboard, its lane tools MCP server, and its settings file |
 | `--list` | List agent names and exit |
 | `--dry-run` | Print the plan without downloading or writing |
 | `--yes`, `-y` | Approve the printed installation plan without a prompt |
@@ -262,7 +262,8 @@ page is open, its collector reads GitHub change requests, merges and
 deployments, and Azure DevOps or GitHub Issues work items, through the `gh` and
 `az` sign-ins you already have, each on its own interval, and caches the
 results under `~/.promptlings/foreman/cache/`. It joins them with the lanes
-from the status file Foreman keeps and with each lane's Copilot session.
+recorded from lane tools reports, the status file Foreman keeps and each lane's
+session history.
 Foreman only sets up the connections: it detects the code host from the git
 remote, imports an existing Team PRs dashboard configuration when one is
 present, writes a profile per repository under
@@ -281,11 +282,16 @@ The installer copies:
   installation or network connection. The server, its collector and the
   GitHub and Azure DevOps readers need only Node.js and the `gh` or `az` CLI
   for the sources they read.
-- The Foreman bridge, a Copilot extension that carries the page's requests to
-  the Foreman session, to `~/.copilot/extensions/foreman-bridge/` (or under
-  `COPILOT_HOME` when set). The Copilot app loads it automatically. Copilot CLI
-  loads it only when started with `--experimental`; without it the page is
-  read-only.
+- The lane tools, `lane-tools.mjs` in the same folder, a local stdio MCP
+  server that the installer registers as `foreman-lane-tools` through add-mcp
+  in Copilot CLI and Claude Code when they are detected, the harnesses Foreman
+  starts lanes in (the Copilot app reads Copilot CLI's MCP settings). Other
+  harnesses, such as VS Code or Claude Desktop, are left untouched. Lanes use it to report phases, decisions they
+  need and completion, and to wait for your decisions; Foreman uses it to read
+  lane state and wait for the page's requests. Each wait returns within 40
+  seconds, below the harnesses' default tool time limits, and the caller waits
+  again. It talks only to the dashboard on this PC and keeps reports on disk
+  under `~/.promptlings/foreman/spool/` while the dashboard is down.
 - `~/.promptlings/foreman/settings.json` with `{"pollMinutes": 5}`, only when
   that file does not exist. `pollMinutes` (1 to 120) sets how often Foreman
   refreshes the status file while lanes are active or the page is open. The
@@ -293,8 +299,9 @@ The installer copies:
   open, and Refresh reads them at once (at most every 20 seconds).
 
 The page's actions (Review, Fix, Merge when ready, Verify, Move to Accepting,
-Write my update and the lane actions) reach the Foreman session as requests;
-the page itself changes nothing. Foreman never approves or merges directly:
+Write my update and the lane actions) are recorded by the dashboard server and
+reach the Foreman session or the lane through their lane tools wait; the page
+itself changes nothing else. Foreman never approves or merges directly:
 Merge when ready turns on the code host's automatic merge, Verify runs
 acceptance journeys without moving the work item, Move to Accepting needs a
 separate confirmation in the session, and the daily update is a draft that is
@@ -309,7 +316,7 @@ machine cannot read the page or send requests through it. Open the address
 once and the browser remembers the key until the server restarts; after a
 restart, open the address from Foreman's next briefing. `--no-dashboard` leaves
 existing copies in place; delete `~/.promptlings/foreman-dashboard/` and the
-bridge folder to remove them.
+`foreman-lane-tools` entry in each harness's MCP settings to remove them.
 
 Opt-outs skip installation. They do not uninstall tools, stop existing services,
 or remove earlier registrations. Failed commands stop installation, and earlier

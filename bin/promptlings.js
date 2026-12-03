@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { discoverAgents, packageRoot } from "../lib/content.js";
-import { includesDashboard, includesMemorySkill, includesReadSide, publish } from "../lib/publish.js";
+import { includesDashboard, includesMemorySkill, includesReadSide, publish, registerLaneTools } from "../lib/publish.js";
 import { parseArgs, phases, usage } from "../lib/options.js";
 import { InstallError, runPackage } from "../lib/run.js";
 
@@ -24,7 +24,7 @@ function printPlan(options) {
     console.log(`Skills: all bundled skills${includesMemorySkill(options) ? "" : " except promptlings-memory-capture"}.`);
     console.log(`Memory read-side rule: ${on(includesReadSide(options))}.`);
     console.log("PR description rule: yes.");
-    console.log(`Foreman dashboard: ${on(includesDashboard(options))}.`);
+    console.log(`Foreman dashboard and lane tools MCP server: ${on(includesDashboard(options))}.`);
   }
   if (steps.memory) {
     console.log(`Basic Memory: login startup=${on(options.startup)}, backend port=${options.memoryPort}, MCP proxy port=${options.memoryProxyPort}, skills=${on(options.skills)}.`);
@@ -67,6 +67,7 @@ async function main() {
   try {
     if (steps.tools) await (await import("../lib/tools.js")).installTools(options, temporary);
     if (steps.publish) publish(options, temporary);
+    if (steps.publish && includesDashboard(options)) await registerLaneTools(runAddMcp);
     if (steps.memory) await (await import("../lib/memory.js")).installMemory(options, { runSkills, runAddMcp });
   } finally {
     rmSync(temporary, { recursive: true, force: true });

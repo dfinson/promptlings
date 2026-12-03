@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 // Foreman dashboard server: shows ~/.promptlings/foreman/status/*.json on one local page, joined with
-// what its collector (collector.mjs) reads from the code host, tracker and deploys the profile names.
-// Node built-ins only. Listens on 127.0.0.1 and answers GET only. The collector reads only while a page
-// is open: it runs the gh, az and git CLIs for credentials and remotes, calls those platforms' read APIs,
-// and reads lane sessions under ~/.copilot/session-state. It never writes to any platform. Its writes are
-// dashboard.json, the viewer heartbeat that tells Foreman a page is open, and the read cache under
-// ~/.promptlings/foreman/cache, which holds no credentials.
+// what its collector (collector.mjs) reads from the code host, tracker and deploys the profile names, and
+// with what lanes report through the lane tools (lane-tools.mjs) into the event and decision store (store.mjs).
+// Node built-ins only. Listens on 127.0.0.1. The collector reads only while a page is open: it runs the gh,
+// az and git CLIs for credentials and remotes, calls those platforms' read APIs, and reads lane sessions
+// under ~/.copilot/session-state and ~/.claude/projects. It never writes to any platform. Its writes are
+// dashboard.json, the viewer heartbeat that tells Foreman a page is open, the read cache under
+// ~/.promptlings/foreman/cache, which holds no credentials, and foreman.db, the store of lane events and decisions.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
-import { connect } from "node:net";
-import { readFileSync, mkdirSync, chmodSync, readdirSync, statSync, writeFileSync, renameSync, unlinkSync, appendFileSync } from "node:fs";
+import { readFileSync, mkdirSync, chmodSync, readdirSync, statSync, writeFileSync, renameSync, unlinkSync, appendFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
+import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -29,10 +30,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
 const base = join(homedir(), ".promptlings", "foreman");
 const statusDir = join(base, "status");
-const talkDir = join(base, "talk");
+const cacheDir = join(base, "cache");
 const profileDir = join(base, "profiles");
 const shotDir = join(base, "screenshots");
-const viewerFile = join(base, "viewer.json");
 const infoFile = join(base, "dashboard.json");
 const logFile = join(base, "dashboard.log");
 
@@ -63,24 +63,27 @@ const startedAt = new Date().toISOString();
 const url = `http://127.0.0.1:${port}`;
 const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
-// Status, talk files and dashboard.json stay readable only by this OS user where the platform supports modes.
+// Status files, the store and dashboard.json stay readable only by this OS user where the platform supports modes.
 mkdirSync(base, { recursive: true, mode: 0o700 });
 try { chmodSync(base, 0o700); } catch {}
 mkdirSync(statusDir, { recursive: true });
-mkdirSync(talkDir, { recursive: true });
 
-// The page key keeps the API, and with it the bridge token, readable only by this OS user. It is new on
+// The page key keeps the API, and with it every decision, readable only by this OS user. It is new on
 // every start and written only to dashboard.json, so a key read by a page that squatted the port while the
 // dashboard was down is useless once this server listens. `/health` returns `instance` only to a request
 // carrying the current key, so a listener that copied it earlier cannot pass Foreman's ownership check.
+// The lane key lets the lane tools report and wait; it cannot read the page's API or record a decision.
 const pageKey = Buffer.from(randomBytes(32).toString("hex"));
+const laneKey = Buffer.from(randomBytes(32).toString("hex"));
 const instance = randomBytes(16).toString("hex");
 const page = `${url}/#key=${pageKey}`;
 
-function authorized(request, target) {
-  const given = Buffer.from(String(request.headers["x-foreman-key"] || target.searchParams.get("key") || ""));
-  return given.length === pageKey.length && timingSafeEqual(given, pageKey);
+function same(given, expected) {
+  const value = Buffer.from(String(given || ""));
+  return value.length === expected.length && timingSafeEqual(value, expected);
 }
+const authorized = (request, target) => same(request.headers["x-foreman-key"] || target.searchParams.get("key"), pageKey);
+const laneAuthorized = (request) => same(request.headers["x-foreman-lane-key"], laneKey);
 
 function log(message) {
   const line = `${new Date().toISOString()} ${message}\n`;
@@ -90,8 +93,28 @@ function log(message) {
 
 // Status files, keyed by repository key.
 const repos = new Map();
-let talkSignature = null;
 const clients = new Set();
+// Open wait calls from lanes and from Foreman; each is woken by every store change.
+const waiters = new Set();
+// Listeners outside the server, such as the phone lane, receive every store change as it happens.
+const changeListeners = new Set();
+
+let wakePending = false;
+// Every change the store records goes to open pages with its feed id, so a page that reconnects asks for what it missed.
+const store = openStore(join(base, "foreman.db"), {
+  onChange: (change) => {
+    const data = JSON.stringify({ lane: change.lane ?? null, body: change.body ?? {} });
+    for (const response of clients) response.write(`id: ${change.id}\nevent: ${change.type}\ndata: ${data}\n\n`);
+    for (const listener of changeListeners) { try { listener(change); } catch {} }
+    // Changes arrive inside the store's transactions, so waiters look again once the transaction has finished.
+    if (!wakePending) {
+      wakePending = true;
+      setImmediate(() => { wakePending = false; for (const waiter of [...waiters]) waiter(); });
+    }
+  },
+});
+// The phone lane's listener, when it is installed and started; see startPhone below.
+let phone = null;
 
 // Collector updates arrive in bursts as each source finishes, so the page hears about them once per burst.
 let pendingBroadcast = null;
@@ -100,6 +123,14 @@ const collector = createCollector({
   onUpdate: () => {
     if (pendingBroadcast) return;
     pendingBroadcast = setTimeout(() => { pendingBroadcast = null; broadcast("state"); }, 250);
+  },
+  // Lanes not yet merged name their branch and pull request, so the code host reader looks those up even when Foreman's status file does not list them.
+  extraRefs: (key) => {
+    const lanes = store.lanes().filter((lane) => lane.repo === key && !lane.data?.merged);
+    return {
+      branches: lanes.map((lane) => lane.data?.branch).filter((branch) => typeof branch === "string" && branch),
+      numbers: lanes.map((lane) => prOf(lane.data?.pr)?.number).filter(Boolean),
+    };
   },
 });
 
@@ -154,16 +185,6 @@ function readProfile(key) {
   }
 }
 
-// While a page holds /events open, tell Foreman someone is watching so it keeps polling.
-function writeViewer() {
-  if (!clients.size) return;
-  const temporary = `${viewerFile}.${process.pid}.tmp`;
-  try {
-    writeFileSync(temporary, `${JSON.stringify({ at: new Date().toISOString(), pid: process.pid })}\n`, { mode: 0o600 });
-    renameSync(temporary, viewerFile);
-  } catch {}
-}
-
 function screenshot(key, id) {
   if (!KEY.test(key) || !SHOT_ID.test(id)) return null;
   const folder = resolve(shotDir, key);
@@ -201,18 +222,214 @@ function scan() {
     }
   }
   if (changed) broadcast("state");
+  watchLanes();
+}
 
-  let talk = "";
-  try {
-    talk = readdirSync(talkDir).filter((name) => name.endsWith(".json")).sort().map((name) => {
-      try { const stat = statSync(join(talkDir, name)); return `${name}:${stat.mtimeMs}:${stat.size}`; } catch { return name; }
-    }).join("|");
-  } catch {}
-  if (talk !== talkSignature) {
-    const first = talkSignature === null;
-    talkSignature = talk;
-    if (!first) broadcast("talk");
+// ---------- lanes ----------
+
+// The lane tools beat every 30 seconds; a lane whose tools fall silent for 90 seconds counts as stopped.
+const BEAT_LOST_MS = 90 * 1000;
+const beats = new Map();
+let foremanSeenAt = 0;
+let foremanWaits = 0;
+let lastObserved = 0;
+
+function watchLanes() {
+  const now = Date.now();
+  const lanes = store.lanes();
+  for (const lane of lanes) {
+    if (lane.endedAt || !lane.connected) continue;
+    const beat = beats.get(lane.id) ?? Date.parse(startedAt);
+    if (now - beat > BEAT_LOST_MS && !lane.waiting) store.connection(lane.id, false, "terminal closed");
   }
+  // The code host showing a lane's own pull request open marks it verified; its merge marks it merged and verified.
+  // Only the merge makes the lanes that wait on it startable.
+  for (const lane of lanes) {
+    if (!lane.repo || (lane.data?.merged && lane.data?.verified)) continue;
+    const view = collector.get(lane.repo);
+    if (!view) continue;
+    const prs = [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])];
+    const merged = mergedPr(lane.data, prs, lane.startedAt);
+    if (merged) store.markMerged(lane.id, merged);
+    else if (!lane.data?.verified) {
+      const shown = verifiedPr(lane.data, prs, lane.startedAt);
+      if (shown) store.markVerified(lane.id, shown);
+    }
+  }
+  syncActive();
+  if (now - lastObserved >= 1000) {
+    lastObserved = now;
+    for (const lane of store.lanes()) {
+      if (lane.endedAt || !lane.sessionId) continue;
+      const facts = collector.sessionFacts(lane);
+      if (!facts) continue;
+      if (facts.gone) store.vanish(lane.id, "session history gone");
+      else store.observe(lane.id, facts);
+    }
+  }
+  // Attention that changes only with time (Not reporting, Stalled) still reaches open pages, and so does Foreman going on or off line.
+  const current = store.lanes();
+  const byId = new Map(current.map((lane) => [lane.id, lane]));
+  const signature = JSON.stringify([foremanOnline(now), current.map((lane) => {
+    const facts = laneFacts(lane, byId);
+    return [lane.id, classify(facts, now).word, laneStage(facts), facts.phase, facts.doing, lane.data?.permission ?? null];
+  })]);
+  if (signature !== watchLanes.signature) {
+    if (watchLanes.signature !== undefined) broadcast("state");
+    watchLanes.signature = signature;
+  }
+}
+
+// The collector reads while a page is open, Foreman is waiting or a lane is still running, so merges and checks keep arriving.
+function syncActive() {
+  collector.setActive(clients.size > 0 || foremanWaits > 0 || store.lanes().some((lane) => !lane.endedAt || (lane.data?.pr && !lane.data?.merged)));
+}
+
+const idOf = (value) => String(value && typeof value === "object" ? value.id ?? "" : value ?? "");
+
+// What a lane's rules need, with its dependencies resolved against the lanes they name.
+function laneFacts(lane, byId) {
+  const data = lane.data ?? {};
+  const dependsOn = (lane.dependsOn ?? []).map((dep) => {
+    const id = idOf(dep);
+    const other = byId.get(id);
+    return { id, title: other?.title ?? dep?.title ?? id, merged: Boolean(dep?.merged || other?.data?.merged) };
+  });
+  return { ...lane, dependsOn, merged: Boolean(data.merged), verified: Boolean(data.verified), testing: Boolean(data.testing), doing: data.doing ?? null, queued: Boolean(data.queued) };
+}
+
+// Subagents the session history showed starting, and those the lane reported, once each in time order.
+function activityOf(lane, events) {
+  const seen = (lane.data?.subagents ?? []).map((entry) => ({ at: entry.at, who: entry.who ?? null, what: entry.what ?? null }));
+  const reported = events.filter((event) => event.kind === "subagent").map((event) => ({ at: event.at, who: event.report.who ?? event.report.agent ?? null, what: event.report.what ?? event.report.doing ?? null }));
+  const same = (a, b) => a.who === b.who && a.what === b.what;
+  return [...seen, ...reported.filter((entry) => !seen.some((other) => same(other, entry)))].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
+function lanesView(now = Date.now()) {
+  const raw = store.lanes();
+  const byId = new Map(raw.map((lane) => [lane.id, lane]));
+  const moves = store.moves();
+  return raw.map((lane) => {
+    const facts = laneFacts(lane, byId);
+    const events = store.events(lane.id, 200);
+    return {
+      ...facts,
+      attention: classify(facts, now),
+      stage: laneStage(facts),
+      phases: store.phases(lane.id),
+      decisions: store.decisions(lane.id).map((decision) => ({ ...decision, delivery: store.delivery(decision, lane) })),
+      blocks: raw.filter((other) => (other.dependsOn ?? []).some((dep) => idOf(dep) === lane.id)).map((other) => ({ id: other.id, title: other.title })),
+      moves: moves.filter((move) => move.lane === lane.id),
+      activity: activityOf(lane, events),
+      recentEvents: events.slice(-30),
+      reviewRequest: !facts.merged && (facts.phase === "PR open" || ((facts.phase === "Done" || facts.completedAt) && prOf(facts.data?.pr))) ? reviewRequestFor(facts) : null,
+    };
+  });
+}
+
+// A lane with an open pull request offers a review request to the colleague the lane named, or else a team member who has not reviewed it yet.
+function reviewRequestFor(lane) {
+  const data = lane.data ?? {};
+  const pr = { ...(prOf(data.pr) ?? prOf(data.prUrl) ?? {}) };
+  let colleague = typeof data.reviewer === "string" ? data.reviewer : null;
+  if (lane.repo) {
+    const view = collector.get(lane.repo) ?? {};
+    const branch = typeof data.branch === "string" ? data.branch : null;
+    const record = (view.changeRequests ?? []).find((cr) => (pr.number ? String(cr.number) === String(pr.number) : branch && cr.head === branch));
+    if (!pr.url && record?.url) pr.url = record.url;
+    if (!pr.number && record?.number) pr.number = record.number;
+    if (!colleague) {
+      const me = String(view.me ?? "").toLowerCase();
+      const done = new Set([...(record?.approvers ?? []), ...(record?.changers ?? [])].map((login) => String(login).toLowerCase()));
+      const member = (view.config?.team?.members ?? []).find((m) => m?.login && String(m.login).toLowerCase() !== me && !done.has(String(m.login).toLowerCase()));
+      colleague = member ? member.name || member.login : null;
+    }
+  }
+  const text = reviewRequest({ colleague, title: pr.number ? `PR #${pr.number}, ${lane.title}` : lane.title, url: pr.url, summary: typeof data.summary === "string" ? data.summary : null });
+  return text ? { colleague, text } : null;
+}
+
+// The daily update names a waiting lane by the Inbox group that holds it, so both read the same.
+const INBOX_WORDS = { authorization: "Needs your authorization", judgment: "Needs your judgment", outside: "Needs action outside the session" };
+
+// The daily update: your saved template filled from what lanes reported and what the tracker plans.
+function updateOf(lanes, now = new Date()) {
+  const day = now.toISOString().slice(0, 10);
+  const today = (at) => typeof at === "string" && at.slice(0, 10) === day;
+  const done = lanes.filter((lane) => today(lane.completedAt)).map((lane) => lane.title);
+  const planned = lanes.filter((lane) => !lane.completedAt && !lane.endedAt && !lane.attention.inbox).map((lane) => `${lane.title} (${lane.phase ?? "starting"})`);
+  let name = "";
+  for (const entry of repos.values()) {
+    const view = entry.status === "ok" ? collector.get(entry.key) : null;
+    if (!view) continue;
+    name ||= String(view.me ?? "");
+    for (const item of view.workItems ?? []) if (item.mine === true && item.inSprint !== false && item.column === "todo") planned.push(`${item.id} ${item.title ?? ""}`.trim());
+  }
+  const waiting = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "dependency").map((lane) => `${lane.title}: ${INBOX_WORDS[lane.attention.category] ?? lane.attention.word}`);
+  const values = { done, planned, waiting, name: store.meta("update-name") ?? name, date: day };
+  const saved = store.meta("update-template");
+  const template = typeof saved === "string" && saved.trim() ? saved : DEFAULT_UPDATE;
+  return { template, defaultTemplate: DEFAULT_UPDATE, saved: template !== DEFAULT_UPDATE, values, text: dailyUpdate(template, values) };
+}
+
+function inboxOf(lanes) {
+  return lanes.filter((lane) => lane.attention.inbox).map((lane) => ({
+    lane: lane.id, title: lane.title, repo: lane.repo, harness: lane.harness, sessionId: lane.sessionId, tab: lane.tab, worktree: lane.worktree,
+    category: lane.attention.category, word: lane.attention.word, at: lane.openRequest?.at ?? lane.lastEventAt ?? lane.startedAt,
+    request: lane.openRequest, recovery: lane.attention.recovery ?? null, escalated: Boolean(lane.attention.escalated),
+    notReporting: Boolean(lane.attention.notReporting), cause: lane.attention.cause ?? null, where: lane.attention.where ?? null,
+    stoppedWithoutReason: Boolean(lane.attention.stoppedWithoutReason), lastMessage: lane.attention.lastMessage ?? null,
+    attempt: lane.attempt, dependsOn: lane.dependsOn, deferredUntil: store.deferredUntil(lane.id),
+    decisions: lane.decisions.filter((decision) => !["confirmed"].includes(decision.state)),
+  }));
+}
+
+// Tracker moves Foreman still has to make: forward only, never to Done, as far as the least advanced open lane.
+function pendingMoves(lanes) {
+  const out = [];
+  for (const entry of repos.values()) {
+    const mapping = entry.profile?.tracker?.stages;
+    if (entry.status !== "ok" || !mapping) continue;
+    for (const item of collector.get(entry.key)?.workItems ?? []) {
+      const linked = lanes.filter((lane) => lane.repo === entry.key && (lane.workItems ?? []).map(idOf).includes(String(item.id)));
+      const move = itemMove({ state: item.state, lanes: linked, mapping });
+      if (move) out.push({ repo: entry.key, item: String(item.id), title: item.title ?? null, from: item.state ?? null, to: move.to, stage: move.stage, lanes: linked.map((lane) => lane.id) });
+    }
+  }
+  return out;
+}
+
+const foremanOnline = (now = Date.now()) => foremanWaits > 0 || now - foremanSeenAt < NOT_REPORTING_AFTER;
+
+function footerOf(lanes) {
+  const hosts = {};
+  for (const lane of lanes) if (lane.connected && !lane.endedAt) hosts[lane.harness ?? "unknown"] = (hosts[lane.harness ?? "unknown"] ?? 0) + 1;
+  return {
+    hosts,
+    foreman: { online: foremanOnline(), lastChecked: foremanSeenAt ? new Date(foremanSeenAt).toISOString() : null, ...(store.meta("foreman") ?? {}) },
+    // Filled by the spend and phone lanes; absent until then.
+    cost: null,
+    phone: phoneFooter(),
+  };
+}
+
+// What Foreman has to act on. Its wait returns as soon as this changes, so it makes no model call to learn lane state.
+function agendaOf(lanes = lanesView()) {
+  const requests = store.meta("requests") ?? [];
+  const startable = lanes.filter((lane) => lane.queued && !lane.connected && !lane.turnSeen && !lane.endedAt && lane.dependsOn.every((dep) => dep.merged)).map((lane) => ({ lane: lane.id, title: lane.title }));
+  // A lane is resumed when its session stopped, or brought forward when it ended its own turn without calling wait while its terminal stayed open.
+  const resume = lanes.filter((lane) => lane.decisions.some((decision) => decision.delivery.word === "Not delivered yet") && (!lane.connected || lane.decisions.some((decision) => decision.delivery.running)))
+    .map((lane) => ({ lane: lane.id, title: lane.title, harness: lane.harness, sessionId: lane.sessionId, worktree: lane.worktree, reason: lane.stopReason, running: lane.connected }));
+  const attention = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "recovering").map((lane) => ({ lane: lane.id, title: lane.title, word: lane.attention.word }));
+  const agenda = { requests, moves: pendingMoves(lanes), startable, resume, attention };
+  const signature = JSON.stringify([requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);
+  return { ...agenda, signature };
+}
+
+// The phone listener's footer slot: { on, until, url, paired, signInNeeded }, or null while there is no listener.
+function phoneFooter() {
+  try { return phone?.footer ? phone.footer() ?? null : phone?.status ? phone.status() ?? null : null; } catch { return null; }
 }
 
 function broadcast(event) {
@@ -274,54 +491,419 @@ function laneDetail(key, id) {
   return { repo: key, lane, events, ...(session ? { session } : {}) };
 }
 
-// Windows long-path prefixes name the same folder as the plain path, so `\\?\C:\x` and `\\?\UNC\host\share`
-// compare equal to `C:\x` and `\\host\share`.
-function normalizePath(path) {
-  if (typeof path !== "string" || !path) return "";
-  let plain = path;
-  if (/^[\\/]{2}\?[\\/]UNC[\\/]/i.test(plain)) plain = `\\\\${plain.slice(8)}`;
-  else if (/^[\\/]{2}\?[\\/]/.test(plain)) plain = plain.slice(4);
-  let value = resolve(plain).replace(/\\/g, "/").replace(/\/+$/, "");
-  if (process.platform === "win32") value = value.toLowerCase();
-  return value;
-}
+// ---------- requests to Foreman ----------
 
-function alive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
-}
+// The page's buttons queue requests here, and Foreman's wait on the lane tools returns them. Nothing is sent into a session.
+const MAX_BODY = 4096;
+// A lane's decision request carries its question, reasoning, alternatives and links.
+const MAX_LANE_BODY = 64 * 1024;
+const MAX_TEXT = 1000;
+const MAX_TARGETS = 5;
+const REPEAT_MS = 15000;
+const REFRESH_MS = 20000;
+const MAX_QUEUE = 50;
+const REMOVABLE = new Set(["superseded head", "PR merged, removable", "PR closed, removable"]);
+const CACHE_FRESH_MS = 30 * 60 * 1000;
+// The dashboard collector names roles differently from the status file.
+const CACHE_ROLE = { "code-host": "codeHost", "tracker": "tracker" };
 
-// A talk file left by a killed session can name a process id the system has since reused,
-// so a candidate counts only when its bridge port also accepts a connection.
-function listening(port) {
-  return new Promise((done) => {
-    const socket = connect({ host: "127.0.0.1", port });
-    const finish = (value) => { socket.destroy(); done(value); };
-    socket.setTimeout(500, () => finish(false));
-    socket.once("connect", () => finish(true));
-    socket.once("error", () => finish(false));
+const isOpen = (record) => record.state === "open";
+const findIn = (list, id) => (Array.isArray(list) ? list : []).find((record) => record && String(record.id) === id);
+const changeRequest = (data, id) => findIn(data.changeRequests, id);
+const workItem = (data, id) => findIn(data.workItems, id);
+
+// Each write request names the source role it acts through, how it finds its records and which records qualify.
+const REQUESTS = {
+  "refresh": { label: "Refresh all", display: () => "Dashboard: refresh all" },
+  "refresh-lane": { label: "Refresh this lane", lane: true, display: (r) => `Dashboard: refresh lane ${r.lane}` },
+  "recover-lane": { label: "Recover this lane", lane: true, display: (r) => `Dashboard: recover lane ${r.lane}` },
+  "launch-lane": { label: "Launch this lane", lane: true, display: (r) => `Dashboard: launch lane ${r.lane}` },
+  "resume-lane": { label: "Resume this lane", lane: true, display: (r) => `Dashboard: resume lane ${r.lane}` },
+  "review-new-head": { label: "Review the new head", lane: true, display: (r) => `Dashboard: review the new head of ${r.lane}` },
+  "recheck-environment": { label: "Recheck environment", display: () => "Dashboard: recheck the environment" },
+  "remove-worktree": { label: "Remove worktree", path: true, display: (r) => `Dashboard: remove worktree ${r.path}` },
+  "ask": { label: "Ask Foreman", display: (r) => `Dashboard: ${r.text}` },
+  "review": {
+    label: "Review", targets: true, role: "code-host", find: changeRequest,
+    eligible: (record) => isOpen(record) && !record.mine || "it is not an open change request by someone else",
+    display: (r) => `Dashboard: review ${r.targets.join(", ")}`,
+  },
+  "fix": {
+    label: "Fix", targets: true, role: "code-host", find: changeRequest,
+    eligible: (record) => isOpen(record) && record.mine === true || "it is not one of your open change requests",
+    display: (r) => `Dashboard: fix ${r.targets.join(", ")}`,
+  },
+  "merge-when-ready": {
+    label: "Merge when ready", targets: true, role: "code-host", find: changeRequest,
+    eligible: (record) => isOpen(record) && record.mine === true && !record.draft && !record.autoMerge
+      || "it is not one of your open, non-draft change requests without automatic merge",
+    display: (r) => `Dashboard: merge when ready ${r.targets.join(", ")}`,
+  },
+  "verify": {
+    label: "Verify", targets: true, role: "tracker", find: workItem,
+    eligible: (record) => record.column === "testing" && record.verify && typeof record.verify === "object" && record.verify.passed !== true && !record.verify.off
+      || "it is not a work item in Testing that is ready to verify",
+    display: (r) => `Dashboard: verify ${r.targets.join(", ")}`,
+  },
+  "move-to-accepting": {
+    label: "Move to Accepting", target: true, role: "tracker", find: workItem,
+    eligible: (record) => record.column === "testing" && record.verify && record.verify.passed === true
+      || "it is not a work item in Testing whose verification passed",
+    display: (r) => `Dashboard: move ${r.target} to Accepting`,
+  },
+  "daily-update": { label: "Write my update", display: () => "Dashboard: write my daily update" },
+  "connect": { label: "Set up connections", display: () => "Dashboard: set up connections" },
+};
+
+const recentRequests = new Map();
+const refreshedRepos = new Map();
+
+function readBody(request, limit = MAX_BODY) {
+  return new Promise((done, fail) => {
+    let size = 0;
+    const chunks = [];
+    request.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        fail(new Error(`The request is larger than ${limit / 1024} KB.`));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => done(Buffer.concat(chunks).toString("utf8")));
+    request.on("error", fail);
   });
 }
 
-async function talkFor(key) {
-  const entry = repos.get(key);
-  const cwd = entry && entry.status === "ok" && entry.file.briefing ? normalizePath(entry.file.briefing.cwd) : "";
-  if (!cwd) return { connected: false };
-  const candidates = [];
-  let names = [];
-  try { names = readdirSync(talkDir).filter((name) => name.endsWith(".json")); } catch {}
-  for (const name of names) {
-    let talk;
-    try { talk = JSON.parse(readFileSync(join(talkDir, name), "utf8")); } catch { continue; }
-    if (!talk || !Number.isInteger(talk.port) || talk.port < 1 || talk.port > 65535 || typeof talk.token !== "string" || !alive(talk.pid)) continue;
-    if (normalizePath(talk.cwd) !== cwd) continue;
-    candidates.push(talk);
+async function readJson(request, limit) {
+  try {
+    const body = JSON.parse((await readBody(request, limit)) || "{}");
+    if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "The request body must be a JSON object." };
+    return { body };
+  } catch (error) {
+    return { error: error.message.includes(" KB.") ? error.message : "The request body is not valid JSON." };
   }
-  candidates.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
-  for (const talk of candidates) {
-    if (await listening(talk.port)) return { connected: true, port: talk.port, token: talk.token };
+}
+
+function validateRequest(body) {
+  const spec = REQUESTS[body.request];
+  if (!spec || !Object.hasOwn(REQUESTS, body.request)) return `Unknown request ${JSON.stringify(body.request)}.`;
+  // A lane request for a lane in Foreman's store needs no status file; such a lane may have no repository.
+  const stored = spec.lane && typeof body.lane === "string" && LANE_ID.test(body.lane) ? store.lane(body.lane) : null;
+  if (stored && (body.repo === undefined || body.repo === null || body.repo === "")) body.repo = stored.repo ?? "";
+  else if (typeof body.repo !== "string" || !KEY.test(body.repo)) return "The repository key is not valid.";
+  // Connect is how a repository gets its first connections, so it may arrive before any status file exists.
+  const entry = body.repo ? repos.get(body.repo) : null;
+  const status = entry?.status === "ok" ? entry.file : body.request === "connect" || stored ? {} : null;
+  if (!status) return `There is no readable status file for ${body.repo}.`;
+  const lanes = Array.isArray(status.lanes) ? status.lanes : [];
+  if (body.lane !== undefined && body.lane !== null) {
+    if (typeof body.lane !== "string" || !LANE_ID.test(body.lane)) return "The lane id is not valid.";
+    if (!lanes.some((lane) => lane && lane.id === body.lane) && !store.lane(body.lane)) return `Foreman has no lane ${body.lane}.`;
+  } else if (spec.lane) {
+    return `${body.request} needs a lane.`;
   }
-  return { connected: false };
+  if (spec.path) {
+    const worktrees = Array.isArray(status.worktrees) ? status.worktrees : [];
+    const match = worktrees.find((worktree) => worktree && worktree.path === body.path);
+    if (typeof body.path !== "string" || !match) return "The status file has no such worktree.";
+    if (!REMOVABLE.has(match.condition)) return "The status file does not label that worktree removable.";
+  } else if (body.path !== undefined) {
+    return `${body.request} takes no path.`;
+  }
+  if (body.request === "ask") {
+    if (typeof body.text !== "string" || !body.text.trim()) return "Ask Foreman needs some words.";
+    if (body.text.length > MAX_TEXT) return "Ask Foreman takes at most 1,000 characters.";
+  } else if (body.request === "connect" && body.text !== undefined) {
+    if (typeof body.text !== "string") return "The note must be text.";
+    if (body.text.length > MAX_TEXT) return "The note takes at most 1,000 characters.";
+  } else if (body.text !== undefined) {
+    return `${body.request} takes no text.`;
+  }
+  return validateTargets(body, spec, status);
+}
+
+// The collector's last read for this repository, when it is recent enough to trust.
+function readCache(repo) {
+  try {
+    const cache = JSON.parse(readFileSync(join(cacheDir, `${repo}.json`), "utf8"));
+    const at = Date.parse(cache?.at);
+    if (!cache?.raw || !Number.isFinite(at) || Date.now() - at > CACHE_FRESH_MS) return null;
+    return cache;
+  } catch {
+    return null;
+  }
+}
+
+// Where the records for a role come from: the collector's cache when it reads that role itself, otherwise the status file Foreman writes.
+function recordsFor(body, spec, status) {
+  const cache = readCache(body.repo);
+  const role = CACHE_ROLE[spec.role];
+  const source = (Array.isArray(cache?.sources) ? cache.sources : []).find((entry) => entry && entry.role === role);
+  if (!cache || !source || source.state === "status-file") return { status };
+  if (source.state !== "ok") return { problem: `The ${spec.role} source is ${source.state || "unknown"}${source.reason ? `: ${source.reason}` : ""}.` };
+  if (role === "codeHost") return { cached: { changeRequests: cache.raw.codeHost?.changeRequests } };
+  // Verification results live only in the status file, so join them onto the collector's work items.
+  const verify = new Map();
+  for (const item of Array.isArray(status.workItems) ? status.workItems : []) {
+    if (item && item.verify && typeof item.verify === "object") verify.set(String(item.id), item.verify);
+  }
+  const workItems = (Array.isArray(cache.raw.tracker?.workItems) ? cache.raw.tracker.workItems : [])
+    .map((item) => (item && verify.has(String(item.id)) ? { ...item, verify: verify.get(String(item.id)) } : item));
+  return { cached: { workItems } };
+}
+
+const targetList = (body) => (body.target !== undefined ? [body.target] : body.targets);
+
+function validateTargets(body, spec, status) {
+  if (!spec.targets && !spec.target) {
+    return body.targets !== undefined || body.target !== undefined ? `${body.request} takes no targets.` : "";
+  }
+  if (spec.target) {
+    if (body.targets !== undefined) return `${spec.label} takes exactly one target.`;
+    if (typeof body.target !== "string") return `${spec.label} needs one target.`;
+  } else {
+    if (body.target !== undefined) return `${spec.label} takes a list of targets.`;
+    if (!Array.isArray(body.targets) || body.targets.length < 1 || body.targets.length > MAX_TARGETS) return `${spec.label} takes 1 to ${MAX_TARGETS} targets.`;
+    if (new Set(body.targets).size !== body.targets.length) return "The targets repeat.";
+  }
+  for (const id of targetList(body)) {
+    if (typeof id !== "string" || id.length < 1 || id.length > 120 || /[\u0000-\u001f\u007f]/.test(id)) return "A target id is not valid.";
+  }
+  const records = recordsFor(body, spec, status);
+  if (records.problem) return records.problem;
+  if (records.cached) {
+    for (const id of targetList(body)) {
+      const record = spec.find(records.cached, id);
+      if (!record) return `The dashboard's last read has no record ${id}.`;
+      const eligible = spec.eligible(record);
+      if (eligible !== true) return `${spec.label} cannot act on ${id}: ${eligible}.`;
+    }
+    return "";
+  }
+  const sources = Array.isArray(status.sources) ? status.sources : [];
+  for (const id of targetList(body)) {
+    const record = spec.find(status, id);
+    if (!record) return `The status file has no record ${id}.`;
+    const eligible = spec.eligible(record);
+    if (eligible !== true) return `${spec.label} cannot act on ${id}: ${eligible}.`;
+    const source = sources.find((entry) => entry && entry.id === record.source);
+    if (!source || source.role !== spec.role) return `${id} does not come from a ${spec.role} source.`;
+    if (source.state !== "available") return `The ${spec.role} source for ${id} is ${source.state || "unknown"}${source.reason ? `: ${source.reason}` : ""}.`;
+    const unsupported = source.unsupported && typeof source.unsupported === "object" ? source.unsupported[body.request] : undefined;
+    if (unsupported) return `${source.tool || source.id} cannot ${spec.label.toLowerCase()}: ${unsupported}.`;
+  }
+  return "";
+}
+
+// The words Foreman reads for one request.
+function compose(body) {
+  const spec = REQUESTS[body.request];
+  const lines = ["[Foreman dashboard request]", `request: ${body.request}`, `repo: ${body.repo}`];
+  if (body.lane) lines.push(`lane: ${body.lane}`);
+  if (body.path) lines.push(`path: ${body.path}`);
+  if (spec.targets || spec.target) lines.push(`targets: ${targetList(body).join(", ")}`);
+  if (body.request === "ask") {
+    lines.push("The user wrote this in the Foreman dashboard's Ask Foreman box:");
+    for (const line of body.text.trim().split(/\r?\n/)) lines.push(`> ${line}`);
+  } else if (body.request === "connect") {
+    lines.push("The user asked Foreman to set up or repair this repository's dashboard connections.");
+    lines.push(`Detect the code host and tracker, check sign-in, write ${join(profileDir, `${body.repo}.json`)} without secrets, then confirm the sources in ${join(cacheDir, `${body.repo}.json`)} read ok.`);
+    if (body.text && body.text.trim()) {
+      lines.push("The user added this note in the dashboard's Connections view:");
+      for (const line of body.text.trim().split(/\r?\n/)) lines.push(`> ${line}`);
+    }
+  } else {
+    lines.push(`The user pressed "${spec.label}" in the Foreman dashboard.`);
+  }
+  const display = spec.display({ ...body, text: body.text ? body.text.trim().replace(/\s+/g, " ") : "" });
+  return { prompt: lines.join("\n"), displayPrompt: display };
+}
+
+// Queues one request for Foreman. The answer says whether Foreman is online to pick it up now.
+function queueRequest(body) {
+  const problem = validateRequest(body);
+  if (problem) return { status: 400, body: { error: problem } };
+  const now = Date.now();
+  for (const [key, at] of recentRequests) if (now - at > REPEAT_MS) recentRequests.delete(key);
+  if (body.request === "refresh") {
+    const last = refreshedRepos.get(body.repo) || 0;
+    if (now - last < REFRESH_MS) return { status: 429, body: { error: "Foreman refreshed this repository moments ago.", retryAt: new Date(last + REFRESH_MS).toISOString() } };
+  }
+  const extra = body.target ?? body.targets ?? "";
+  const key = [body.request, body.repo, body.lane || "", body.path || "", body.text || "", JSON.stringify(extra)].join("\u0000");
+  if (recentRequests.has(key)) return { status: 200, body: { sent: true, repeated: true, at: new Date(recentRequests.get(key)).toISOString(), foreman: foremanOnline(now) } };
+  recentRequests.set(key, now);
+  if (body.request === "refresh") refreshedRepos.set(body.repo, now);
+  const message = compose(body);
+  const queued = (store.meta("requests") ?? []).slice(-(MAX_QUEUE - 1));
+  const item = {
+    id: randomBytes(8).toString("hex"), at: new Date(now).toISOString(), request: body.request, repo: body.repo,
+    ...(body.lane ? { lane: body.lane } : {}), ...(body.path ? { path: body.path } : {}),
+    ...(body.target !== undefined || body.targets !== undefined ? { targets: targetList(body) } : {}),
+    prompt: message.prompt, displayPrompt: message.displayPrompt,
+  };
+  store.meta("requests", [...queued, item]);
+  store.feed("request", body.lane ?? null, { id: item.id, request: item.request, repo: item.repo, at: item.at });
+  return { status: 200, body: { sent: true, queued: true, id: item.id, at: item.at, foreman: foremanOnline(now) } };
+}
+
+// ---------- the lane tools' routes ----------
+
+// One lane's view for the lane tools' read: its attention, its open request and its decisions.
+function laneState(id) {
+  const view = lanesView().find((lane) => lane.id === id);
+  if (!view) return null;
+  const { recentEvents, activity, ...rest } = view;
+  return rest;
+}
+
+// A wait call: returns as soon as `check` produces something, or empty just before the limit so the caller waits again.
+function waitFor(response, limitMs, check) {
+  return new Promise((done) => {
+    let finished = false;
+    let timer = null;
+    const finish = (value) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      waiters.delete(waiter);
+      done(value);
+    };
+    const waiter = () => { const value = check(); if (value !== undefined) finish(value); };
+    const first = check();
+    if (first !== undefined) { finish(first); return; }
+    waiters.add(waiter);
+    timer = setTimeout(() => finish(null), limitMs);
+    // The request's own close fires once its body is read; the response's close before it is sent means the caller left.
+    response.on("close", () => { if (!response.writableEnded) finish(undefined); });
+  });
+}
+
+const notStarted = (lane) => Boolean(lane.data?.queued) && !lane.turnSeen && !lane.lastSeq && !lane.endedAt;
+
+const waitLimit = (value) => Math.max(1000, Math.min(Number.isFinite(Number(value)) ? Number(value) : WAIT_LIMIT_MS, WAIT_LIMIT_MS));
+
+async function laneRoute(path, request, response, target) {
+  const pathName = path.slice("/lane/".length);
+  if (request.method === "GET" && pathName === "state") {
+    const id = target.searchParams.get("lane") || "";
+    if (id === "foreman") { const lanes = lanesView(); send(response, 200, { agenda: agendaOf(lanes), footer: footerOf(lanes) }); return; }
+    const state = LANE_ID.test(id) ? laneState(id) : null;
+    if (state) send(response, 200, state); else send(response, 404, { error: `Foreman has no record of a lane named ${id}. Use the lane identity from your kickoff.` });
+    return;
+  }
+  if (request.method !== "POST") { response.setHeader("Allow", "GET, POST"); send(response, 405, { error: "Use POST." }); return; }
+  const { body, error } = await readJson(request, MAX_LANE_BODY);
+  if (error) { send(response, 400, { ok: false, error }); return; }
+  const lane = typeof body.lane === "string" ? body.lane : "";
+  const now = Date.now();
+  if (lane === "foreman") foremanSeenAt = now;
+  // A beat for a queued lane that has not reported yet comes from another session's tools, not the lane, so it neither connects nor keeps it alive.
+  else if (LANE_ID.test(lane) && store.lane(lane) && !(pathName === "beat" && notStarted(store.lane(lane)))) beats.set(lane, now);
+  if (lane === "foreman") { await foremanRoute(pathName, body, request, response); return; }
+  if (!LANE_ID.test(lane)) { send(response, 400, { ok: false, error: "Name the lane by the identity from your kickoff." }); return; }
+  if (pathName === "report") {
+    const result = store.report(body);
+    send(response, result.ok ? 200 : result.error === "seq-conflict" ? 409 : 422, result);
+    return;
+  }
+  if (!store.lane(lane)) { send(response, 404, { ok: false, error: `Foreman has no record of a lane named ${lane}. Use the lane identity from your kickoff.` }); return; }
+  if (pathName === "beat") {
+    const record = store.lane(lane);
+    if (!record.connected && !notStarted(record)) store.connection(lane, true);
+    send(response, 200, { ok: true });
+    return;
+  }
+  if (pathName === "disconnect") {
+    beats.delete(lane);
+    store.connection(lane, false, typeof body.reason === "string" ? body.reason.slice(0, 200) : "terminal closed");
+    send(response, 200, { ok: true });
+    return;
+  }
+  if (pathName === "received") {
+    const decision = typeof body.decision === "string" ? store.received(lane, body.decision) : null;
+    if (decision) send(response, 200, { ok: true, decision }); else send(response, 404, { ok: false, error: "No such decision for this lane." });
+    return;
+  }
+  if (pathName === "wait") {
+    store.setWaiting(lane, true);
+    const decision = await waitFor(response, waitLimit(body.timeoutMs), () => store.take(lane) ?? undefined);
+    // A wait the harness cancels means the person typed into the session, which takes over as it does today.
+    if (decision === undefined) { store.setWaiting(lane, false, "session taken over"); return; }
+    store.setWaiting(lane, false);
+    send(response, 200, decision ? { decision } : { decision: null, waitAgain: true });
+    return;
+  }
+  send(response, 404, { error: "Not found." });
+}
+
+// Foreman's calls: its record of the lanes it starts, the tracker moves it made, the requests it took and its waits.
+// An item reaches Accepting only when every lane on it has its pull request merged and verified, whatever Foreman reports.
+function acceptingRefusal(body) {
+  const item = String(body.item);
+  const raw = store.lanes();
+  const byId = new Map(raw.map((lane) => [lane.id, lane]));
+  const linked = raw.filter((lane) => lane.id === body.forLane || (lane.workItems ?? []).map(idOf).includes(item));
+  const acceptingState = (lane) => [...repos.values()].find((entry) => entry.key === lane.repo)?.profile?.tracker?.stages?.Accepting;
+  const accepting = /accept/i.test(body.to) || linked.some((lane) => acceptingState(lane) === body.to);
+  if (!accepting) return null;
+  if (!linked.length) return `Item ${item} has no lane in Foreman's record, so nothing shows it merged and verified. Move it to Accepting only after its lane's pull request merged.`;
+  // As in the agenda's own proposal: when a lane on the item is still open, a lane that already ended does not count.
+  const current = linked.filter((lane) => !lane.endedAt);
+  const counted = current.length ? current : linked;
+  const open = counted.filter((lane) => laneStage(laneFacts(lane, byId)) !== "Accepting");
+  return open.length ? `Item ${item} cannot move to Accepting until its pull requests are merged and verified. Not merged yet: ${open.map((lane) => lane.title || lane.id).join(", ")}.` : null;
+}
+
+async function foremanRoute(pathName, body, request, response) {
+  if (pathName === "report") {
+    if (body.kind === "register") {
+      try { send(response, 200, { ok: true, lane: store.registerLane(body.record ?? {}) }); } catch (problem) { send(response, 422, { ok: false, error: problem.message }); }
+      return;
+    }
+    if (body.kind === "move") {
+      if (!body.item || typeof body.to !== "string") { send(response, 422, { ok: false, error: "A move needs the item and the tracker state it moved to." }); return; }
+      const refusal = acceptingRefusal(body);
+      if (refusal) { send(response, 422, { ok: false, error: refusal }); return; }
+      send(response, 200, { ok: true, move: store.recordMove({ item: body.item, lane: typeof body.forLane === "string" ? body.forLane : null, from: typeof body.from === "string" ? body.from : null, to: body.to, by: "Foreman" }) });
+      return;
+    }
+    if (body.kind === "taken") {
+      const taken = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
+      store.meta("requests", (store.meta("requests") ?? []).filter((item) => !taken.has(item.id)));
+      store.feed("request", null, { taken: [...taken] });
+      send(response, 200, { ok: true });
+      return;
+    }
+    if (body.kind === "hello") {
+      store.meta("foreman", { sessionId: typeof body.sessionId === "string" ? body.sessionId : null, harness: typeof body.harness === "string" ? body.harness : null, at: new Date().toISOString() });
+      send(response, 200, { ok: true });
+      return;
+    }
+    send(response, 422, { ok: false, error: "Foreman reports one of: register, move, taken, hello." });
+    return;
+  }
+  if (pathName === "beat") { send(response, 200, { ok: true }); return; }
+  if (pathName === "wait") {
+    foremanWaits += 1;
+    syncActive();
+    const since = typeof body.since === "string" ? body.since : null;
+    try {
+      const agenda = await waitFor(response, waitLimit(body.timeoutMs), () => { const value = agendaOf(); return value.signature !== since ? value : undefined; });
+      // A wait whose caller left is not a sign of life: Foreman stopped or was interrupted.
+      if (agenda !== undefined) {
+        foremanSeenAt = Date.now();
+        send(response, 200, agenda ?? { ...agendaOf(), unchanged: true });
+      }
+    } finally {
+      foremanWaits -= 1;
+      syncActive();
+    }
+    return;
+  }
+  send(response, 404, { error: "Not found." });
 }
 
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
@@ -338,7 +920,7 @@ function headers(type) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:*",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*",
   };
 }
 
@@ -347,46 +929,68 @@ function send(response, status, body, type = "application/json; charset=utf-8") 
   response.end(typeof body === "string" ? body : JSON.stringify(body));
 }
 
-const server = createServer((request, response) => {
-  if (!allowedHosts.has(String(request.headers.host || "").toLowerCase())) {
-    send(response, 403, { error: "This server answers only 127.0.0.1 and localhost." });
-    return;
-  }
-  if (request.method !== "GET") {
-    response.setHeader("Allow", "GET");
-    send(response, 405, { error: "The dashboard is read-only." });
-    return;
-  }
-  let target;
-  try { target = new URL(request.url, url); } catch { send(response, 404, { error: "Not found." }); return; }
-  const path = target.pathname;
+// The page's state: the status files and what the collector read, the lanes with their attention, the Inbox and the sidebar footer.
+function pageState() {
+  const lanes = lanesView();
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), feedId: store.lastFeedId() };
+}
 
-  if (Object.hasOwn(assets, path)) {
-    const name = assets[path];
-    try {
-      send(response, 200, readFileSync(join(publicDir, name), "utf8"), types[name.slice(name.lastIndexOf("."))] || "text/plain; charset=utf-8");
-    } catch {
-      send(response, 404, { error: "Not found." });
+// The spend lane's entry point for the card cost line and the Spend view: each lane's harness, session and phase timeline.
+function spendContext() {
+  return store.spendContext();
+}
+
+async function pageRoute(path, request, response, target) {
+  if (request.method === "POST") {
+    const { body, error } = await readJson(request);
+    if (error) { send(response, 400, { ok: false, error }); return; }
+    if (path === "/api/decide") {
+      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, escalation: body.escalation, answer: body.answer, note: typeof body.note === "string" ? body.note.slice(0, MAX_TEXT) : null, source: "pc" });
+      const lane = result.decision ? store.lane(result.decision.lane) : null;
+      send(response, result.ok ? 200 : result.error === "stale" ? 409 : result.error === "unknown-lane" ? 404 : 403, result.decision ? { ...result, delivery: store.delivery(result.decision, lane) } : result);
+      return;
     }
+    if (path === "/api/defer") {
+      const minutes = Number(body.minutes);
+      if (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane)) { send(response, 404, { ok: false, error: "No such lane." }); return; }
+      if (!(minutes >= 0 && minutes <= 24 * 60)) { send(response, 400, { ok: false, error: "Defer takes 0 to 1,440 minutes." }); return; }
+      const until = store.defer(body.lane, minutes ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null);
+      send(response, 200, { ok: true, deferredUntil: until });
+      return;
+    }
+    if (path === "/api/update-template") {
+      // Saving null or an empty template returns to the default.
+      if (body.template !== null && typeof body.template !== "string") { send(response, 400, { ok: false, error: "The template must be text." }); return; }
+      if (typeof body.template === "string" && body.template.length > MAX_TEXT * 4) { send(response, 400, { ok: false, error: "The template takes at most 4,000 characters." }); return; }
+      store.meta("update-template", body.template && body.template.trim() ? body.template : null);
+      broadcast("state");
+      send(response, 200, { ok: true, update: updateOf(lanesView()) });
+      return;
+    }
+    if (path === "/api/request") {
+      const result = queueRequest(body);
+      send(response, result.status, result.body);
+      return;
+    }
+    send(response, 404, { error: "Not found." });
     return;
   }
-  if (path === "/health") {
-    send(response, 200, { service: SERVICE, version, schema: SCHEMA, ...(authorized(request, target) ? { instance } : {}) });
-    return;
-  }
-  if ((path.startsWith("/api/") || path === "/events") && !authorized(request, target)) {
-    send(response, 401, { error: "Open the dashboard from the address Foreman reports in its briefing." });
-    return;
-  }
+  if (request.method !== "GET") { response.setHeader("Allow", "GET, POST"); send(response, 405, { error: "Use GET or POST." }); return; }
   if (path === "/api/state") {
-    send(response, 200, summary());
+    send(response, 200, pageState());
+    return;
+  }
+  if (path === "/api/spend-context") {
+    send(response, 200, spendContext());
     return;
   }
   if (path === "/api/lane") {
     const key = target.searchParams.get("repo") || "";
     const id = target.searchParams.get("lane") || "";
+    const stored = LANE_ID.test(id) ? lanesView().find((lane) => lane.id === id) : null;
     const detail = KEY.test(key) && LANE_ID.test(id) ? laneDetail(key, id) : null;
-    if (detail) send(response, 200, detail); else send(response, 404, { error: "No such lane." });
+    if (detail || stored) send(response, 200, { ...(detail ?? { repo: stored.repo, lane: null, events: [] }), ...(stored ? { stored } : {}) });
+    else send(response, 404, { error: "No such lane." });
     return;
   }
   if (path === "/api/refresh") {
@@ -394,12 +998,6 @@ const server = createServer((request, response) => {
     if (!KEY.test(key) || repos.get(key)?.status !== "ok") { send(response, 404, { ok: false, reason: "No such repository." }); return; }
     const result = collector.refresh(key);
     send(response, result.ok ? 200 : 429, result);
-    return;
-  }
-  if (path === "/api/talk") {
-    const key = target.searchParams.get("repo") || "";
-    if (!KEY.test(key)) { send(response, 200, { connected: false }); return; }
-    talkFor(key).then((talk) => send(response, 200, talk), () => send(response, 200, { connected: false }));
     return;
   }
   if (path === "/api/screenshot") {
@@ -414,14 +1012,59 @@ const server = createServer((request, response) => {
   }
   if (path === "/events") {
     response.writeHead(200, { ...headers("text/event-stream; charset=utf-8"), Connection: "keep-alive" });
-    response.write("retry: 5000\nevent: hello\ndata: {}\n\n");
+    response.write(`retry: 5000\nevent: hello\ndata: ${JSON.stringify({ feedId: store.lastFeedId() })}\n\n`);
+    // A page that reconnects names the last change it saw and receives what it missed, in order.
+    const last = Number(request.headers["last-event-id"] ?? target.searchParams.get("lastEventId"));
+    if (Number.isInteger(last) && last > 0) {
+      for (const change of store.since(last)) response.write(`id: ${change.id}\nevent: ${change.type}\ndata: ${JSON.stringify({ lane: change.lane ?? null, body: change.body ?? {}, replay: true })}\n\n`);
+    }
     clients.add(response);
-    writeViewer();
-    collector.setActive(true);
+    syncActive();
     request.on("close", () => {
       clients.delete(response);
-      if (!clients.size) collector.setActive(false);
+      syncActive();
     });
+    return;
+  }
+  send(response, 404, { error: "Not found." });
+}
+
+const server = createServer((request, response) => {
+  if (!allowedHosts.has(String(request.headers.host || "").toLowerCase())) {
+    send(response, 403, { error: "This server answers only 127.0.0.1 and localhost." });
+    return;
+  }
+  let target;
+  try { target = new URL(request.url, url); } catch { send(response, 404, { error: "Not found." }); return; }
+  const path = target.pathname;
+  // Browsers mark cross-site requests; nothing on another site may post to this server.
+  if (request.method === "POST" && request.headers["sec-fetch-site"] && !["same-origin", "none"].includes(request.headers["sec-fetch-site"])) {
+    send(response, 403, { error: "Requests from other sites are refused." });
+    return;
+  }
+  const failed = (error) => { try { send(response, 500, { error: error?.message || "Dashboard error." }); } catch {} };
+
+  if (path.startsWith("/lane/")) {
+    if (!laneAuthorized(request)) { send(response, 401, { error: "The lane tools key is missing or out of date; the lane tools reread it from dashboard.json." }); return; }
+    laneRoute(path, request, response, target).catch(failed);
+    return;
+  }
+  if (request.method === "GET" && Object.hasOwn(assets, path)) {
+    const name = assets[path];
+    try {
+      send(response, 200, readFileSync(join(publicDir, name), "utf8"), types[name.slice(name.lastIndexOf("."))] || "text/plain; charset=utf-8");
+    } catch {
+      send(response, 404, { error: "Not found." });
+    }
+    return;
+  }
+  if (request.method === "GET" && path === "/health") {
+    send(response, 200, { service: SERVICE, version, schema: SCHEMA, ...(authorized(request, target) ? { instance } : {}) });
+    return;
+  }
+  if (path.startsWith("/api/") || path === "/events") {
+    if (!authorized(request, target)) { send(response, 401, { error: "Open the dashboard from the address Foreman reports in its briefing." }); return; }
+    pageRoute(path, request, response, target).catch(failed);
     return;
   }
   send(response, 404, { error: "Not found." });
@@ -429,7 +1072,7 @@ const server = createServer((request, response) => {
 
 function writeInfo() {
   const temporary = `${infoFile}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ url, page, instance, pid: process.pid, version, startedAt }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(temporary, `${JSON.stringify({ url, page, laneKey: String(laneKey), instance, pid: process.pid, version, startedAt }, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporary, infoFile);
 }
 
@@ -440,6 +1083,27 @@ function removeInfo() {
   } catch {}
 }
 
+// The phone lane's start point. When dashboard/phone.mjs is installed, its startPhoneListener receives the store,
+// the page state, a subscription to store changes, the PC decision path with source "phone" (an optional device names
+// the paired phone on the decision record) and changed(), which pushes a state broadcast to open pages after a start,
+// stop or expiry. It may return { stop(), footer() }; footer() fills the sidebar footer's phone slot. Without the file
+// there is no phone access.
+async function startPhone() {
+  const file = join(here, "phone.mjs");
+  if (!existsSync(file)) return;
+  try {
+    const module = await import(pathToFileURL(file).href);
+    if (typeof module.startPhoneListener !== "function") return;
+    const subscribe = (listener) => { changeListeners.add(listener); return () => changeListeners.delete(listener); };
+    const decide = (input) => store.decide({ ...input, source: "phone" });
+    const changed = () => broadcast("state");
+    phone = (await module.startPhoneListener({ store, state: pageState, subscribe, decide, changed, log })) ?? null;
+    broadcast("state");
+  } catch (error) {
+    log(`The phone listener did not start: ${error.message}`);
+  }
+}
+
 server.on("error", (error) => {
   if (error.code === "EADDRINUSE") log(`Port ${port} is already in use; the dashboard did not start.`);
   else log(`The dashboard server failed: ${error.message}`);
@@ -447,21 +1111,26 @@ server.on("error", (error) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
+  // No lane tools are connected to a server that just started; they reconnect within one beat.
+  store.restarted();
   writeInfo();
   scan();
   setInterval(scan, 1000);
   setInterval(() => {
-    for (const response of clients) response.write(": keep-alive\n\n");
-    writeViewer();
+    // A named event, unlike a comment, reaches the page, which reconnects when these stop arriving.
+    for (const response of clients) response.write("event: ping\ndata: {}\n\n");
   }, 15000);
   log(`Foreman dashboard ${version} listening at ${url}, reading ${statusDir}`);
+  startPhone();
 });
 
 function stop(signal) {
   log(`Stopping on ${signal}.`);
   removeInfo();
   for (const response of clients) response.end();
+  try { phone?.stop?.(); } catch {}
   server.close();
+  try { store.close(); } catch {}
   process.exit(0);
 }
 

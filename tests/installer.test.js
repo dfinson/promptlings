@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { discoverAgents, packageRoot, prDescriptionRule, prRuleStart, readSideRule, skillFiles, stageRulesync, withTargets } from "../lib/content.js";
-import { publish } from "../lib/publish.js";
+import { laneHarnesses, publish, registerLaneTools } from "../lib/publish.js";
 import { experienceAgent, parseArgs, phases, reviewAgents } from "../lib/options.js";
 import { dpkgInstalled, externalSkillSources, listedNames, mergeSkillLocks, npmMissing, pendingSkillSources, regString, skillSourceInstalled, skillsAddConcurrent, verifyExperience, windowsPackageIds } from "../lib/tools.js";
 import { pins } from "../lib/pins.js";
@@ -738,6 +738,18 @@ test("pinned publishers resolve to runnable entry points", async () => {
   const { agents, detectGlobalAgents } = await import("add-mcp");
   assert.equal(typeof detectGlobalAgents, "function");
   assert.ok(Object.values(agents).every((agent) => Array.isArray(agent.supportedTransports)));
+  for (const agent of laneHarnesses) assert.ok(agents[agent]?.supportedTransports.includes("stdio"), agent);
+});
+
+test("lane tools register only in the harnesses Foreman starts lanes in", async (t) => {
+  const calls = [];
+  t.mock.method(console, "warn", () => {});
+  await registerLaneTools((args) => calls.push(args), "lane-tools.mjs",
+    async () => ["vscode", "cline", "claude-desktop", "hermes", "github-copilot-cli", "claude-code"]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].filter((_, index) => calls[0][index - 1] === "-a"), ["github-copilot-cli", "claude-code"]);
+  await registerLaneTools((args) => calls.push(args), "lane-tools.mjs", async () => ["vscode", "hermes"]);
+  assert.equal(calls.length, 1);
 });
 
 test("publish writes staged agents, skills and the PR rule into an isolated home", (t) => {

@@ -20,11 +20,14 @@ import { SourceError, backoffMs, firstLine, unique } from "./providers/common.mj
 const base = join(homedir(), ".promptlings", "foreman");
 const cacheDir = join(base, "cache");
 const sessionDir = join(homedir(), ".copilot", "session-state");
+const claudeDir = join(homedir(), ".claude", "projects");
 const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const MIN = 60_000;
 const EVERY = { lanes: 0.5, codeHost: 3, merged: 10, deploys: 5, tracker: 5 };
 const REFRESH_GAP = 20_000;
 const TAIL = 64 * 1024;
+const TAIL_MAX = 16 * 1024 * 1024;
+const BIG_LINE = 16 * 1024;
 
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -109,6 +112,195 @@ function readActivity(dir) {
   }
 }
 
+// ---------- what a lane's own session history says, for its decision rules ----------
+
+// The last bytes of a file as whole lines, or null when it cannot be read.
+// Screenshots and other binary assets are single lines of hundreds of kilobytes, so the window doubles until it holds TAIL bytes of ordinary events,
+// or reaches the start of the file or TAIL_MAX, so that a prompt or turn before such a line is still read.
+export function tailLines(path) {
+  let fd;
+  try {
+    fd = openSync(path, "r");
+    const { size } = fstatSync(fd);
+    let length = Math.min(size, TAIL);
+    for (;;) {
+      const buffer = Buffer.alloc(length);
+      readSync(fd, buffer, 0, length, size - length);
+      const lines = buffer.toString("utf8").split("\n");
+      if (length < size) lines.shift();
+      const ordinary = lines.reduce((sum, line) => sum + (line.length < BIG_LINE ? line.length + 1 : 0), 0);
+      if (length >= size || length >= TAIL_MAX || ordinary >= TAIL / 2) return lines;
+      length = Math.min(size, length * 2, TAIL_MAX);
+    }
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch {}
+  }
+}
+
+function parseLines(lines) {
+  const out = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    try { out.push(JSON.parse(line)); } catch {}
+  }
+  return out;
+}
+
+// Copilot CLI: assistant.turn_start opens a turn. assistant.turn_end ends one model call, so it is a stop only when that call asked for no tool,
+// no background subagent is still working and no permission prompt is open. session.idle or abort ends the turn unless a subagent still works.
+// Events from inside a subagent carry an agentId or a parentToolCallId and say nothing about the lane's own turn, except that a subagent
+// the lane started is working: one resumed after subagent.completed (write_agent) keeps or reopens the lane's turn until its agentStop hook
+// or its agent_idle notification.
+// Work by the lane or any of its subagents: a lane that is still doing this is not Stalled, whenever it last reported.
+const WORK_PREFIX = /^(assistant|tool|subagent)\./;
+const laterThan = (at, than) => Number.isFinite(Date.parse(at)) && !(Date.parse(than) >= Date.parse(at));
+const CHILD_WORK = new Set(["assistant.turn_start", "assistant.message", "tool.execution_start"]);
+
+// A message that is only JSON values, such as tool replies echoed back, is not what the lane said.
+function jsonOnly(content) {
+  const lines = content.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => {
+    if (!/^[[{]/.test(line)) return false;
+    try { return typeof JSON.parse(line) === "object"; } catch { return false; }
+  });
+}
+
+export function copilotFacts(events) {
+  let turnSeen = false;
+  let open = false;
+  let endedAt = null;
+  let lastMessage = null;
+  let askedForTool = false;
+  const subagents = new Set();
+  const tasks = new Map();
+  const started = [];
+  const agents = new Map();
+  const permissions = new Map();
+  let activeAt = null;
+  // When the lane's own agent last ended its turn, even while a subagent keeps the session busy: a decision cannot reach it until it waits again.
+  let mainEndedAt = null;
+  const ends = (event) => { open = false; endedAt = event.timestamp ?? endedAt; };
+  for (const event of events) {
+    const data = event.data ?? {};
+    if (WORK_PREFIX.test(event.type ?? "") && laterThan(event.timestamp, activeAt)) activeAt = event.timestamp;
+    if (event.type === "tool.execution_start" && data.toolName === "task" && data.toolCallId) tasks.set(data.toolCallId, data.arguments ?? {});
+    if (event.type === "subagent.started") {
+      if (data.toolCallId) {
+        subagents.add(data.toolCallId);
+        const task = tasks.get(data.toolCallId) ?? {};
+        started.push({ id: data.toolCallId, at: event.timestamp ?? null, who: data.agentDisplayName || data.agentName || task.agent_type || null, what: task.description || task.name || null });
+      }
+      continue;
+    }
+    if (event.type === "subagent.completed" || event.type === "subagent.failed") { subagents.delete(data.toolCallId); continue; }
+    if (event.type === "system.notification" && data.kind?.type === "agent_idle" && agents.has(data.kind.agentId)) { subagents.delete(agents.get(data.kind.agentId)); continue; }
+    // A prompt holds the lane whichever agent asked, so a subagent's prompt is recorded the same way as the lane's own.
+    if (event.type === "permission.requested") {
+      const request = data.permissionRequest ?? {};
+      permissions.set(data.requestId ?? request.toolCallId ?? String(permissions.size), { at: event.timestamp ?? null, kind: request.kind ?? null, intention: request.intention ?? null });
+    } else if (event.type === "permission.completed") permissions.delete(data.requestId ?? data.permissionRequest?.toolCallId ?? data.toolCallId);
+    if (event.agentId || data.parentToolCallId) {
+      const owner = data.parentToolCallId ?? agents.get(event.agentId);
+      if (event.agentId && owner) agents.set(event.agentId, owner);
+      if (owner && started.some((entry) => entry.id === owner)) {
+        if (event.type === "hook.end" && data.hookType === "agentStop") subagents.delete(owner);
+        else if (CHILD_WORK.has(event.type) && !subagents.has(owner)) {
+          subagents.add(owner);
+          if (turnSeen && !open) { open = true; endedAt = null; }
+        }
+      }
+      continue;
+    }
+    if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; mainEndedAt = null; }
+    else if (event.type === "assistant.message") {
+      const content = String(data.content ?? "").trim();
+      if (content && !jsonOnly(content)) lastMessage = content.slice(0, 600);
+      askedForTool = Array.isArray(data.toolRequests) && data.toolRequests.length > 0;
+    } else if (event.type === "assistant.turn_end") {
+      if (!askedForTool && !permissions.size) mainEndedAt = event.timestamp ?? mainEndedAt;
+      if ((open || turnSeen) && !askedForTool && !subagents.size && !permissions.size) ends(event);
+    } else if (event.type === "session.idle" || event.type === "abort") {
+      if (event.type === "abort") permissions.clear();
+      mainEndedAt = event.timestamp ?? mainEndedAt;
+      if ((open || turnSeen) && !subagents.size) ends(event);
+    }
+  }
+  const permission = permissions.size ? [...permissions.values()].at(-1) : null;
+  return { turnSeen, turnEndedAt: open || permission ? null : endedAt, mainTurnEndedAt: permission ? null : mainEndedAt, lastMessage, permission, subagents: started, activeAt };
+}
+
+const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();
+
+// Claude Code: a user prompt opens a turn; an assistant reply that stops on end_turn or stop_sequence, or a turn_duration record, ends it.
+function claudeFacts(events) {
+  let turnSeen = false;
+  let open = false;
+  let endedAt = null;
+  let lastMessage = null;
+  const subagents = [];
+  let activeAt = null;
+  for (const event of events) {
+    if (["assistant", "user"].includes(event.type) && laterThan(event.timestamp, activeAt)) activeAt = event.timestamp;
+    if (event.type === "assistant" && Array.isArray(event.message?.content)) {
+      for (const part of event.message.content) {
+        if (part?.type === "tool_use" && ["Task", "Agent"].includes(part.name) && part.id) subagents.push({ id: part.id, at: event.timestamp ?? null, who: part.input?.subagent_type ?? null, what: part.input?.description ?? null });
+      }
+    }
+    if (event.type === "user" && !event.isMeta && !(Array.isArray(event.message?.content) && event.message.content.every((part) => part?.type === "tool_result"))) {
+      turnSeen = true; open = true; endedAt = null;
+    } else if (event.type === "assistant") {
+      turnSeen = true;
+      const text = claudeText(event.message);
+      if (text && !jsonOnly(text)) lastMessage = text.slice(0, 600);
+      if (["end_turn", "stop_sequence"].includes(event.message?.stop_reason)) { open = false; endedAt = event.timestamp ?? endedAt; }
+    } else if (event.type === "system" && event.subtype === "turn_duration") {
+      open = false; endedAt = event.timestamp ?? endedAt;
+    }
+  }
+  return { turnSeen, turnEndedAt: open ? null : endedAt, mainTurnEndedAt: open ? null : endedAt, lastMessage, subagents, activeAt };
+}
+
+const claudeFiles = new Map();
+function claudeFile(sessionId) {
+  if (!/^[0-9a-f-]{8,64}$/i.test(sessionId)) return null;
+  const known = claudeFiles.get(sessionId);
+  if (known && existsSync(known)) return known;
+  try {
+    for (const project of readdirSync(claudeDir)) {
+      const path = join(claudeDir, project, `${sessionId}.jsonl`);
+      if (existsSync(path)) { claudeFiles.set(sessionId, path); return path; }
+    }
+  } catch {}
+  return null;
+}
+
+// Session histories this process has read, so a history that disappears afterwards reads as gone.
+const seenHistories = new Set();
+
+// What the lane's session history says: whether a turn ran, when the last one ended and its last words.
+// Returns { gone: true } once a history that was read is no longer there, and null when there is nothing to read yet.
+export function sessionFacts(lane) {
+  const id = String(lane?.sessionId ?? "");
+  if (!id) return null;
+  const harness = String(lane?.harness ?? "").toLowerCase();
+  let path = null;
+  if (harness.includes("claude")) path = claudeFile(id);
+  else if (/^[0-9a-f-]{8,64}$/i.test(id)) {
+    const direct = join(sessionDir, id);
+    const dir = existsSync(direct) ? direct : sessionDirFor(id);
+    path = dir ? join(dir, "events.jsonl") : null;
+  }
+  const key = `${harness}:${id}`;
+  if (!path || !existsSync(path)) return seenHistories.has(key) ? { gone: true } : null;
+  const lines = tailLines(path);
+  if (!lines) return null;
+  seenHistories.add(key);
+  const events = parseLines(lines);
+  return harness.includes("claude") ? claudeFacts(events) : copilotFacts(events);
+}
+
 function readLanes(file) {
   const lanes = {};
   for (const lane of Array.isArray(file?.lanes) ? file.lanes : []) {
@@ -139,7 +331,7 @@ function readLanes(file) {
 
 // ---------- tracker shapes for GitHub issues ----------
 
-function issueToWorkItem(issue, me) {
+export function issueToWorkItem(issue, me) {
   const assignee = issue.assignees?.nodes?.[0];
   const closed = issue.state === "CLOSED";
   return {
@@ -155,6 +347,8 @@ function issueToWorkItem(issue, me) {
     mine: Boolean(me && issue.assignees?.nodes?.some((entry) => entry.login.toLowerCase() === me.toLowerCase())),
     iteration: issue.milestone?.title,
     tags: (issue.labels?.nodes ?? []).map((label) => label.name),
+    parent: issue.parent?.number ? String(issue.parent.number) : undefined,
+    parentTitle: issue.parent?.title,
     changedAt: issue.updatedAt,
     links: [],
     read: iso(),
@@ -441,7 +635,8 @@ function derive({ config, me, raw, file, lanes }) {
 
 // ---------- the collector ----------
 
-export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
+// extraRefs(key) names the branches and pull request numbers of the lanes the store knows, so their pull requests are read too.
+export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs = () => ({}) } = {}) {
   const repos = new Map();
   let active = false;
   let timer = null;
@@ -476,7 +671,7 @@ export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
     const { codeHost, tracker, deploys, team, origin } = config;
     return {
       codeHost: codeHost ? { provider: codeHost.provider, host: codeHost.host, owner: codeHost.owner, name: codeHost.name, main: codeHost.main, requiredApprovals: codeHost.requiredApprovals } : null,
-      tracker: tracker ? { provider: tracker.provider, org: tracker.org, project: tracker.project, team: tracker.team, areaPath: tracker.areaPath } : null,
+      tracker: tracker ? { provider: tracker.provider, org: tracker.org, project: tracker.project, title: tracker.title, team: tracker.team, areaPath: tracker.areaPath } : null,
       trackerOff: Boolean(config.trackerOff),
       deploys: { environments: (deploys?.environments ?? []).map((environment) => ({ name: environment.name, workflows: environment.workflows, job: environment.job, url: environment.url })) },
       team: { name: team?.name, members: (team?.members ?? []).map((member) => ({ name: member.name, login: member.login, email: member.email })) },
@@ -563,11 +758,13 @@ export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
       const me = await meFor(repo);
       await repoInfo(repo);
       const lanes = Object.values(repo.lanes ?? {});
+      let extra = {};
+      try { extra = extraRefs(repo.key) ?? {}; } catch {}
       const result = await clientsFor(repo).github.openChangeRequests({
         me,
         team: teamLogins(repo, me),
-        branches: unique(lanes.flatMap((lane) => [lane.branch, lane.session?.branch])),
-        numbers: unique(lanes.flatMap((lane) => lane.changeRequests)).map(Number),
+        branches: unique([...lanes.flatMap((lane) => [lane.branch, lane.session?.branch]), ...(extra.branches ?? [])]),
+        numbers: unique([...lanes.flatMap((lane) => lane.changeRequests), ...(extra.numbers ?? [])]).map(Number).filter((number) => Number.isInteger(number) && number > 0),
         required: requiredFor(repo),
         main: mainFor(repo),
       });
@@ -761,18 +958,39 @@ export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
     return { ok: true };
   }
 
+  // Session activity is read every second, so a lane's intent, tool and last message reach the page within 2 seconds.
+  // The event log tails are cached by size and time, so an unchanged session costs one stat.
+  function pulse() {
+    for (const repo of repos.values()) {
+      if (!repo.file || repo.running.has("lanes")) continue;
+      let lanes;
+      try { lanes = readLanes(repo.file); } catch { continue; }
+      const signature = JSON.stringify(Object.entries(lanes).map(([id, lane]) => [id, lane.session, lane.activity && { ...lane.activity, read: undefined }]));
+      if (signature === repo.pulseSignature) continue;
+      const first = repo.pulseSignature === undefined;
+      repo.pulseSignature = signature;
+      if (first && repo.lanes) continue;
+      repo.lanes = lanes;
+      rebuild(repo, false);
+    }
+  }
+
   // Reads happen only while a page is open.
+  let pulseTimer = null;
   function setActive(value) {
     if (value === active) return;
     active = value;
     if (active) {
       timer = setInterval(() => tick().catch((error) => log(`Dashboard collection failed: ${error.message}`)), 5000);
+      pulseTimer = setInterval(pulse, 1000);
       tick().catch((error) => log(`Dashboard collection failed: ${error.message}`));
     } else if (timer) {
       clearInterval(timer);
+      clearInterval(pulseTimer);
       timer = null;
+      pulseTimer = null;
     }
   }
 
-  return { update, forget, get, refresh, setActive };
+  return { update, forget, get, refresh, setActive, sessionFacts };
 }

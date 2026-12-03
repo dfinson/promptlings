@@ -2,10 +2,10 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const S = {
-    data: null, view: null, lane: null, detail: null, talk: {}, offline: false,
+    data: null, view: null, lane: null, detail: null, offline: false,
     doneOpen: {}, earlier: {}, req: {}, dref: {}, lastNeeds: null, lastNeedsView: null,
     hover: null, order: {}, deferred: false, opener: null, hash: null, locked: false,
-    page: "focus", sel: {}, pending: null, sort: {}, filter: {}, more: {},
+    page: "board", sel: {}, pending: null, sort: {}, filter: {}, more: {}, announced: null, drawer: null, specOpen: false, drafts: {},
   };
   // The page key arrives once in the address Foreman reports; this origin's storage keeps it.
   const pageKey = (() => {
@@ -58,11 +58,31 @@
     busy: ["working", "\u25cf", "wait"], waiting: ["waiting for input", "!", "bad"], idle: ["idle", "\u25cb", "off"],
     stopped: ["stopped", "\u2013", "off"], ended: ["ended", "\u2013", "off"],
   };
-  const VIEWS = [
-    ["focus", "Focus"], ["lanes", "Lanes"], ["crs", "Change requests"], ["items", "Work items"], ["deploys", "Deploys"],
-    ["team", "Team"], ["nudges", "Nudges"], ["update", "Daily update"], ["connections", "Connections"], ["activity", "Activity"],
+  // The sidebar's four groups. Every view is reached from here.
+  const NAV = [
+    ["Lanes", [["board", "Board"], ["inbox", "Inbox"], ["focus", "Focus"]]],
+    ["Delivery", [["crs", "Change requests"], ["deploys", "Deploys"], ["spend", "Spend"]]],
+    ["Team", [["team", "Team"], ["nudges", "Nudges"], ["update", "Daily update"]]],
+    ["Setup", [["connections", "Connections"], ["activity", "Activity"], ["phone", "Phone access"]]],
   ];
+  const VIEWS = NAV.flatMap((g) => g[1]);
   const PAGES = new Set(VIEWS.map((v) => v[0]));
+  // Addresses saved before the Board name the Lanes and Work items tabs, which the Board replaces.
+  const LEGACY_PAGES = { lanes: "board", items: "board" };
+  const pageOf = (k) => (PAGES.has(k) ? k : LEGACY_PAGES[k] || "board");
+  // Pages read from the lane store, which need no status file.
+  const STORE_PAGES = new Set(["board", "inbox", "spend", "phone"]);
+  const PHASES = ["Specify", "Review spec", "Implement", "Spar", "PR open", "Done"];
+  // [symbol, tone] for each attention category. The word comes with the lane, so no state is colour alone.
+  const ATTENTION = {
+    authorization: ["!", "bad"], judgment: ["?", "bad"], outside: ["!", "bad"], recovering: ["\u21bb", "wait"],
+    dependency: ["\u2026", "off"], moving: ["\u25b6", "ok"], done: ["\u2713", "ok"],
+  };
+  const NEEDS_YOU = new Set(["authorization", "judgment", "outside"]);
+  const HOSTS = { "copilot-app": "Copilot app", "copilot-cli": "Copilot CLI", "claude-code": "Claude Code", unknown: "Unknown host" };
+  const hostName = (k) => HOSTS[k] || human(k) || "Unknown host";
+  const GROUP_BY = [["none", "None"], ["repo", "Repository"], ["project", "Tracker project"], ["parent", "Parent work item"]];
+  const INBOX_GROUPS = [["authorization", "Needs your authorization"], ["judgment", "Needs your judgment"], ["outside", "Needs action outside the session"]];
   const COLUMNS = [["todo", "To do"], ["doing", "Doing"], ["testing", "Testing"], ["accepting", "Accepting"], ["blocked", "Blocked"], ["done", "Done"]];
   const PREVIEW_STATES = {
     ready: "Ready", "not-configured": "Not configured", "lane-busy": "Lane busy", "start-failed": "Start failed",
@@ -78,15 +98,16 @@
     verify: { label: "Verify on the environment", writes: "Starts a lane that checks the item on the test environment, creating test data and removing it afterwards.", never: "Never deploys, and never moves the item without a separate confirmation." },
     "daily-update": { label: "Write my update", writes: "Writes a draft of your daily update to your private Foreman storage.", never: "Posts nothing and sends nothing to anyone." },
     connect: { label: "Set up connections", writes: "Asks Foreman to set up or repair this repository's connections (code host, tracker, deploys and team). Foreman writes the settings to its own profile for this repository.", never: "Stores no credentials, and this page posts no settings." },
-    refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to run one poll now, reading its lanes, checkpoints and observers.", never: "Changes nothing in any source." },
+    refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to refresh now, reading its lanes, checkpoints and observers.", never: "Changes nothing in any source." },
     "refresh-lane": { label: "Refresh lane", writes: "Asks Foreman to read this lane again now.", never: "Changes nothing in the lane." },
     "recover-lane": { label: "Recover lane", writes: "Asks Foreman to recover this lane's session, or to report why it cannot.", never: "A restart or other destructive step comes back to you as a decision." },
     "launch-lane": { label: "Launch lane", writes: "Asks Foreman to start this prepared lane with its recorded agent and inputs.", never: "Assigns Foreman to no work lane." },
     "review-new-head": { label: "Review new head", writes: "Asks Foreman to start a new review pass for the current head and retire the superseded one.", never: "Posts no review, comment or approval." },
     "recheck-environment": { label: "Recheck", writes: "Asks Foreman to run the readiness checks again.", never: "A needed restart is still your decision." },
     "remove-worktree": { label: "Remove worktree", writes: "Asks Foreman to remove this one worktree after checking it is inside the review folder and unused.", never: "Removes nothing else." },
+    "resume-lane": { label: "Open in session", writes: "Asks Foreman to bring this lane's session to the front, or to resume it in the same session if it has ended.", never: "Starts no second session for the lane and sends nothing to it." },
   };
-  const TRIGGERS = { briefing: "briefing", poll: "poll", request: "your request", oversight: "lane state change" };
+  const TRIGGERS = { briefing: "briefing", wait: "lane tools", request: "your request", oversight: "lane state change" };
   const REMOVABLE = new Set(["superseded head", "PR merged, removable", "PR closed, removable"]);
   const CHECKPOINT_SECTIONS = [["next", "Next action"], ["blockers", "Blockers"], ["remaining", "Remaining work"], ["decisions", "Decisions"], ["verification", "Verification"]];
 
@@ -108,6 +129,8 @@
     }
     return el;
   }
+  // replaceChildren and append stringify anything that is not a Node, so lists built with conditional parts go through this, as h()'s kids do.
+  const nodes = (...xs) => xs.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false && x !== "");
   const str = (v) => (typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const arr = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -120,6 +143,14 @@
   const shortSha = (v) => str(v).slice(0, 7);
   const shaEq = (a, b) => { const x = low(a), y = low(b); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
   const clip = (s, n) => { const t = str(s); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}\u2026` : t; };
+  const isJson = (x) => { try { JSON.parse(x); return true; } catch { return false; } };
+  // A lane's own words as plain text: Markdown emphasis and code marks dropped, and a message made only of raw tool replies summarized.
+  function plain(s) {
+    const t = str(s).trim();
+    const lines = t.split(/\r?\n/).map((x) => x.trim().replace(/^(?:\d+[.)]|[-*])\s+/, "").replace(/^`+|`+$/g, "").trim()).filter(Boolean);
+    if (lines.length && lines.every((x) => /^[[{]/.test(x) && isJson(x))) return `Ended with ${plural(lines.length, "raw tool reply", "raw tool replies")} and no message`;
+    return t.replace(/(\*\*|__)(\S(?:.*?\S)?)\1/g, "$2").replace(/`([^`\n]*)`/g, "$1");
+  }
   function safeUrl(url) {
     if (typeof url !== "string") return null;
     try { const u = new URL(url); return u.protocol === "http:" || u.protocol === "https:" ? u.href : null; } catch { return null; }
@@ -372,7 +403,7 @@
   const shotsOf = (lane) => arr(obj(obj(lane.observation)?.preview)?.screenshots).filter((s) => /^[A-Za-z0-9._-]{1,120}$/.test(str(s.id)));
   function observationParts(repo, lane) {
     const ob = obj(lane.observation);
-    if (!ob) return [empty("No observation yet. Foreman's observers read active lanes in the background while Foreman polls.")];
+    if (!ob) return [empty("No observation yet. Foreman's observers read active lanes in the background while Foreman runs.")];
     const st = OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?", "off"];
     const out = [];
     out.push(h("p", { class: "small text-secondary mb-2" }, "Written by a background observer. It sits beside the note and checkpoint and never marks a lane done."));
@@ -423,23 +454,12 @@
   }
   const needKey = (repo, item) => `${repo}|${str(item.kind)}|${str(item.lane)}|${str(item.title)}`;
 
-  // Staleness and polling of Foreman's own refresh (lanes, observers); the collector keeps its own times per source.
-  function pollingText(p, short) {
-    const state = obj(p) ? p.state : null;
-    if (state === "polling") return `${short ? "polls" : "Foreman polls"} every ${num(p.everyMin) ?? "?"} min`;
-    if (state === "viewing") return `${short ? "polls" : "Foreman polls"} every ${num(p.everyMin) ?? "?"} min while you view`;
-    if (state === "host-cannot-schedule") return "not polling on this host";
-    if (state === "no-active-lanes") return "not polling: no active lanes";
-    if (state === "existing-schedule") return "not polling: this session already has a schedule";
-    return "polling state not recorded";
-  }
+  // Staleness of Foreman's own refresh (lanes, observers); the collector keeps its own times per source.
   function staleness(file) {
     const refresh = obj(file.refresh) || {};
     const at = parse(refresh.at) ?? parse(obj(file.briefing) && file.briefing.at);
     if (at === null) return null;
-    const p = obj(refresh.polling);
-    const every = p && (p.state === "polling" || p.state === "viewing") ? num(p.everyMin) : null;
-    const limit = every && every > 0 ? 3 * every * 60000 : 2 * 3600000;
+    const limit = 2 * 3600000;
     const span = Date.now() - at;
     return span > limit ? { at, age: span } : null;
   }
@@ -458,9 +478,9 @@
     return out;
   }
 
-  // Requests to Foreman, through the bridge in its session.
-  const talkOn = (repo) => !!(S.talk[repo] && S.talk[repo].connected);
-  const NOT_RUNNING = "Foreman is not running for this repository, so requests cannot be sent. Start Foreman in a session for this repository.";
+  // Requests to Foreman go into the dashboard's queue; Foreman takes them from its wait on the lane tools.
+  const foremanOn = () => !!obj(obj(S.data && S.data.footer) && S.data.footer.foreman) && !!S.data.footer.foreman.online;
+  const OFFLINE = "The dashboard is offline, so nothing can be queued.";
   const reqKey = (body) => [body.request, body.repo, body.lane || "", body.path || "", (body.targets || []).join(","), body.target || ""].join("|");
   function reqState(body) {
     const st = S.req[reqKey(body)];
@@ -468,19 +488,18 @@
     if (st.until && st.until <= Date.now()) { delete S.req[reqKey(body)]; return null; }
     return st;
   }
-  // Why a request cannot be sent now, or null: the bridge first, then the record's own eligibility.
+  // Why a request cannot be sent now, or null: the dashboard first, then the record's own eligibility.
   function offReason(body, notEligible) {
-    if (!talkOn(body.repo)) return NOT_RUNNING;
+    if (S.offline) return OFFLINE;
     return notEligible || null;
   }
   // A request button. Every request opens a confirmation first; a disabled one shows why.
   function reqButton(label, body, opts) {
     const o = opts || {};
-    if (!S.talk[body.repo] && !o.always) return null;
     const off = o.off !== undefined ? o.off : offReason(body, o.notEligible);
     const st = reqState(body);
     const busy = st && st.until;
-    const why = off === NOT_RUNNING ? "Foreman is not running" : off;
+    const why = off === OFFLINE ? "The dashboard is offline" : off;
     return h("span", { class: `d-inline-flex flex-wrap align-items-center gap-2${o.wrapClass ? ` ${o.wrapClass}` : ""}` },
       h("button", {
         type: "button", class: `btn btn-sm${o.primary ? " btn-primary" : ""}`, "data-key": `req:${reqKey(body)}`, disabled: !!busy || !!off,
@@ -496,11 +515,11 @@
     S.pending = { body, label };
     $("confirm-title").textContent = `${label}${n > 1 && !/ for \d+$/.test(label) ? ` for ${n}` : ""}?`;
     const names = (items || []).filter(Boolean);
-    $("confirm-body").replaceChildren(
+    $("confirm-body").replaceChildren(...nodes(
       names.length ? h("ul", { class: "mb-3" }, names.map((t) => h("li", null, t))) : null,
       body.text && body.request !== "ask" ? h("p", { class: "mb-2" }, h("strong", null, "Your note: "), body.text) : null,
       h("p", { class: "mb-2" }, h("strong", null, "Writes: "), v.writes),
-      h("p", { class: "mb-0" }, h("strong", null, "Never: "), v.never));
+      h("p", { class: "mb-0" }, h("strong", null, "Never: "), v.never)));
     $("confirm-go").textContent = label;
     S.confirmFrom = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key || null : null;
     if (window.tabler && window.tabler.Modal) window.tabler.Modal.getOrCreateInstance($("confirm")).show();
@@ -542,17 +561,16 @@
     }, h("span", { "aria-hidden": "true" }, "\u2398 "), label || "Copy");
   }
   async function send(body) {
-    const talk = S.talk[body.repo];
     const key = reqKey(body);
-    if (!talk || !talk.connected || reqState(body)?.until) return false;
+    if (S.offline || reqState(body)?.until) return false;
     const hold = body.request === "refresh" ? 20000 : 15000;
-    S.req[key] = { kind: "sending", text: "Sending to Foreman", until: Date.now() + hold };
+    S.req[key] = { kind: "sending", text: "Queuing for Foreman", until: Date.now() + hold };
     render();
     let response = null, json = {};
     try {
-      response = await fetch(`http://127.0.0.1:${talk.port}/request`, {
+      response = await fetch("/api/request", {
         method: "POST", cache: "no-store",
-        headers: { "content-type": "application/json", "x-foreman-token": talk.token },
+        headers: { "content-type": "application/json", "x-foreman-key": pageKey },
         body: JSON.stringify(body),
       });
       try { json = await response.json(); } catch {}
@@ -561,26 +579,23 @@
     }
     let ok = false;
     if (!response) {
-      S.req[key] = { kind: "error", text: "Could not reach the Foreman session" };
-      loadTalk(body.repo);
+      S.req[key] = { kind: "error", text: "Could not reach the dashboard" };
     } else if (response.status === 200) {
       const at = parse(json.at) ?? Date.now();
-      S.req[key] = { kind: "sent", text: `Sent to Foreman ${hm(new Date(at))}`, until: Date.now() + hold };
+      const words = json.repeated ? "Already queued" : json.foreman ? "Queued for Foreman" : "Queued; Foreman is offline and takes it when it next checks in,";
+      S.req[key] = { kind: "sent", text: `${words} ${hm(new Date(at))}`, until: Date.now() + hold };
       ok = true;
-    } else if (response.status === 202) {
-      S.req[key] = { kind: "waiting", text: "Waiting for Foreman to finish its current step", until: Date.now() + hold };
-      ok = true;
-    } else if (response.status === 409) {
-      S.req[key] = { kind: "error", text: "The Foreman session for this repository is no longer running Foreman" };
-      loadTalk(body.repo);
+    } else if (response.status === 401) {
+      lock();
+      S.req[key] = { kind: "error", text: "Open the dashboard from the address Foreman gave you" };
     } else if (response.status === 429) {
       const until = Math.max(parse(json.retryAt) ?? 0, Date.now() + 1000);
       S.req[key] = { kind: "held", text: `Sent moments ago. Try again at ${hm(new Date(until))}`, until };
     } else {
-      S.req[key] = { kind: "error", text: str(json.error) || `The Foreman session refused the request (HTTP ${response.status})` };
+      S.req[key] = { kind: "error", text: str(json.error) || `The dashboard refused the request (HTTP ${response.status})` };
     }
     if (ok && (body.targets || body.target)) S.sel = {};
-    if (body.request !== "ask") toast(ok ? `${(VERBS[body.request] || {}).label || "Request"}: ${S.req[key].text}.` : S.req[key].text, ok ? "ok" : "error");
+    toast(ok ? `${(VERBS[body.request] || {}).label || "Request"}: ${S.req[key].text}.` : S.req[key].text, ok ? "ok" : "error");
     if (S.req[key].until) setTimeout(render, S.req[key].until - Date.now() + 50);
     render();
     return ok;
@@ -662,20 +677,21 @@
   }
 
 
+  // The lane store: lanes and Inbox items in the current scope. Lanes with no repository show in every scope.
+  const inScope = (repo, scope) => !scope || scope === "all" || !repo || repo === scope;
+  const storeLanes = (scope = S.view) => arr(S.data?.lanes).filter((l) => inScope(l.repo, scope));
+  const deferredUntil = (i) => parse(i.deferredUntil);
+  const isDeferred = (i) => (deferredUntil(i) ?? 0) > Date.now();
+  const inboxItems = (scope = S.view, deferred = false) => arr(S.data?.inbox).filter((i) => inScope(i.repo, scope) && isDeferred(i) === deferred);
+  // The scope picker counts lanes only, by the same rule as the headline and the Inbox; code-host work has its own tiles.
+  const scopeNeeds = (scope) => laneCounts(reposFor(scope), scope).need;
+
   // Header, sidebar and summary.
   const greeting = () => { const hr = new Date().getHours(); return hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"; };
   const repoView = () => !S.locked && !!S.view && S.view !== "all" && !!fileOf(S.view);
-  function talkReason(repo) {
-    return [`Requests need Foreman running for ${nameOf(entry(repo))} in the Copilot app, or in Copilot CLI with `, h("code", null, "--experimental"), "."];
-  }
   function connLines() {
     if (S.locked || !S.data) return [];
-    const out = [h("div", null, h("span", { class: `dot ${S.offline ? "off" : "on"}`, "aria-hidden": "true" }), S.offline ? "\u00d7 Dashboard server offline" : "\u2713 Live")];
-    if (repoView()) {
-      const on = talkOn(S.view);
-      out.push(h("div", null, h("span", { class: `dot${on ? " on" : ""}`, "aria-hidden": "true" }), on ? "\u2713 Foreman session connected" : "\u2013 No Foreman session found"));
-    }
-    return out;
+    return [h("div", null, h("span", { class: `dot ${S.offline ? "off" : "on"}`, "aria-hidden": "true" }), S.offline ? "\u00d7 Dashboard server offline" : "\u2713 Live")];
   }
   // How many things need you in a repository: Foreman's attention list plus the collector's focus groups.
   function needsCount(view) {
@@ -685,56 +701,48 @@
     return focusGroups(view, file).filter((g) => g.count).reduce((n, g) => n + g.rows.length, 0);
   }
   function renderHeader() {
-    const tabs = $("tabs");
+    // The repository scope sits at the top of the sidebar with how many need you in it.
     const entriesList = sortedEntries();
-    tabs.replaceChildren();
-    if (entriesList.length && !S.locked) {
-      const all = [{ key: "all", label: "All repositories" }, ...entriesList.map((e) => ({ key: e.key, label: nameOf(e), e }))];
-      for (const t of all) {
-        const selected = S.view === t.key;
-        let extra = null;
-        if (t.e && t.e.status !== "ok") extra = h("span", { class: "badge bg-orange text-orange-fg", title: t.e.status === "newer" ? "Needs a newer dashboard" : "Could not be read" }, "!");
-        else {
-          const n = needsCount(t.e ? t.e.key : "all");
-          const red = (t.e ? needs(t.e.file) : entries().flatMap((e) => (e.status === "ok" ? needs(e.file) : []))).some((i) => RED.has(i.kind));
-          if (n) extra = h("span", { class: `badge ${red ? "bg-red text-red-fg" : "bg-blue text-blue-fg"}`, "aria-label": `${n} need you` }, String(n));
-        }
-        tabs.append(h("button", {
-          type: "button", role: "tab", id: `tab-${t.key}`, "aria-selected": selected ? "true" : "false", "aria-controls": "main",
-          tabindex: selected ? "0" : "-1", "data-key": `tab:${t.key}`,
-          class: `nav-link${selected ? " active" : ""}${t.e && isOld(t.e) ? " old" : ""}`,
-          title: t.e && isOld(t.e) ? "No briefing in the last 7 days" : null,
-          onclick: () => selectView(t.key),
-        }, h("span", { class: "tab-name" }, t.label), extra));
-      }
-      $("main").setAttribute("role", "tabpanel");
-      $("main").removeAttribute("aria-label");
-      if (S.view) $("main").setAttribute("aria-labelledby", `tab-${S.view}`);
-    } else {
-      // With no tabs on the page, a tab panel would name a tab that does not exist.
-      $("main").removeAttribute("role");
-      $("main").removeAttribute("aria-labelledby");
-      $("main").setAttribute("aria-label", "Foreman");
+    const showScope = !S.locked && !!S.data && entriesList.length > 0;
+    $("scope-box").hidden = !showScope;
+    if (showScope) {
+      const scope = $("scope");
+      const opts = [["all", "All repositories"], ...entriesList.map((e) => [e.key, nameOf(e) + (e.status !== "ok" ? " (cannot be read)" : "")])];
+      scope.replaceChildren(...opts.map(([k, label]) => {
+        const n = scopeNeeds(k);
+        return h("option", { value: k }, n ? `${label}: ${n} need you` : label);
+      }));
+      scope.value = S.view || "all";
+      const n = scopeNeeds(S.view || "all");
+      setStatus($("scope-needs"), "small text-secondary mt-1", [n ? `${plural(n, "thing needs", "things need")} you here` : "Nothing needs you here"]);
     }
-    $("conn").replaceChildren(...connLines());
-    $("conn-mobile").replaceChildren(...connLines().slice(0, 1));
-    document.querySelector(".side-label").hidden = !tabs.children.length;
+    const inboxN = scopeNeeds("all");
+    $("menu-count").textContent = inboxN ? String(inboxN) : "";
+    $("menu-count").hidden = !inboxN;
+    $("menu-toggle").setAttribute("aria-label", inboxN ? `Menu, ${plural(inboxN, "item", "items")} in the Inbox` : "Menu");
+    $("conn-mobile").replaceChildren(...connLines());
 
     const pre = $("pretitle"), head = $("headline");
     const e = S.view && S.view !== "all" ? entry(S.view) : null;
     if (S.locked || !S.data) { pre.textContent = ""; head.textContent = "Foreman"; }
-    else if (!entries().length) { pre.textContent = greeting(); head.textContent = "No Foreman briefings yet"; }
-    else if (e && e.status !== "ok") { pre.textContent = `${greeting()} \u00b7 ${nameOf(e)}`; head.textContent = e.status === "newer" ? "Needs a newer dashboard" : "Status file could not be read"; }
+    else if (!entries().length && !storeLanes().length) { pre.textContent = greeting(); head.textContent = "No Foreman briefings yet"; }
+    else if (e && e.status !== "ok" && !STORE_PAGES.has(S.page)) { pre.textContent = `${greeting()} \u00b7 ${nameOf(e)}`; head.textContent = e.status === "newer" ? "Needs a newer dashboard" : "Status file could not be read"; }
     else {
-      const count = needsCount(S.view);
-      pre.textContent = `${greeting()} \u00b7 ${S.view === "all" ? "All repositories" : nameOf(e)}`;
-      head.textContent = count ? `${plural(count, "thing needs", "things need")} you` : "Nothing needs you";
+      const { need: decisions, moving } = laneCounts();
+      pre.textContent = `${greeting()} \u00b7 ${!S.view || S.view === "all" ? "All repositories" : nameOf(e)}`;
+      head.textContent = `${decisions ? `${plural(decisions, "decision needs", "decisions need")} you` : "No decisions need you"}, ${plural(moving, "lane", "lanes")} moving on their own`;
     }
-    const total = S.data && !S.locked && S.view ? needsCount(S.view) : 0;
+    const total = S.data && !S.locked ? laneCounts().need : 0;
     document.title = total ? `(${total}) Foreman` : "Foreman";
 
     const fresh = $("freshness");
     fresh.replaceChildren();
+    if (S.data && !S.locked) {
+      const reported = storeLanes().map((l) => parse(l.lastEventAt)).filter((t) => t !== null);
+      const fm = obj(S.data.footer?.foreman) || {};
+      if (reported.length) fresh.append(h("div", null, "Lanes last reported ", h("b", null, ago(Math.max(...reported)))));
+      if (fm.lastChecked) fresh.append(h("div", null, "Foreman last checked in ", h("b", null, when(fm.lastChecked))));
+    }
     const file = repoView() ? fileOf(S.view) : null;
     if (file) {
       const b = obj(file.briefing) || {};
@@ -742,8 +750,7 @@
       const stale = staleness(file);
       fresh.append(h("div", null, "Briefing ", h("b", null, when(b.at) || "unknown"), hostPhrase(b.host)));
       fresh.append(h("div", { class: stale ? "c-yellow" : null }, stale ? "! " : "",
-        "Lanes refreshed ", h("b", null, when(r.at) || "unknown"), r.trigger ? ` (${TRIGGERS[r.trigger] || human(r.trigger)})` : "",
-        `, ${pollingText(r.polling, true)}`));
+        "Lanes refreshed ", h("b", null, when(r.at) || "unknown"), r.trigger ? ` (${TRIGGERS[r.trigger] || human(r.trigger)})` : ""));
       const reads = srcList(S.view).map((s) => parse(s.at)).filter((t) => t !== null);
       if (reads.length) fresh.append(h("div", null, "Sources read ", h("b", null, ago(Math.max(...reads)))));
     } else if (S.view === "all" && !S.locked) {
@@ -766,18 +773,6 @@
     setStatus($("refresh-status"), `small text-md-end mt-1 ${ds && ds.kind === "error" ? "text-danger" : "text-secondary"}`,
       ds && (ds.kind === "error" || ds.kind === "held") ? [ds.kind === "error" ? "\u00d7 " : "\u25cb ", ds.text] : []);
 
-    const on = file ? talkOn(S.view) : false;
-    $("askcard").hidden = !file;
-    if (file) {
-      const as = reqState(askBody(""));
-      const sb = $("ask-send");
-      sb.disabled = !on || !!(as && as.until);
-      sb.textContent = as && as.until ? as.text : "Send";
-      const status = $("ask-status");
-      if (!on) setStatus(status, "small mt-1 text-secondary", talkReason(S.view));
-      else if (as && as.kind === "error") setStatus(status, "small mt-1 text-danger", [str(as.text).replace(/\.?$/, "."), " Your text is kept, so you can send it again."]);
-      else setStatus(status, "small mt-1", []);
-    }
     renderTheme();
   }
   // Status lines are live regions, so they change only when their text does; replacing identical text can be read out again.
@@ -787,8 +782,6 @@
     el.className = cls;
     el.replaceChildren(...next.childNodes);
   }
-  const askBody = (text) => ({ request: "ask", repo: S.view, text });
-  const laneAskBody = (text) => ({ request: "ask", repo: S.view, lane: S.lane, text });
 
   // Theme. The choice is kept in this browser; printing always uses the light palette.
   const savedTheme = () => { try { return localStorage.getItem("foreman-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } };
@@ -802,33 +795,64 @@
     b.setAttribute("aria-label", `Switch to the ${next} theme`);
   }
 
-  function renderKpis() {
-    const box = $("kpis");
-    const repos = S.locked || !S.data ? [] : S.view === "all" ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(S.view) ? [S.view] : [];
-    box.hidden = !repos.length;
-    if (!repos.length) { box.replaceChildren(); return; }
-    let review = 0, blocked = 0, ready = 0, busy = 0, need = 0, act = 0, red = false;
+  const reposFor = (scope) => S.locked || !S.data ? [] : scope === "all" || !scope ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(scope) ? [scope] : [];
+  const fileRepos = () => reposFor(S.view);
+  // Status-file needs for lanes the store does not hold; the Inbox lists them and every count includes them.
+  function fileNeeds(repos) {
+    const held = new Set(arr(S.data?.lanes).map((l) => l.id));
+    const out = [];
+    for (const repo of repos) for (const item of needs(fileOf(repo))) if (!held.has(item.lane)) out.push({ repo, item });
+    return out;
+  }
+  // Lanes that need you and lanes moving, counted once for the scope picker, the headline, the tiles, the badges and the Inbox alike.
+  // The lane store counts first; a status-file lane counts only when the store does not hold it.
+  function laneCounts(repos = fileRepos(), scope = S.view) {
+    const held = new Set(arr(S.data?.lanes).map((l) => l.id));
+    const items = inboxItems(scope);
+    const own = fileNeeds(repos);
+    const need = items.length + own.length;
+    const red = items.some((i) => i.escalated) || own.some((x) => RED.has(x.item.kind));
+    let moving = storeLanes(scope).filter((l) => l.attention?.category === "moving").length;
     for (const repo of repos) {
       const f = fileOf(repo);
-      const g = Object.fromEntries(focusGroups(repo, f).map((x) => [x.key, x.rows.length]));
-      review += g.reviews || 0; blocked += g.blocked || 0; ready += g.ready || 0; busy += g.busy || 0; need += g.lanes || 0; act += g.items || 0;
-      if (needs(f).some((i) => RED.has(i.kind))) red = true;
+      if (!f) continue;
+      moving += arr(f.lanes).filter((l) => !held.has(l.id) && l.state !== "done" && low(activityOf(repo, l)?.state) === "busy").length;
     }
+    return { need, moving, red };
+  }
+
+  function renderKpis() {
+    const box = $("kpis");
+    const repos = fileRepos();
+    box.hidden = !repos.length;
+    if (!repos.length) { box.replaceChildren(); return; }
+    let review = 0, blocked = 0, ready = 0, act = 0;
+    for (const repo of repos) {
+      const g = Object.fromEntries(focusGroups(repo, fileOf(repo)).map((x) => [x.key, x.rows.length]));
+      review += g.reviews || 0; blocked += g.blocked || 0; ready += g.ready || 0; act += g.items || 0;
+    }
+    const { need, moving: busy, red } = laneCounts(repos);
+    // The accessible name is the visible label and number, so speech input can say what it sees.
     const tile = (label, n, color, page) => h("div", { class: "col" }, h("button", {
       type: "button", class: "card kpi h-100 w-100 text-start", "data-key": `kpi:${label}`, disabled: S.view === "all",
-      "aria-label": `${label}: ${n}${S.view === "all" ? "" : ". Show"}`, onclick: () => selectPage(page),
+      title: S.view === "all" ? null : `Show ${label.toLowerCase()}`, onclick: () => selectPage(page),
     }, h("div", { class: "card-body" },
       h("div", { class: "kpi-label" }, label), h("div", { class: `kpi-value ${n ? `c-${color}` : "zero"}` }, String(n)))));
     box.replaceChildren(
       tile("Waiting on your review", review, "blue", "crs"), tile("Your changes blocked", blocked, "red", "crs"),
-      tile("Yours ready to merge", ready, "green", "crs"), tile("Lanes need you", need, red ? "red" : "yellow", "lanes"),
-      tile("Lanes working", busy, "green", "lanes"), tile("Your items to move", act, "blue", "items"));
+      tile("Yours ready to merge", ready, "green", "crs"), tile("Lanes need you", need, red ? "red" : "yellow", "inbox"),
+      tile("Lanes working", busy, "green", "board"), tile("Your items to move", act, "blue", "board"));
   }
   function renderBanners() {
     const out = [];
     const banner = (danger, ...text) => h("div", { class: `alert ${danger ? "alert-danger" : "alert-warning"} mb-3`, role: "status" },
       h("span", { "aria-hidden": "true" }, danger ? "\u00d7 " : "! "), ...text);
     if (S.offline && !S.locked) out.push(banner(true, "The dashboard server stopped responding. This page reconnects on its own, and Foreman starts the server again at its next briefing."));
+    const fm = obj(S.data?.footer?.foreman);
+    if (!S.offline && !S.locked && fm && !fm.online && storeLanes().length) {
+      out.push(banner(false, h("strong", null, "Foreman is offline. "), "Lanes keep reporting here and your decisions still reach them. Tracker moves and lane starts wait until Foreman runs again",
+        fm.lastChecked ? `; it last checked in ${when(fm.lastChecked)}.` : "."));
+    }
     const e = S.view && S.view !== "all" ? entry(S.view) : null;
     if (e && e.status === "error") {
       out.push(banner(true, `The status file for ${e.key} could not be read: ${str(e.error).replace(/\.?$/, ".")} Foreman rewrites it at its next briefing.`));
@@ -836,26 +860,10 @@
       out.push(banner(false, "This status file was written by a newer Foreman. Update Promptlings to read it."));
     } else if (e && e.status === "ok") {
       const file = e.file;
-      if (S.talk[e.key] && !talkOn(e.key)) {
-        const at = parse(obj(file.refresh)?.at) ?? briefAt(e);
-        out.push(banner(false, h("strong", null, "Foreman is not running. "),
-          `Lanes, attention and observers are the last data Foreman wrote${at !== null ? `, at ${when(at)} (${duration(Date.now() - at)} ago)` : ""}. `,
-          `Change requests, work items, deploys and the team are still read live by this dashboard. Actions are turned off until Foreman runs again for ${nameOf(e)}.`));
-      } else {
-        const stale = staleness(file);
-        if (stale) {
-          const p = obj(obj(file.refresh) && file.refresh.polling);
-          const reason = !p ? "" : p.state === "no-active-lanes" ? " Polling stopped: no active lanes."
-            : p.state === "host-cannot-schedule" ? " This host cannot schedule polls."
-            : p.state === "existing-schedule" ? " Polling is off: this session already has a schedule." : "";
-          out.push(banner(false, `Foreman last refreshed its lanes for ${nameOf(e)} at ${when(stale.at)}, ${duration(stale.age)} ago.${reason} Ask Foreman to refresh lanes from the Lanes view.`));
-        }
-      }
+      const stale = staleness(file);
+      if (stale) out.push(banner(false, `Foreman last refreshed its lanes for ${nameOf(e)} at ${when(stale.at)}, ${duration(stale.age)} ago.`));
       const cap = obj(file.capabilities);
-      if (cap && (cap.schedule === false || cap.subagents === false)) {
-        const missing = [cap.schedule === false ? "scheduled polling" : null, cap.subagents === false ? "background observers" : null].filter(Boolean).join(" and ");
-        out.push(banner(false, `This host cannot run ${missing}. ${str(cap.reason)}`.trim()));
-      }
+      if (cap && cap.subagents === false) out.push(banner(false, `This host cannot run background observers. ${str(cap.reason)}`.trim()));
     }
     $("banners").replaceChildren(...out);
   }
@@ -897,7 +905,7 @@
     const v = viewOf(repo);
     const cacheKey = v || file;
     const hit = cacheKey && focusCache.get(cacheKey);
-    if (hit && hit.file === file && hit.talk === talkOn(repo)) return hit.groups;
+    if (hit && hit.file === file) return hit.groups;
     const open = openCrs(repo);
     const items = arr(V(repo).workItems);
     const crRow = (c, verb, notEligible) => ({ id: crNum(c), name: crName(c), url: c.url, verb, notEligible: notEligible || null,
@@ -931,7 +939,7 @@
       { key: "items", title: "Your work items to move along", roles: ["tracker"], rows: acts, count: true },
       { key: "busy", title: "Lanes working now", roles: ["lanes"], rows: busy, info: true, vl },
     ];
-    if (cacheKey) focusCache.set(cacheKey, { file, talk: talkOn(repo), groups });
+    if (cacheKey) focusCache.set(cacheKey, { file, groups });
     return groups;
   }
   function hintChip(w) {
@@ -980,7 +988,7 @@
     const rows = ordered(panel, g.rows, (r) => r.id);
     const eligible = rows.filter((r) => r.verb && !r.notEligible).map((r) => r.id);
     const chosen = (S.sel[selKey] || []).filter((id) => eligible.includes(id));
-    const canSelect = !g.single && talkOn(repo) && eligible.length > 1;
+    const canSelect = !g.single && !S.offline && eligible.length > 1;
     const bulk = [];
     if (!g.single) {
       for (const verb of [...new Set(rows.map((r) => r.verb).filter(Boolean))]) {
@@ -1055,9 +1063,9 @@
     const o = obj(a);
     if (!o) return "";
     const tool = obj(o.tool), intent = obj(o.intent), msg = obj(o.message);
-    if (low(o.state) === "busy" && tool && str(tool.title || tool.name)) return `${str(intent?.text) ? `${str(intent.text)}: ` : ""}${str(tool.title) || str(tool.name)}`;
-    if (str(intent?.text)) return str(intent.text);
-    return str(msg?.text);
+    if (low(o.state) === "busy" && tool && str(tool.title || tool.name)) return plain(`${str(intent?.text) ? `${str(intent.text)}: ` : ""}${str(tool.title) || str(tool.name)}`);
+    if (str(intent?.text)) return plain(intent.text);
+    return str(msg?.text) ? plain(msg.text) : "";
   }
   function activityText(activity) {
     const a = obj(activity);
@@ -1084,7 +1092,7 @@
     const links = obj(lane.links) || {};
     return [...new Set([...ids(vl.workItems), ...ids(links.workItems), str(obj(lane.workItem)?.id)].filter(Boolean))];
   }
-  const laneSummary = (lane) => str(lane.summary) || str(obj(lane.summary)?.text) || str(obj(lane.observation)?.changed) || "";
+  const laneSummary = (lane) => plain(str(lane.summary) || str(obj(lane.summary)?.text) || str(obj(lane.observation)?.changed));
   function laneSignal(repo, lane) {
     for (const n of laneCrs(repo, lane)) {
       const pr = index(repo).prs.get(n) || arr(lane.prs).find((p) => str(p.number) === n);
@@ -1096,55 +1104,6 @@
     return null;
   }
   const laneSort = (a, b) => (STATES[a.state] || ["", 3.5])[1] - (STATES[b.state] || ["", 3.5])[1] || (parse(b.at) ?? 0) - (parse(a.at) ?? 0);
-  function laneRow(repo, file, lane) {
-    const a = activityOf(repo, lane);
-    const crs = laneCrs(repo, lane);
-    const its = laneItems(repo, lane);
-    const ob = obj(lane.observation);
-    const shots = shotsOf(lane).slice(0, 2);
-    const vl = obj(obj(V(repo).lanes)?.[lane.id]) || {};
-    const branch = str(vl.branch) || str(lane.branch) || str(obj(vl.session)?.branch);
-    const key = `lane:${repo}|${lane.id}`;
-    const summary = laneSummary(lane);
-    return h("tr", { class: `lane-row${lane.state === "done" ? " done-lane" : ""}`, onclick: (e) => { if (!e.target.closest("a,button,input,.mk")) openLane(repo, lane.id, key); } },
-      h("td", { class: "w-state" }, stateBadge(lane.state)),
-      h("td", { class: "min-w-0" },
-        h("button", { type: "button", class: "linkish plain row-title text-start", "data-key": key, "aria-haspopup": "dialog", onclick: (e) => { e.stopPropagation(); openLane(repo, lane.id, key); } }, str(lane.title) || lane.id),
-        h("div", { class: "row-meta dotted" },
-          h("span", null, LANE_KINDS[lane.kind] || human(lane.kind) || "Lane"), str(lane.agent) ? h("span", null, str(lane.agent)) : null,
-          lane.lead ? h("span", null, `under ${leadName(file, lane)}`) : null,
-          branch ? h("span", { class: "font-monospace trunc" }, branch) : null),
-        lane.note ? h("div", { class: "row-meta trunc", title: str(lane.note) }, str(lane.note)) : null),
-      h("td", null, h("div", { class: "chips" }, activityChip(a), laneSignal(repo, lane)), activityWords(a) ? h("div", { class: "row-meta trunc", title: activityWords(a) }, activityWords(a)) : null),
-      h("td", null, crs.length ? crs.map((n) => {
-        const pr = index(repo).prs.get(n);
-        return h("div", { class: "chips" }, prChip(repo, n, { title: 28 }), pr && isOpen(pr) ? [ciChip(pr), apprChip(pr), threadChip(pr)] : null);
-      }) : h("span", { class: "text-secondary small" }, "none")),
-      h("td", null, its.length ? h("div", { class: "chips" }, its.map((id) => itemChip(repo, id))) : h("span", { class: "text-secondary small" }, "none")),
-      h("td", { class: "min-w-0" },
-        ob ? h("div", { class: "chips" }, chip(OBS_STATES[ob.state] || [human(ob.state) || "unknown", "?", "off"]), obj(ob.preview) ? chip(previewDef(ob.preview), `preview ${previewDef(ob.preview)[0].toLowerCase()}`) : null) : null,
-        summary ? h("div", { class: "row-meta clamp-2", title: summary }, summary) : !ob ? h("span", { class: "text-secondary small" }, "not observed yet") : null,
-        shots.length ? h("div", { class: "thumbs" }, shots.map((s) => h("a", { href: shotUrl(repo, s.id), target: "_blank", rel: "noopener noreferrer", "aria-label": `Screenshot of ${str(s.page) || "a page"}` },
-          h("img", { src: shotUrl(repo, s.id), alt: "", loading: "lazy" })))) : null),
-      h("td", { class: "text-end" }, stamp(lane.at, `Foreman's note recorded ${whenExact(lane.at)}`)));
-  }
-  function lanesSection(repo, file) {
-    const lanes = arr(file.lanes).filter((l) => typeof l.id === "string");
-    const active = ordered(`lanes:${repo}`, lanes.filter((l) => l.state !== "done").sort(laneSort), (l) => l.id);
-    const done = lanes.filter((l) => l.state === "done").sort(laneSort);
-    const open = !!S.doneOpen[repo];
-    const acts = [reqButton(VERBS.refresh.label, { request: "refresh", repo }, { quiet: true })];
-    if (!lanes.length) return section(`lanes:${repo}`, "Lanes", null, acts, srcLine(repo, ["lanes"]), empty("Foreman launched or recovered no lanes in its last briefing."));
-    const busy = active.filter((l) => low(activityOf(repo, l)?.state) === "busy").length;
-    return section(`lanes:${repo}`, "Lanes", lanes.length, [h("span", { class: "small text-secondary" }, `${busy} working, ${active.length - busy} not working, ${done.length} done`), acts],
-      srcLine(repo, ["lanes", "codeHost"]),
-      h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter table-hover dense-table lane-table" },
-        h("thead", null, h("tr", null, ["State", "Lane", "Session", "Change requests", "Work items", "Observer", "Noted"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", null, active.map((l) => laneRow(repo, file, l)), open ? done.map((l) => laneRow(repo, file, l)) : null))),
-      done.length ? h("div", { class: "card-footer py-2" },
-        h("button", { type: "button", class: "linkish", "aria-expanded": open ? "true" : "false", "data-key": `done:${repo}`, onclick: () => { S.doneOpen[repo] = !open; render(); } },
-          `${open ? "Hide" : "Show"} done lanes (${done.length})`)) : null);
-  }
   function environmentSection(repo, file) {
     const rank = (e) => ({ down: 0, healthy: 2 }[e.state] ?? 1);
     const items = arr(file.environment).map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i);
@@ -1188,13 +1147,6 @@
           remove);
       })) : empty("Foreman recorded no worktrees for this repository."));
   }
-  function viewLanes(repo, file) {
-    return [lanesSection(repo, file), h("div", { class: "row g-3" },
-      h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, environmentSection(repo, file)),
-      h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, worktreesSection(repo, file)))];
-  }
-
-
   // Sortable dense tables. Headers are buttons, and aria-sort tells assistive technology the order.
   function cmp(a, b, dir) {
     const na = a === null || a === undefined || a === "", nb = b === null || b === undefined || b === "";
@@ -1371,64 +1323,6 @@
     if (ls.length) bits.push(h("span", { class: "d-inline-flex gap-2" }, ls));
     return bits.length ? h("div", { class: "d-flex flex-wrap gap-3 align-items-baseline small mb-2" }, bits) : null;
   }
-  function boardCard(repo, w) {
-    const v = obj(w.verify);
-    let act = null;
-    if (w.column === "testing" && v && v.passed === true) {
-      act = reqButton(VERBS["move-to-accepting"].label, { request: "move-to-accepting", repo, target: str(w.id) }, { items: [itemName(w)], quiet: true });
-    } else if (w.column === "testing" && v) {
-      act = reqButton(VERBS.verify.label, { request: "verify", repo, targets: [str(w.id)] }, { notEligible: str(v.off) || null, items: [itemName(w)], quiet: true });
-    }
-    const lanes = lanesFor(repo, "workItems", w.id);
-    const crs = ids(w.changeRequests);
-    return h("div", { class: `board-card${w.mine === true ? " mine" : ""}${obj(w.hint)?.act ? " acts" : ""}` },
-      h("div", { class: "d-flex gap-1 align-items-baseline" },
-        h("strong", { class: "flex-fill" }, link(w.url, str(w.id))),
-        h("span", { class: "small text-secondary text-truncate" }, [str(w.type), str(w.state)].filter(Boolean).join(", "))),
-      h("div", { class: "board-title", title: str(w.title) }, str(w.title)),
-      h("div", { class: "small text-secondary" }, assigneeName(w) || "unassigned", w.mine === true ? " (you)" : ""),
-      hintChip(w) ? h("div", { class: "chips" }, hintChip(w)) : null,
-      crs.length || strs(w.deployedTo).length ? h("div", { class: "chips" }, crs.slice(0, 4).map((n) => prChip(repo, n)), crs.length > 4 ? h("span", { class: "small text-secondary" }, `+${crs.length - 4}`) : null,
-        strs(w.deployedTo).map((env) => chip(["", "\u2713", "ok"], `on ${env}`))) : null,
-      v ? h("div", { class: "chips" }, verifyText(v)) : null,
-      lanes.length ? h("div", { class: "chips" }, laneLinks(repo, lanes, `wilane:${repo}|${str(w.id)}`)) : null,
-      act ? h("div", { class: "mt-1" }, act) : null);
-  }
-  function viewItems(repo) {
-    const v = V(repo);
-    const all = arr(v.workItems).filter((w) => str(w.id));
-    const panel = `items:${repo}`;
-    const showAll = S.filter[panel] === "all";
-    const mineOnly = S.filter[`${panel}|who`] === "mine";
-    let its = showAll ? all : all.filter((w) => w.inSprint !== false);
-    if (mineOnly) its = its.filter((w) => w.mine === true);
-    its = its.slice().sort((a, b) => (num(a.rank) ?? Infinity) - (num(b.rank) ?? Infinity) || str(a.id).localeCompare(str(b.id)));
-    const known = new Set(COLUMNS.map((c) => c[0]));
-    const col = (k, label, cards) => {
-      const key = `${panel}|${k}`;
-      const lim = S.more[key] ? cards.length : 12;
-      return h("div", { class: "board-col", role: "group", "aria-label": `${label}, ${cards.length}` },
-        h("h3", null, h("span", null, label), h("span", { class: "badge bg-secondary-lt" }, String(cards.length))),
-        cards.slice(0, lim).map((w) => boardCard(repo, w)),
-        cards.length > 12 ? h("button", { type: "button", class: "linkish small", "data-key": `more:${key}`, "aria-expanded": S.more[key] ? "true" : "false",
-          onclick: () => { S.more[key] = !S.more[key]; render(); } }, S.more[key] ? "Show fewer" : `Show ${cards.length - lim} more`) : null);
-    };
-    const board = COLUMNS.filter(([k]) => k !== "blocked" || its.some((w) => w.column === "blocked")).map(([k, label]) => col(k, label, its.filter((w) => w.column === k)));
-    const unmapped = its.filter((w) => !known.has(str(w.column)));
-    if (unmapped.length) board.push(col("other", "Other states", unmapped));
-    const toggle = (k, val, label, on) => h("button", { type: "button", class: "fchip", "aria-pressed": on ? "true" : "false", "data-key": `filter:${k}|${val}`,
-      onclick: () => { S.filter[k] = on ? null : val; render(); } }, label);
-    const acts = all.filter((w) => w.mine === true && obj(w.hint)?.act).length;
-    return section(panel, "Work items", its.length || null, h("span", { class: "small text-secondary" }, `${acts} of yours to move along`),
-      srcLine(repo, ["tracker"]),
-      h("div", { class: "card-strip d-flex flex-wrap gap-2 align-items-center" }, iterationLine(repo),
-        h("div", { class: "fchips ms-auto", role: "group", "aria-label": "Filter work items" },
-          toggle(`${panel}|who`, "mine", "Only mine", mineOnly), toggle(panel, "all", "Include items outside the sprint", showAll))),
-      its.length ? h("div", { class: "board" }, board)
-        : empty(all.length ? "No work items match this filter." : srcOf(repo, "tracker")?.state === "off" ? "The tracker is turned off in Foreman's profile." : srcOf(repo, "tracker")?.state === "status-file" ? "Foreman's status file lists no work items."
-          : srcOf(repo, "tracker") && srcDef(srcOf(repo, "tracker"))[2] === "bad" ? "Tracker not readable. Sources above says why." : "No work items read yet."));
-  }
-
   // Deploys: each environment, what is on it, and what is waiting for it.
   function viewDeploys(repo) {
     const ds = arr(V(repo).deployments);
@@ -1522,7 +1416,33 @@
     return h("div", { class: "row g-3" }, h("div", { class: "col-xl-7 d-flex flex-column gap-3" }, left), h("div", { class: "col-xl-5 d-flex flex-column gap-3" }, right));
   }
 
+  // The daily update: your template filled from what lanes reported. Copying is the only way out of the page.
   function viewUpdate(repo, file) {
+    const out = [];
+    const up = obj(S.data?.update);
+    if (up) {
+      const k = "update|template";
+      if (S.drafts[k] === undefined) S.drafts[k] = str(up.template);
+      const ta = h("textarea", { class: "form-control font-monospace", rows: "8", maxlength: "4000", "data-key": k, id: "update-template", "aria-describedby": "update-template-help",
+        oninput: (e) => { S.drafts[k] = e.target.value; } });
+      ta.value = S.drafts[k];
+      const save = async (template) => {
+        const { status, json } = await postJson("/api/update-template", { template });
+        if (status === 200) { S.drafts[k] = str(obj(json.update)?.template); toast(template === null ? "Back to the default template." : "Template saved.", "ok"); loadState(); }
+        else if (status !== 401) toast(str(json.error) || `The dashboard refused the template (HTTP ${status || "unreachable"}).`, "error");
+      };
+      out.push(section("update:today", "Daily update", null, h("span", { class: "small text-secondary" }, "From what your lanes reported today"),
+        h("div", { class: "copy-text border rounded p-3 mb-2" }, str(up.text)),
+        h("div", { class: "d-flex flex-wrap gap-2 align-items-center" }, copyBtn(str(up.text), "Copy update", "copy:update"),
+          h("span", { class: "small text-secondary" }, "Copying never sends anything.")),
+        h("label", { class: "form-label mt-3", for: "update-template" }, "Your template"),
+        ta,
+        h("div", { class: "small text-secondary mt-1", id: "update-template-help" }, "Fields: {date}, {name}, {done}, {planned} and {waiting}."),
+        h("div", { class: "d-flex flex-wrap gap-2 mt-2" },
+          btn("Save template", "update|save", () => save(str(S.drafts[k])), true),
+          up.saved ? btn("Use the default", "update|reset", () => save(null)) : null)));
+    }
+    if (!file) return out.length ? out : empty("No update yet.");
     const u = obj(file.dailyUpdate);
     const body = [];
     if (!u) body.push(empty("No update written yet. Write my update drafts one from Foreman's records and the last refresh."));
@@ -1538,7 +1458,8 @@
       u && str(u.text) ? copyBtn(str(u.text), "Copy", `copy:${repo}|update`) : null,
       reqButton(VERBS["daily-update"].label, { request: "daily-update", repo }, { always: true, primary: true }),
       h("span", { class: "small text-secondary" }, "Writes to your private Foreman storage. Posts nothing.")));
-    return section(`update:${repo}`, "Daily update", null, h("span", { class: "small text-secondary" }, "Draft from Foreman's records and the last refresh"), body);
+    out.push(section(`update:${repo}`, "Foreman's update draft", null, h("span", { class: "small text-secondary" }, "Draft from Foreman's records and the last refresh"), body));
+    return out;
   }
 
   // Connections: read-only. Foreman sets them up; this page shows what was resolved and how each source reads.
@@ -1660,7 +1581,7 @@
           h("td", null, String(g.reviews || 0)),
           h("td", null, g.blocked ? chip(["", "\u00d7", "bad"], String(g.blocked)) : "0"),
           h("td", null, laneText),
-          h("td", null, h("span", { class: stale ? "c-yellow" : null }, stale ? "! " : "", `${when(r.at)}, ${pollingText(r.polling, true)}`)),
+          h("td", null, h("span", { class: stale ? "c-yellow" : null }, stale ? "! " : "", when(r.at))),
         ] : h("td", { colspan: "6", class: "text-warning" }, e.status === "newer" ? "Written by a newer Foreman. Update Promptlings to read it." : `Could not be read: ${str(e.error)}`));
     });
     main.append(col(section("all:repos", "Repositories", repos.length, null,
@@ -1687,21 +1608,400 @@
   }
 
 
-  const VIEW_FN = { focus: viewFocus, lanes: viewLanes, crs: viewCrs, items: viewItems, deploys: viewDeploys, team: viewTeam, nudges: viewNudges, update: viewUpdate, connections: viewConnections, activity: viewActivity };
+  // The lane store's pages: the Board, the Inbox, Spend and Phone access. Every value from a lane goes in as text.
+  const attnDef = (a) => { const d = ATTENTION[obj(a)?.category] || ["?", "off"]; return [str(obj(a)?.word) || "Unknown", d[0], d[1]]; };
+  const attnChip = (a) => chip(attnDef(a));
+  const idOf = (x) => (typeof x === "string" || typeof x === "number" ? String(x) : str(obj(x)?.id));
+  const itemsOf = (l) => (Array.isArray(l.workItems) ? l.workItems : []).map((x) => (obj(x) ? x : { id: String(x) })).filter((x) => idOf(x));
+  const storeLane = (id) => arr(S.data?.lanes).find((l) => l.id === id) || null;
+  const needsYou = (l) => NEEDS_YOU.has(obj(l.attention)?.category);
+  const laneMark = (l) => (l.verified ? "verified" : l.lastEventAt ? "reported" : "observed");
+  const startOrder = (a, b) => (parse(a.startedAt) ?? 0) - (parse(b.startedAt) ?? 0) || str(a.id).localeCompare(str(b.id));
+  const phaseIndex = (p) => { const i = PHASES.indexOf(str(p)); return i < 0 ? 0 : i; };
+  const columnOf = (l) => (PHASES.includes(str(l.phase)) ? str(l.phase) : obj(l.attention)?.category === "done" ? "Done" : "Specify");
+  const TRACKERS = { github: "GitHub", "github-issues": "GitHub issues", "github-projects": "GitHub project", "azure-devops": "Azure DevOps", ado: "Azure DevOps", jira: "Jira" };
+  function trackerName(repo) {
+    const t = obj(V(repo).config?.tracker) || {};
+    const project = str(t.title) || str(t.project);
+    const kind = TRACKERS[str(t.provider) || str(t.kind)] || "";
+    if (!project) return kind || "No project";
+    return kind ? `${kind}, ${project}` : project;
+  }
+  function laneGroup(l, by) {
+    if (by === "repo") return l.repo ? (entry(l.repo) ? nameOf(entry(l.repo)) : l.repo) : "No repository";
+    const items = itemsOf(l);
+    if (by === "parent") {
+      // The tracker's own parent wins; a lane's reported parent covers trackers the dashboard cannot read.
+      for (const it of items) {
+        const w = l.repo ? index(l.repo).items.get(idOf(it)) : null;
+        const p = str(w?.parent) || str(it.parent);
+        if (p) { const t = str(w?.parentTitle) || str(it.parentTitle); return t ? `${p} ${t}` : p; }
+      }
+      const reported = str(obj(l.data)?.parent).replace(/^#/, "");
+      if (reported) {
+        const w = l.repo ? index(l.repo).items.get(reported) : null;
+        return w && str(w.title) ? `${reported} ${str(w.title)}` : reported;
+      }
+      return items.length ? "No parent work item" : "No work item";
+    }
+    if (!items.length) return "No work item";
+    if (by === "project") return l.repo ? trackerName(l.repo) : "No project";
+    return "";
+  }
+  // Where a lane went back: each phase report that lands before the phase it came from.
+  function returnsOf(l) {
+    const out = [];
+    const ph = arr(l.phases);
+    for (let i = 1; i < ph.length; i++) {
+      if (phaseIndex(ph[i].phase) < phaseIndex(ph[i - 1].phase)) out.push({ from: str(ph[i - 1].phase), to: str(ph[i].phase), attempt: num(ph[i].attempt), by: str(ph[i].by), at: ph[i].at, seq: ph[i].seq });
+    }
+    return out;
+  }
+  function attemptLine(l) {
+    if (!(num(l.attempt) > 1)) return null;
+    const back = returnsOf(l).pop();
+    const ev = back ? arr(l.recentEvents).find((e) => e.seq === back.seq) : null;
+    const f = ev ? obj(ev.report)?.findings : null;
+    const findings = Array.isArray(f) ? f.length : num(f);
+    const who = back && back.by ? `: ${back.by} sent it back${findings ? ` with ${plural(findings, "finding")}` : ""}` : "";
+    return `Attempt ${l.attempt}${who}`;
+  }
+  function itemLine(l) {
+    const items = itemsOf(l);
+    if (!items.length) return h("div", { class: "small text-secondary" }, "No work item");
+    return h("div", { class: "chips" }, items.map((it) => {
+      const id = idOf(it);
+      if (l.repo && index(l.repo).items.get(id)) return itemChip(l.repo, id);
+      const words = [id, str(it.title), str(it.state)].filter(Boolean).join(", ");
+      return safeUrl(it.url) ? link(it.url, words, { class: "chip tone-off" }) : h("span", { class: "chip tone-off" }, words);
+    }));
+  }
+  const fromWords = (from) => (!str(from) || /^(unassigned|none|null|no status)$/i.test(str(from)) ? "no status" : str(from));
+  const waitsOnWords = (l) => arr(l.dependsOn).filter((d) => !d.merged).map((d) => str(d.title) || d.id).join(", ");
+  function moveLines(l) {
+    const done = arr(l.moves).map((m) => h("div", { class: "small text-secondary" },
+      `${str(m.item)} moved${m.from !== undefined ? ` from ${fromWords(m.from)}` : ""} to ${str(m.to)} by ${str(m.by) || "Foreman"} ${when(m.at)}`));
+    // A queued lane's move waits on its dependency as well as on Foreman.
+    const waits = waitsOnWords(l);
+    const waiting = arr(S.data?.moves).filter((m) => ids(m.lanes).includes(l.id)).map((m) => h("div", { class: "small text-secondary move-waiting" },
+      `${str(m.item)} moves to ${str(m.to)} ${waits ? `once ${waits} merges and Foreman next checks` : foremanOn() ? "at Foreman's next check" : "when Foreman is back online"}`));
+    return [...done, ...waiting];
+  }
+
+  // Decisions go straight to the dashboard server, which records them before handing them to the lane.
+  async function postJson(path, body) {
+    let response = null, json = {};
+    try {
+      response = await fetch(path, { method: "POST", cache: "no-store", headers: { "content-type": "application/json", "x-foreman-key": pageKey }, body: JSON.stringify(body) });
+      try { json = await response.json(); } catch {}
+    } catch { response = null; }
+    if (response && response.status === 401) lock();
+    return { status: response ? response.status : 0, json };
+  }
+  async function decideNow(item, kind, revision, attempt, answer, note, escalation) {
+    if (S.offline) { toast("The dashboard is offline, so nothing was sent.", "error"); return false; }
+    const body = { lane: item.lane, kind, revision, attempt, answer, note: note || null };
+    if (escalation != null) body.escalation = escalation;
+    const { status, json } = await postJson("/api/decide", body);
+    if (status === 200) {
+      const d = obj(json.delivery) || {};
+      toast(`${json.repeat ? "Already recorded" : "Recorded"}: ${str(d.word) || "Authorized"}${d.reason ? `, ${str(d.reason)}` : ""}.`, "ok");
+      loadState();
+      return true;
+    }
+    if (status === 409) toast("Rejected: stale. Not sent.", "error");
+    else if (status !== 401) toast(str(json.message) || str(json.error) || `The dashboard refused the decision (HTTP ${status || "unreachable"}).`, "error");
+    loadState();
+    return false;
+  }
+  async function deferItem(item, minutes) {
+    const { status, json } = await postJson("/api/defer", { lane: item.lane, minutes });
+    if (status === 200) { toast(minutes ? `Deferred until ${when(json.deferredUntil)}. Nothing was sent.` : "Back in the Inbox.", "ok"); loadState(); }
+    else if (status !== 401) toast(str(json.error) || `The dashboard refused the defer (HTTP ${status || "unreachable"}).`, "error");
+  }
+  const sessionWords = (item) => `${str(item.title) || item.lane}, ${hostName(item.harness)}${item.tab ? `, tab ${str(item.tab)}` : item.sessionId ? `, session ${str(item.sessionId)}` : ""}`;
+  const openInSession = (item, primary) => reqButton(VERBS["resume-lane"].label, { request: "resume-lane", repo: str(item.repo), lane: item.lane },
+    { items: [sessionWords(item)], primary, quiet: true });
+  // Lane sentences already end in a period, so text that is joined to more text drops it.
+  const endless = (v) => str(v).trim().replace(/[.\s]+$/, "");
+  const deliveryWord = (d) => str(obj(d.delivery)?.word) || str(d.state);
+  // What a retry binds to, matching the server: the lane's revision, the recovery attempt it follows and the escalation it answers.
+  const retryBind = (lane, rec) => ({ kind: "retry", revision: str(lane?.revision) || "none", attempt: num(obj(rec)?.attempts) ?? 0, escalation: num(obj(rec)?.escalation) ?? 0 });
+  // The decision already recorded for exactly this request. A second answer would only repeat it, so the controls step aside.
+  const answeredFor = (laneId, items, bind) => (bind ? arr(storeLane(laneId)?.decisions || items).filter((d) =>
+    str(d.kind) === str(bind.kind) && str(d.revision) === str(bind.revision) && num(d.attempt) === num(bind.attempt)
+    && (bind.escalation == null || (num(d.escalation) ?? 0) === bind.escalation)).slice(-1)[0] || null : null);
+  const answeredNote = (d) => h("div", { class: "small w-100", role: "status" }, d.state === "uncertain"
+    ? `Answered already (${str(d.answer)}). It is uncertain whether the lane got it, so nothing more is sent from here. Open its session to check.`
+    : `Answered already: ${str(d.answer)}, ${deliveryWord(d)}. Nothing more to send.`);
+  const btn = (label, key, onclick, primary) => h("button", { type: "button", class: `btn btn-sm${primary ? " btn-primary" : ""}`, "data-key": key, disabled: S.offline,
+    onclick: (e) => { e.stopPropagation(); onclick(); } }, label);
+  // A typed answer or revision request. The text is kept while the page re-renders.
+  function answerBox(item, b, label, answer) {
+    const k = `${item.lane}|${label}`;
+    if (S.drafts[k] === undefined) return btn(label, `act:${k}`, () => { S.drafts[k] = ""; render(); });
+    const ta = h("textarea", { class: "form-control form-control-sm", rows: "2", maxlength: "1000", "data-key": `draft:${k}`, "aria-label": label,
+      oninput: (e) => { S.drafts[k] = e.target.value; } });
+    ta.value = S.drafts[k];
+    return h("div", { class: "answer-box w-100" }, ta, h("div", { class: "d-flex gap-2 mt-1" },
+      btn("Send", `act:${k}|send`, async () => {
+        const text = str(S.drafts[k]).trim();
+        if (!text) return;
+        if (await decideNow(item, b.kind, b.revision, b.attempt, answer || text, answer ? text : null)) { delete S.drafts[k]; render(); }
+      }, true),
+      btn("Cancel", `act:${k}|cancel`, () => { delete S.drafts[k]; render(); })));
+  }
+  // The actions an Inbox item offers. The lane drawer offers the same set.
+  function decisionActions(item) {
+    const key = `act:${item.lane}`;
+    const r = obj(item.request) || {};
+    const b = obj(r.binds);
+    const out = [];
+    const rec = obj(item.recovery);
+    const lane = storeLane(item.lane) || {};
+    const answered = answeredFor(item.lane, item.decisions, b || (rec ? retryBind(lane, rec) : null));
+    if (item.notReporting || (item.stoppedWithoutReason && !b)) {
+      out.push(openInSession(item, true));
+    } else if (answered) {
+      out.push(answeredNote(answered), openInSession(item, true));
+    } else if (rec && !b) {
+      const bind = retryBind(lane, rec);
+      // After three tries the lane stopped on a judgment call, so looking at the session comes first and retrying is the alternative.
+      const sessionFirst = item.escalated && rec.needs !== "outside";
+      const retry = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", bind.revision, bind.attempt, "retry", null, bind.escalation), !sessionFirst);
+      out.push(...(sessionFirst ? [openInSession(item, true), retry] : [retry, openInSession(item)]));
+    } else if (b && item.category === "authorization") {
+      out.push(btn("Approve", `${key}|approve`, () => decideNow(item, b.kind, b.revision, b.attempt, "approve", null), true));
+      out.push(btn("Reject", `${key}|reject`, () => decideNow(item, b.kind, b.revision, b.attempt, "reject", null)));
+      out.push(answerBox(item, b, "Request revision", "revise"));
+      out.push(openInSession(item));
+    } else if (b) {
+      if (str(r.recommendation)) out.push(btn("Use recommended", `${key}|rec`, () => decideNow(item, b.kind, b.revision, b.attempt, str(r.recommendation), null), true));
+      const alts = arr(r.alternatives).filter((a) => str(obj(a)?.option));
+      if (alts.length) {
+        const sel = h("select", { class: "form-select form-select-sm w-auto", "data-key": `${key}|alt`, "aria-label": "Other answer" }, alts.map((a) => h("option", { value: str(a.option) }, str(a.option))));
+        out.push(h("span", { class: "d-inline-flex gap-1" }, sel, btn("Use other", `${key}|other`, () => decideNow(item, b.kind, b.revision, b.attempt, sel.value, null))));
+      }
+      out.push(answerBox(item, b, "Answer in my words", null));
+      out.push(openInSession(item));
+    } else out.push(openInSession(item));
+    if (!item.notReporting) out.push(btn(isDeferred(item) ? "Bring back now" : "Defer 1 hour", `${key}|defer`, () => deferItem(item, isDeferred(item) ? 0 : 60)));
+    return h("div", { class: "d-flex flex-wrap align-items-start gap-2 mt-2" }, out);
+  }
+  // What an Inbox item says: the question, why, the recommendation and its reasoning, the alternatives, links and what an answer binds to.
+  function itemBody(item) {
+    const r = obj(item.request) || {};
+    const b = obj(r.binds);
+    const rec = obj(item.recovery);
+    const deps = arr(item.dependsOn);
+    const links = Array.isArray(r.links) ? r.links : [];
+    const body = [];
+    const question = item.notReporting ? `Not reporting: ${str(item.cause) || "no connection and no turn within 2 minutes of starting"}` : item.stoppedWithoutReason ? "Stopped without saying why"
+      : plain(r.question) || (rec ? `Needs you: ${endless(rec.what) || "a recovery the lane could not finish"}` : str(item.word));
+    body.push(h("div", { class: "fw-medium" }, question));
+    if (item.notReporting) body.push(h("div", { class: "small" }, `Where: ${hostName(item.harness)}${item.where ? `, ${str(item.where)}` : ""}`));
+    if (item.stoppedWithoutReason && item.lastMessage) body.push(h("div", { class: "small copy-text" }, `Last message: ${clip(plain(item.lastMessage), 400)}`));
+    if (str(r.why)) body.push(h("div", { class: "small" }, h("strong", null, "Why it needs you: "), plain(r.why)));
+    if (rec) {
+      body.push(h("div", { class: "small" }, h("strong", null, "Recovery: "), plural(num(rec.attempts) ?? 0, "attempt"), endless(rec.fix) ? `. Needs: ${endless(rec.fix)}` : "", item.escalated ? ". Tried three times." : "."));
+      // Every attempt the lane made, oldest first, so an escalated recovery shows what was already tried.
+      const tries = [...arr(rec.history), rec].filter((x) => num(obj(x)?.attempts));
+      if (tries.length > 1 || item.escalated) body.push(h("ol", { class: "small mb-1 recovery-attempts", "aria-label": "Recovery attempts" }, tries.map((x) =>
+        h("li", null, `Attempt ${num(x.attempts)}: ${endless(x.what) || "no description"}${endless(x.fix) ? `. Needs: ${endless(x.fix)}` : ""}${x.at ? `, ${when(x.at)}` : ""}.`))));
+    }
+    // The recommendation and its reasoning join with exactly one period, whatever punctuation the lane sent.
+    if (str(r.recommendation)) body.push(h("div", { class: "small" }, h("strong", null, "Recommended: "), `${endless(plain(r.recommendation))}.`, str(r.reasoning) ? h("span", { class: "text-secondary" }, ` ${plain(r.reasoning)}`) : null));
+    const alts = arr(r.alternatives).filter((a) => str(obj(a)?.option));
+    if (alts.length) body.push(h("ul", { class: "small mb-1" }, alts.map((a) => h("li", null, h("strong", null, plain(a.option)), str(a.consequence) ? `: ${plain(a.consequence)}` : ""))));
+    if (links.length) body.push(h("div", { class: "d-flex flex-wrap gap-2 small" }, links.map((x) => (typeof x === "string" ? link(x, x) : link(obj(x)?.url, str(obj(x)?.label) || str(obj(x)?.title) || str(obj(x)?.url))))));
+    // A recovery counts its own attempts; the lane's phase attempt would contradict it.
+    const meta = [`Lane ${str(item.title) || item.lane}`, rec ? null : num(item.attempt) ? `attempt ${item.attempt}` : null, deps.length ? `depends on ${deps.map((d) => str(d.title) || d.id).join(", ")}` : null, hostName(item.harness)].filter(Boolean).join(", ");
+    body.push(h("div", { class: "small text-secondary" }, meta));
+    if (b) body.push(h("div", { class: "small binds" }, `Binds to: ${str(b.kind)}, revision ${str(b.revision)}, attempt ${str(b.attempt)}`));
+    const last = arr(item.decisions).slice(-1)[0];
+    if (last) body.push(h("div", { class: "small" }, `Your last answer: ${str(last.answer)}, ${str(last.delivery?.word) || str(last.state)}${last.delivery?.reason ? ` (${str(last.delivery.reason)})` : ""}`));
+    if (isDeferred(item)) body.push(h("div", { class: "small text-secondary" }, `Deferred until ${when(item.deferredUntil)}`));
+    return body;
+  }
+  function inboxCard(item) {
+    return h("li", { class: "list-group-item inbox-item", "data-lane": item.lane },
+      h("div", { class: "d-flex flex-wrap align-items-center gap-2 mb-1" }, attnChip(item), h("span", { class: "small text-secondary" }, ago(item.at)),
+        h("span", { class: "ms-auto" }, laneButton(str(item.repo), item.lane, "Inspect lane", `inbox:${item.lane}`))),
+      itemBody(item), decisionActions(item));
+  }
+  function viewInbox() {
+    const items = inboxItems();
+    const deferred = inboxItems(S.view, true);
+    // Lanes only Foreman's status file knows about count toward "need you", so the Inbox lists them too.
+    const own = sortNeeds(fileNeeds(fileRepos()));
+    const out = INBOX_GROUPS.map(([k, title]) => {
+      const rows = items.filter((i) => i.category === k).sort((a, b) => (parse(a.at) ?? 0) - (parse(b.at) ?? 0));
+      return section(`inbox:${k}`, title, rows.length, null, rows.length ? list(rows.map(inboxCard)) : empty("Nothing here."));
+    });
+    if (own.length) out.push(section("inbox:file", "From Foreman's status file", own.length, null, list(own.map((x) => needItem(x.repo, fileOf(x.repo), x.item, S.view === "all" || !S.view)))));
+    if (deferred.length) out.push(section("inbox:deferred", "Deferred", deferred.length, null, list(deferred.map(inboxCard))));
+    if (!items.length && !own.length) out.unshift(h("p", { class: "text-secondary mb-0" }, "Nothing needs you. Lanes keep moving on their own and reach you here only for a judgment call, an authorization or something outside their session."));
+    return out;
+  }
+
+  // One lane card, top down in a fixed order.
+  function laneCard(l) {
+    const a = obj(l.attention) || {};
+    const key = `card:${l.id}`;
+    const deps = arr(l.dependsOn).filter((d) => !d.merged);
+    const blocks = arr(l.blocks);
+    let act = null;
+    if (needsYou(l)) {
+      const item = [...inboxItems("all"), ...inboxItems("all", true)].find((i) => i.lane === l.id) || { lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId };
+      if (a.notReporting || a.stoppedWithoutReason) act = openInSession(item, true);
+      else if (a.recovery && !l.openRequest) {
+        const rb = retryBind(l, a.recovery);
+        const done = answeredFor(l.id, l.decisions, rb);
+        act = done ? h("span", { class: "small", role: "status" }, `Retry ${low(deliveryWord(done))}`)
+          : a.escalated && obj(a.recovery)?.needs !== "outside" ? openInSession(item, true)
+          : btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", rb.revision, rb.attempt, "retry", null, rb.escalation), true);
+      }
+      else act = btn(a.category === "authorization" ? "Review and approve" : "Answer", `${key}|open`, () => openLane(str(l.repo), l.id, `${key}|open`), true);
+    } else if (l.reviewRequest && str(l.reviewRequest.text)) act = copyBtn(str(l.reviewRequest.text), "Copy review request", `${key}|copy`);
+    const doing = plain(l.doing) || plain(l.lastMessage) || (a.category === "dependency" ? `Queued by Foreman${deps.length ? "" : ", not started yet"}` : l.phase ? `In ${str(l.phase)}` : "Starting");
+    const acts = arr(l.activity);
+    const tries = attemptLine(l);
+    return h("div", { class: `lane-card${a.notReporting ? " not-reporting" : ""}${laneMark(l) === "observed" ? " observed" : ""}${needsYou(l) ? " needs" : ""}`, "data-lane": l.id },
+      h("div", { class: "d-flex align-items-center gap-2" }, attnChip(a),
+        h("span", { class: "small text-secondary ms-auto", title: l.lastEventAt ? `Reported ${whenExact(l.lastEventAt)}` : "Not reported yet" }, l.lastEventAt ? age(l.lastEventAt) : "not yet")),
+      h("div", { class: "lane-title" }, laneButton(str(l.repo), l.id, str(l.title) || l.id, `${key}|title`)),
+      itemLine(l),
+      h("div", { class: "small lane-doing" }, clip(doing, 160)),
+      tries ? h("div", { class: "small c-yellow" }, tries) : null,
+      deps.length ? h("div", { class: "small" }, `Waits on ${deps.map((d) => str(d.title) || d.id).join(", ")}`) : null,
+      blocks.length ? h("div", { class: "small text-secondary" }, `Blocks ${blocks.map((d) => str(d.title) || d.id).join(", ")}`) : null,
+      moveLines(l),
+      act ? h("div", { class: "mt-1" }, act) : null,
+      h("div", { class: "small text-secondary d-flex flex-wrap gap-2 lane-foot" }, h("span", null, hostName(l.harness)), h("span", { class: "cost-slot", "data-lane": l.id, hidden: true }), h("span", { class: "ms-auto" }, laneMark(l))),
+      h("details", { class: "small lane-activity" }, h("summary", null, `Activity (${acts.length})`),
+        acts.length ? h("ul", { class: "list-unstyled mb-0" }, acts.map((x) => h("li", null, `${when(x.at)} ${str(x.who) || "Lane"}: ${str(x.what)}`))) : h("div", { class: "text-secondary" }, "Nothing yet.")));
+  }
+  // One lane in the Lifecycle layout: a bar through the phases and every return written out.
+  function lifecycleRow(l) {
+    const a = obj(l.attention) || {};
+    const now = phaseIndex(columnOf(l));
+    const back = returnsOf(l);
+    const wentBack = new Set(back.map((x) => phaseIndex(x.from)));
+    const nowTone = a.category === "done" ? "finished" : needsYou(l) ? "needs" : a.stalled || a.word === "Stalled" ? "stalled" : a.category === "recovering" ? "recovering" : "progress";
+    const WORDS = { finished: "finished", progress: "in progress", recovering: "recovering", stalled: "stalled", needs: "needs you", back: "went back from here", todo: "not reached" };
+    return h("li", { class: "list-group-item life-row", "data-lane": l.id },
+      h("div", { class: "d-flex flex-wrap align-items-center gap-2" }, attnChip(a), laneButton(str(l.repo), l.id, str(l.title) || l.id, `life:${l.id}`)),
+      h("ol", { class: "life-bar", "aria-label": `Phases of ${str(l.title) || l.id}` }, PHASES.map((p, i) => {
+        const tone = i < now ? "finished" : i === now ? nowTone : wentBack.has(i) ? "back" : "todo";
+        return h("li", { class: `seg seg-${tone}` }, h("span", null, p), h("span", { class: "visually-hidden" }, `, ${WORDS[tone]}`));
+      })),
+      h("div", { class: "small" }, h("strong", null, "Now: "), `${columnOf(l)}, ${low(a.word)}${l.doing || l.lastMessage ? `: ${clip(plain(l.doing) || plain(l.lastMessage), 120)}` : ""}`),
+      back.map((x) => h("div", { class: "small c-yellow" }, `From ${x.from}: back to ${x.to}${x.attempt ? `, attempt ${x.attempt}` : ""}${x.by ? ` (${x.by})` : ""}`)),
+      moveLines(l));
+  }
+  // Open work items no lane has picked up yet, with the sprint and its toggles.
+  function noLaneStrip(scope) {
+    const repos = !scope || scope === "all" ? entries().filter((e) => e.status === "ok").map((e) => e.key) : [scope];
+    const taken = new Set(arr(S.data?.lanes).flatMap((l) => itemsOf(l).map((it) => `${str(l.repo)}|${idOf(it)}`)));
+    const mineOnly = S.filter["board|who"] === "mine";
+    const outside = S.filter["board|sprint"] === "all";
+    const items = [];
+    for (const repo of repos) {
+      for (const w of arr(V(repo).workItems)) {
+        if (!str(w.id) || w.column === "done" || taken.has(`${repo}|${str(w.id)}`)) continue;
+        if (!outside && w.inSprint === false) continue;
+        if (mineOnly && w.mine !== true) continue;
+        items.push([repo, w]);
+      }
+    }
+    const toggle = (k, val, label, on) => h("button", { type: "button", class: "fchip", "aria-pressed": on ? "true" : "false", "data-key": `filter:${k}|${val}`,
+      onclick: () => { S.filter[k] = on ? null : val; render(); } }, label);
+    return h("div", { class: "card-strip d-flex flex-column gap-2" },
+      scope && scope !== "all" && fileOf(scope) ? iterationLine(scope) : null,
+      h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
+        h("span", { class: "small fw-medium text-secondary" }, "No lane yet"),
+        items.length ? items.slice(0, 20).map(([repo, w]) => itemChip(repo, w.id)) : h("span", { class: "small text-secondary" }, "Every open item has a lane."),
+        items.length > 20 ? h("span", { class: "small text-secondary" }, `and ${items.length - 20} more`) : null,
+        h("div", { class: "fchips ms-auto", role: "group", "aria-label": "Work item filters" },
+          toggle("board|who", "mine", "Only mine", mineOnly), toggle("board|sprint", "all", "Include items outside the sprint", outside))));
+  }
+  const remembered = (k, d, ok) => { try { const v = localStorage.getItem(k); return ok.includes(v) ? v : d; } catch { return d; } };
+  const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  function viewBoard() {
+    const lanes = storeLanes().slice().sort(startOrder);
+    const layout = remembered("foreman-layout", "phases", ["phases", "lifecycle"]);
+    const by = remembered("foreman-group-by", "none", GROUP_BY.map((g) => g[0]));
+    const need = (ls) => ls.filter(needsYou).length;
+    const needWords = (n) => `${n} need${n === 1 ? "s" : ""} you`;
+    const counts = (ls) => `${plural(ls.length, "lane")}${need(ls) ? `, ${needWords(need(ls))}` : ""}`;
+    const groups = [];
+    if (by === "none") groups.push(["", lanes]);
+    else {
+      const m = new Map();
+      for (const l of lanes) { const g = laneGroup(l, by); if (!m.has(g)) m.set(g, []); m.get(g).push(l); }
+      groups.push(...[...m.entries()].sort((a, b) => /^No /.test(a[0]) - /^No /.test(b[0]) || a[0].localeCompare(b[0])));
+    }
+    const layoutBtn = (k, label) => h("button", { type: "button", class: "fchip", "aria-pressed": layout === k ? "true" : "false", "data-key": `layout:${k}`,
+      onclick: () => { remember("foreman-layout", k); render(); } }, label);
+    const groupSel = h("select", { id: "group-by", class: "form-select form-select-sm w-auto", "data-key": "group-by",
+      onchange: (e) => { remember("foreman-group-by", e.target.value); render(); } }, GROUP_BY.map(([k, label]) => h("option", { value: k, selected: k === by }, label)));
+    const bar = h("div", { class: "card-strip d-flex flex-wrap align-items-center gap-2" },
+      h("div", { class: "fchips", role: "group", "aria-label": "Layout" }, layoutBtn("phases", "Phases"), layoutBtn("lifecycle", "Lifecycle")),
+      h("label", { class: "small text-secondary ms-auto", for: "group-by" }, "Group by"), groupSel);
+    const band = ([name, ls]) => {
+      const head = name ? h("h3", { class: "band-head" }, `${name}, ${counts(ls)}`) : null;
+      if (layout === "lifecycle") return h("div", { class: "band" }, head, list(ls.map(lifecycleRow)));
+      return h("div", { class: "band" }, head, h("div", { class: "phase-board" }, PHASES.map((p) => {
+        const col = ls.filter((l) => columnOf(l) === p);
+        return h("div", { class: "phase-col", role: "group", "aria-label": `${p}, ${counts(col)}` },
+          h("h4", { class: "phase-head" }, h("span", null, p), h("span", { class: "badge bg-secondary-lt" }, String(col.length)), need(col) ? h("span", { class: "small c-red" }, needWords(need(col))) : null),
+          col.map(laneCard));
+      })));
+    };
+    return [section("board", "Board", lanes.length, null,
+      bar, noLaneStrip(S.view),
+      lanes.length ? h("div", { class: "card-body d-flex flex-column gap-3" }, groups.map(band), h("p", { class: "small text-secondary mb-0" }, "Same lanes, filters and selection in both layouts."))
+        : empty("No lanes yet. Foreman starts a lane for each piece of work, and it shows here from the moment it starts.")), repoExtras(S.view)];
+  }
+  // The local environment and worktrees Foreman records for one repository, which the Lanes tab used to carry.
+  function repoExtras(repo) {
+    const file = repo && repo !== "all" ? fileOf(repo) : null;
+    if (!file) return null;
+    return h("div", { class: "row g-3" },
+      h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, environmentSection(repo, file)),
+      h("div", { class: "col-lg-6 d-flex flex-column gap-3" }, worktreesSection(repo, file)));
+  }
+  function viewSpend() {
+    return section("spend", "Spend", null, null, h("span", { class: "cost-slot", hidden: true }), empty("Spend arrives with the spend lane: each lane's cost by session, matched from CodeBurn."));
+  }
+  function viewPhone() {
+    const p = obj(S.data?.footer?.phone);
+    return section("phone", "Phone access", null, null,
+      p && p.on ? kv([["Status", "On"], ["Until", when(p.until)], ["Address", p.url ? mono(str(p.url)) : null], ["Paired", p.paired ? "Yes" : "No"]])
+        : empty(p && p.signInNeeded ? "Phone access is off. The tunnel needs you to sign in first." : "Phone access is off."));
+  }
+
+  const VIEW_FN = { board: viewBoard, inbox: viewInbox, focus: viewFocus, crs: viewCrs, deploys: viewDeploys, spend: viewSpend, team: viewTeam, nudges: viewNudges, update: viewUpdate, connections: viewConnections, activity: viewActivity, phone: viewPhone };
   function selectPage(k) {
-    if (S.page === k) return;
-    S.page = PAGES.has(k) ? k : "focus";
+    const next = pageOf(k);
+    const menu = $("side-menu");
+    if (menu && menu.classList.contains("show") && window.tabler?.Collapse) window.tabler.Collapse.getOrCreateInstance(menu).hide();
+    if (S.page === next) return;
+    S.page = next;
     writeHash();
     render();
     window.scrollTo(0, 0);
+    $("main").focus({ preventScroll: true });
   }
-  // Small counts on the page tabs, so each tab says whether it holds something for you.
+  // Live counts beside each view in the sidebar, so each says whether it holds something for you.
   function pageBadge(k) {
     const repo = S.view;
+    if (k === "board") { const n = storeLanes().filter((l) => obj(l.attention)?.category !== "done").length; return n ? [String(n), "bg-secondary-lt", "active lanes"] : null; }
+    if (k === "inbox") { const n = laneCounts().need; return n ? [String(n), "bg-red text-red-fg", "need you"] : null; }
+    if (k === "focus") { const n = repo ? needsCount(repo) : 0; return n ? [String(n), "bg-blue text-blue-fg", "waiting"] : null; }
+    if (!repo || repo === "all" || !fileOf(repo)) return null;
     const v = V(repo);
-    if (k === "focus") { const n = needsCount(repo); return n ? [String(n), "bg-blue text-blue-fg", "waiting"] : null; }
     if (k === "crs") { const n = openCrs(repo).filter((c) => c.waitingOnMe === true).length; return n ? [String(n), "bg-blue-lt", "waiting on you"] : null; }
-    if (k === "lanes") { const n = arr(fileOf(repo)?.lanes).filter((l) => l.state !== "done").length; return n ? [String(n), "bg-secondary-lt", "active"] : null; }
     if (k === "nudges") { const n = arr(obj(v.nudges)?.chase).length; return n ? [String(n), "bg-secondary-lt", "people to chase"] : null; }
     if (k === "connections") {
       const bad = srcList(repo).filter((s) => srcDef(s)[2] === "bad").length;
@@ -1709,17 +2009,29 @@
     }
     return null;
   }
-  function renderViews() {
-    const ul = $("views");
-    const show = repoView();
-    ul.parentElement.hidden = !show;
-    if (!show) { ul.replaceChildren(); return; }
-    ul.replaceChildren(...VIEWS.map(([k, label]) => {
-      const b = pageBadge(k);
-      return h("li", { class: "nav-item" },
-        h("button", { type: "button", class: `nav-link${S.page === k ? " active" : ""}`, "data-key": `page:${k}`, "aria-current": S.page === k ? "page" : null, onclick: () => selectPage(k) },
-          label, b ? h("span", { class: `badge ${b[1]} ms-2` }, h("span", { class: "visually-hidden" }, `, ${b[2]}: `), b[0]) : null));
-    }));
+  function renderNav() {
+    const nav = $("nav");
+    const foot = $("side-foot");
+    if (S.locked || !S.data) { nav.replaceChildren(); foot.replaceChildren(...connLines()); return; }
+    nav.replaceChildren(...NAV.map(([group, pages]) => h("div", { class: "side-group" },
+      h("h2", { class: "side-label" }, group),
+      h("ul", { class: "list-unstyled mb-0" }, pages.map(([k, label]) => {
+        const b = pageBadge(k);
+        return h("li", null, h("button", { type: "button", class: `side-link${S.page === k ? " active" : ""}`, "data-key": `page:${k}`, "aria-current": S.page === k ? "page" : null, onclick: () => selectPage(k) },
+          h("span", null, label), b ? h("span", { class: `badge ${b[1]} ms-auto` }, h("span", { class: "visually-hidden" }, `, ${b[2]}: `), b[0]) : null));
+      })))));
+    const f = obj(S.data.footer) || {};
+    const hosts = Object.entries(obj(f.hosts) || {}).filter(([, n]) => num(n));
+    const fm = obj(f.foreman) || {};
+    const p = obj(f.phone);
+    foot.replaceChildren(
+      h("div", null, "Lanes reporting: ", hosts.length ? hosts.map(([k, n]) => `${n} ${hostName(k)}`).join(", ") : "none"),
+      h("div", null, h("span", { "aria-hidden": "true" }, fm.online ? "\u2713 " : "\u00d7 "), fm.online ? "Foreman online" : "Foreman offline", fm.lastChecked ? `, checked in ${when(fm.lastChecked)}` : ""),
+      f.cost ? h("div", null, h("button", { type: "button", class: "linkish cost-slot", "data-key": "foot:cost", onclick: () => selectPage("spend") }, str(obj(f.cost)?.text) || "Today's cost"))
+        : h("span", { class: "cost-slot", hidden: true }),
+      h("div", null, h("button", { type: "button", class: "linkish", "data-key": "foot:phone", onclick: () => selectPage("phone") },
+        "Phone access: ", p && p.on ? `on${p.until ? ` until ${when(p.until)}` : ""}${p.paired ? ", paired" : ""}` : "off")),
+      ...connLines());
   }
 
   function renderMain() {
@@ -1732,7 +2044,11 @@
       return;
     }
     if (!S.data) return;
+    const wrap = (out) => main.append(h("div", { class: "col-12 d-flex flex-column gap-3" }, out));
+    const firstRun = !entries().length && !arr(S.data.lanes).length;
+    if (STORE_PAGES.has(S.page) && !(firstRun && (S.page === "board" || S.page === "inbox"))) { wrap(VIEW_FN[S.page](S.view, null)); return; }
     if (!entries().length) {
+      if (!firstRun) { wrap(viewBoard()); return; }
       const s = obj(S.data.server) || {};
       main.append(h("div", { class: "col-12" }, h("div", { class: "card" }, h("div", { class: "card-body" },
         h("h2", { class: "card-title" }, "Start your first briefing"),
@@ -1740,13 +2056,11 @@
         kv([["Address", mono(str(s.url))], ["Version", str(s.version)], ["Status directory", mono(str(s.statusDir))]])))));
       return;
     }
-    if (S.view === "all") { renderAllView(main); return; }
+    if (!S.view || S.view === "all") { renderAllView(main); return; }
     const file = fileOf(S.view);
-    if (!file) return;
-    const out = (VIEW_FN[S.page] || VIEW_FN.focus)(S.view, file);
-    main.append(h("div", { class: "col-12 d-flex flex-column gap-3" }, out));
+    if (!file) { wrap(viewBoard()); return; }
+    wrap(VIEW_FN[S.page](S.view, file));
   }
-
   function renderLegend() {
     const legend = $("legend");
     legend.hidden = !entries().length || S.locked;
@@ -1918,17 +2232,112 @@
   }
 
   const offcanvas = () => window.tabler.Offcanvas.getOrCreateInstance($("detail"));
+  // A lane in the lane store opens its store drawer, even when a status file lists it too; a lane only in a status file keeps the old detail.
+  const isStoreLane = (_repo, id) => !!storeLane(id);
+  const STEPS = [["recorded", "Recorded"], ["authorized", "Authorized"], ["dispatched", "Dispatched"], ["received", "Received"], ["applied", "Applied"], ["confirmed", "Confirmed"]];
+  const NOT_APPROVED = ["implementation", "pull request", "merge", "release"];
+  // Only a page served on this PC can open inside the drawer.
+  const localUrl = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) && ["localhost", "127.0.0.1"].includes(x.hostname) ? x.href : null; } catch { return null; } };
+  function linkOf(x) { return typeof x === "string" ? { url: x, label: x } : { url: str(obj(x)?.url), label: str(obj(x)?.label) || str(obj(x)?.title) || str(obj(x)?.url), kind: str(obj(x)?.kind) }; }
+  function specLink(r) {
+    const links = (Array.isArray(r.links) ? r.links : []).map(linkOf).filter((x) => x.url);
+    const named = links.find((x) => /spec/i.test(`${x.kind} ${x.label}`));
+    return named || (/spec/i.test(str(obj(r.binds)?.kind)) ? links[0] || null : null);
+  }
+  // The delivery steps of one decision, with Not delivered yet or Uncertain written out.
+  function decisionSteps(d) {
+    const reached = new Set(arr(d.history).map((x) => str(x.state)).concat(str(d.state)));
+    const at = Object.fromEntries(arr(d.history).map((x) => [str(x.state), x.at]));
+    const cur = STEPS.findIndex(([k]) => k === str(d.state));
+    const word = str(obj(d.delivery)?.word);
+    const out = [h("ol", { class: "steps list-unstyled d-flex flex-wrap gap-2 mb-1", "aria-label": "Delivery steps" }, STEPS.map(([k, label], i) => {
+      const done = reached.has(k) || (cur >= 0 && i <= cur);
+      return h("li", { class: `step${done ? " done" : ""}`, "aria-current": i === cur ? "step" : null, title: at[k] ? whenExact(at[k]) : null },
+        h("span", { "aria-hidden": "true" }, done ? "\u2713 " : "\u25cb "), label, h("span", { class: "visually-hidden" }, done ? ", done" : ", not yet"));
+    }))];
+    if (word === "Not delivered yet") out.push(h("div", { class: "alert alert-warning py-2 mb-1", role: "status" },
+      h("strong", null, "Not delivered yet. "), obj(d.delivery)?.running
+        ? "This lane's session ended its turn without calling wait, so nothing in it reads your decision. Your decision is recorded and will not be sent twice. Foreman brings the session forward and asks it to wait at its next check, or Open in session does it now."
+        : `This lane's session is not running: ${str(obj(d.delivery)?.reason) || "its terminal was closed"}. Your decision is recorded and will not be sent twice. Foreman resumes the lane at its next check, or Open in session resumes it now.`));
+    else if (word === "Uncertain") out.push(h("div", { class: "alert alert-warning py-2 mb-1", role: "status" },
+      h("strong", null, "Uncertain. "), `${str(obj(d.delivery)?.reason) || "The lane went away before confirming"}. It is never sent again on its own; Open in session to check the lane.`));
+    return out;
+  }
+  function storeDetail(l) {
+    const a = obj(l.attention) || {};
+    const item = [...inboxItems("all"), ...inboxItems("all", true)].find((i) => i.lane === l.id) || null;
+    const r = obj(item?.request) || obj(l.openRequest) || {};
+    const b = obj(r.binds);
+    const body = [];
+    if (item) body.push(h("div", { class: "drawer-item" }, itemBody(item), decisionActions(item)));
+    const last = arr(l.decisions).slice(-1)[0];
+    if (last) body.push(h("h3", { class: "h4 mt-3" }, `Your last decision: ${str(last.answer)}`), decisionSteps(last));
+    // After a decision is applied the request closes, so the specification stays reachable from the lane's latest decision report.
+    const asked = arr(l.recentEvents).filter((e) => e.kind === "decision").map((e) => obj(e.report) || {}).slice(-1)[0] || {};
+    const spec = specLink(r) || specLink(asked);
+    if (spec) {
+      const here = localUrl(spec.url);
+      const openHere = here && S.specOpen === l.id;
+      body.push(h("h3", { class: "h4 mt-3" }, "The specification"),
+        here && !openHere ? h("div", { class: "spec-thumb", "aria-hidden": "true" }, h("iframe", { src: here, tabindex: "-1", title: "Specification thumbnail", sandbox: "", loading: "lazy" })) : null,
+        h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
+          here ? h("button", { type: "button", class: "btn btn-sm", "data-key": `spec:${l.id}`, "aria-expanded": openHere ? "true" : "false",
+            onclick: () => { S.specOpen = openHere ? false : l.id; render(); } }, openHere ? "Close spec" : "Read spec here") : null,
+          link(spec.url, "Open in new tab", { class: "btn btn-sm" }),
+          h("span", { class: "small text-secondary" }, [here ? "Served on this PC" : "Served elsewhere, so it opens in a new tab", str(r.specNote || asked.specNote) ? `, ${str(r.specNote || asked.specNote)}` : ""].join(""))),
+        openHere ? h("p", { class: "small text-secondary mb-1 mt-2" }, "Select text in the specification to comment. Your comments save to its review, as they do in a new tab.") : null,
+        openHere ? h("iframe", { class: "spec-frame", src: here, title: `Specification for ${str(l.title) || l.id}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }) : null);
+    }
+    if (b) {
+      const kind = str(b.kind);
+      const not = NOT_APPROVED.filter((x) => !kind.toLowerCase().includes(x));
+      body.push(h("h3", { class: "h4 mt-3" }, "Exactly what this approves"),
+        kv([["Action", kind], ["Revision", str(b.revision)], ["Attempt", str(b.attempt)], ["Lane", str(l.title) || l.id],
+          ["Host", `${hostName(l.harness)}${l.endedAt || l.stopReason ? `, session stopped${l.endedAt ? ` at ${when(l.endedAt)}` : ""}${l.stopReason ? ` (${str(l.stopReason)})` : ""}` : l.connected ? ", session running" : ""}`]]),
+        h("p", { class: "small mb-0" }, h("strong", null, "Does not approve: "), not.length > 1 ? `${not.slice(0, -1).join(", ")} or ${not.slice(-1)[0]}` : not[0] || "anything else"));
+    }
+    const deps = arr(l.dependsOn);
+    const outcomes = arr(l.recentEvents).filter((e) => e.kind === "completion" || e.kind === "applied").map((e) => `${str(e.kind)} ${when(e.at)}`);
+    body.push(h("h3", { class: "h4 mt-3" }, "Lane"),
+      kv([["Work items", itemsOf(l).length ? itemLine(l) : "No work item"], ["Phase", `${str(l.phase) || "Starting"}${num(l.attempt) ? `, attempt ${l.attempt}` : ""}`],
+        ["Cost", h("span", { class: "cost-slot", "data-lane": l.id }, "Not read yet")],
+        ["Depends on", deps.length ? deps.map((d) => `${str(d.title) || d.id}${d.merged ? " (merged)" : ""}`).join(", ") : "Nothing"],
+        ["Attention", `${str(a.word) || "Unknown"}${a.cause ? `: ${str(a.cause)}` : ""}`],
+        ["Decisions", arr(l.decisions).length ? arr(l.decisions).map((d) => `${str(d.answer)} (${str(obj(d.delivery)?.word) || str(d.state)}, from ${str(d.device) || (d.source === "phone" ? "phone" : "this PC")})`).join("; ") : "None"],
+        ["Outcomes", outcomes.length ? outcomes.join(", ") : "None yet"],
+        ["Session", `${hostName(l.harness)}${l.tab ? `, tab ${str(l.tab)}` : ""}${l.sessionId ? `, ${str(l.sessionId)}` : ""}`],
+        ["Worktree", l.worktree ? mono(str(l.worktree)) : null]]),
+      moveLines(l));
+    const ph = arr(l.phases);
+    body.push(h("h3", { class: "h4 mt-3" }, "Timeline"), ph.length ? h("ol", { class: "list-unstyled small mb-0 timeline" }, ph.map((p) =>
+      h("li", null, h("span", { class: "text-secondary" }, when(p.at)), ` ${str(p.phase)}${num(p.attempt) ? `, attempt ${p.attempt}` : ""}${p.by ? `, ${str(p.by)}` : ""}`))) : empty("No phase reported yet."));
+    const acts = arr(l.activity);
+    if (acts.length) body.push(h("h3", { class: "h4 mt-3" }, "Subagents"), h("ul", { class: "list-unstyled small mb-0" }, acts.map((x) => h("li", null, `${when(x.at)} ${str(x.who) || "Lane"}: ${str(x.what)}`))));
+    const ev = arr(l.recentEvents).slice(-10).reverse();
+    body.push(h("details", { class: "small mt-3" }, h("summary", null, `Recent events (${ev.length})`),
+      ev.length ? h("ul", { class: "list-unstyled mb-0" }, ev.map((e) => h("li", null, `${when(e.at)} ${str(e.kind)}${str(obj(e.report)?.phase) ? `: ${str(e.report.phase)}` : ""}${e.kind === "recovery" ? `: attempt ${num(obj(e.report)?.attempts) ?? "?"}${endless(obj(e.report)?.what) ? `, ${endless(e.report.what)}` : ""}` : ""}`))) : empty("None yet.")));
+    const foot = [];
+    if (l.reviewRequest && str(l.reviewRequest.text)) foot.push(copyBtn(str(l.reviewRequest.text), "Copy review request", `drawer:${l.id}|copy`));
+    if (!item) foot.push(openInSession({ lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId }));
+    if (foot.length) body.push(h("div", { class: "d-flex flex-wrap gap-2 mt-3" }, foot, l.reviewRequest ? h("span", { class: "small text-secondary align-self-center" }, "Copying never sends anything.") : null));
+    return body;
+  }
   function renderDetail() {
     const box = $("detail");
-    if (!S.lane || !S.view || S.view === "all") {
+    const store = S.lane ? storeLane(S.lane) : null;
+    if (!S.lane || (!store && (!S.view || S.view === "all"))) {
       if (S.detailShown) { S.detailShown = false; offcanvas().hide(); }
-      $("lane-askbox").hidden = true;
       return;
     }
-    const file = fileOf(S.view);
+    const file = S.view && S.view !== "all" ? fileOf(S.view) : null;
     const body = $("detail-body");
     const scroll = body.scrollTop;
-    if (file && S.detail && S.detail.error && S.detail.for === S.lane) {
+    if (store) {
+      $("detail-kind").textContent = "Lane";
+      $("dtitle").textContent = str(store.title) || store.id;
+      $("detail-state").replaceChildren(attnChip(store.attention));
+      body.replaceChildren(...nodes(storeDetail(store)));
+    } else if (file && S.detail && S.detail.error && S.detail.for === S.lane) {
       const lane = laneById(file, S.lane);
       $("detail-kind").textContent = lane ? LANE_KINDS[lane.kind] || human(lane.kind) || "Lane" : "Lane";
       $("dtitle").textContent = lane ? str(lane.title) || lane.id : S.lane;
@@ -1944,28 +2353,11 @@
       $("detail-kind").textContent = LANE_KINDS[lane.kind] || human(lane.kind) || "Lane";
       $("dtitle").textContent = str(lane.title) || lane.id;
       $("detail-state").replaceChildren(stateBadge(lane.state), " ", activityChip(activityOf(S.view, lane)));
-      body.replaceChildren(...parts);
+      body.replaceChildren(...nodes(parts));
     }
     body.scrollTop = scroll;
-    renderLaneAsk();
     if (!S.detailShown) { S.detailShown = true; offcanvas().show(); }
-    box.setAttribute("aria-busy", S.detail ? "false" : "true");
-  }
-  // The lane ask form is static markup outside the re-rendered detail body, so a render never detaches it.
-  function renderLaneAsk() {
-    const on = talkOn(S.view);
-    $("lane-askbox").hidden = false;
-    const forLane = `${S.view}|${S.lane}`;
-    if (S.laneAskFor !== forLane) { S.laneAskFor = forLane; $("lane-ask-text").value = ""; }
-    $("lane-ask-text").placeholder = `Ask Foreman about ${S.detail?.lane?.title ? str(S.detail.lane.title) : "this lane"}`;
-    const st = reqState(laneAskBody(""));
-    const sb = $("lane-ask-send");
-    sb.disabled = !on || !!(st && st.until);
-    sb.textContent = st && st.until ? st.text : "Send";
-    const status = $("lane-ask-status");
-    if (!on) setStatus(status, "small mt-1 text-secondary", talkReason(S.view));
-    else if (st && st.kind === "error") setStatus(status, "small mt-1 text-danger", [str(st.text).replace(/\.?$/, "."), " Your text is kept, so you can send it again."]);
-    else setStatus(status, "small mt-1", []);
+    box.setAttribute("aria-busy", store || S.detail ? "false" : "true");
   }
 
   // Navigation.
@@ -1977,7 +2369,7 @@
     const p = new URLSearchParams();
     if (S.view === "all") p.set("view", "all");
     else if (S.view) p.set("repo", S.view);
-    if (S.view && S.view !== "all" && S.page !== "focus") p.set("page", S.page);
+    if (S.page !== "board") p.set("page", S.page);
     if (S.lane) p.set("lane", S.lane);
     const hash = p.toString() ? `#${p}` : "";
     S.hash = hash;
@@ -1985,15 +2377,19 @@
   }
   function defaultView() {
     const ok = sortedEntries().filter((e) => e.status === "ok");
-    if (!entries().length) return null;
+    if (!entries().length) return arr(S.data?.lanes).length ? "all" : null;
     let best = null;
     for (const e of ok) if (needsCount(e.key) && (!best || needsCount(e.key) > needsCount(best.key))) best = e;
     return (best || ok[0] || sortedEntries()[0]).key;
   }
   function resolveView() {
-    if (!entries().length) { S.view = null; S.lane = null; return; }
-    if (S.view !== "all" && !entry(S.view)) { S.view = defaultView(); S.lane = null; }
-    if (S.lane && !laneById(fileOf(S.view), S.lane)) { S.lane = null; S.detail = null; }
+    if (!entries().length) {
+      S.view = defaultView();
+      if (S.lane && !storeLane(S.lane)) { S.lane = null; S.detail = null; }
+      return;
+    }
+    if (S.view !== "all" && !entry(S.view)) { S.view = defaultView(); if (!storeLane(S.lane)) S.lane = null; }
+    if (S.lane && !storeLane(S.lane) && !laneById(fileOf(S.view), S.lane)) { S.lane = null; S.detail = null; }
   }
   function selectView(key) {
     if (S.view !== key) { S.lastNeeds = null; S.order = {}; S.sel = {}; }
@@ -2002,12 +2398,20 @@
     S.detail = null;
     writeHash();
     render();
-    loadTalk(key);
     const menu = $("side-menu");
     if (menu.classList.contains("show")) window.tabler.Collapse?.getInstance?.(menu)?.hide();
   }
   async function openLane(repo, id, opener) {
-    if (S.view !== repo) { S.view = repo; S.lastNeeds = null; S.order = {}; loadTalk(repo); }
+    // A store lane opens in the current scope; its record is already in the page state.
+    if (isStoreLane(repo, id)) {
+      S.lane = id;
+      S.detail = null;
+      S.opener = opener || null;
+      writeHash();
+      render();
+      return;
+    }
+    if (S.view !== repo) { S.view = repo; S.lastNeeds = null; S.order = {}; }
     S.lane = id;
     S.detail = null;
     S.opener = opener || null;
@@ -2018,13 +2422,15 @@
   }
   function closeLane() {
     const opener = S.opener;
+    const id = S.lane;
     S.lane = null;
     S.detail = null;
     S.opener = null;
     writeHash();
     render();
-    const target = opener && document.querySelector(`[data-key="${CSS.escape(opener)}"]`);
+    const target = (opener && document.querySelector(`[data-key="${CSS.escape(opener)}"]`)) || [...document.querySelectorAll("#main [data-key]")].find((el) => el.dataset.key.endsWith(`|${id}`) || el.dataset.key.endsWith(`:${id}|title`));
     if (target) target.focus();
+    else $("main").focus({ preventScroll: true });
   }
 
   // Data.
@@ -2038,13 +2444,12 @@
     if (S.view === null) {
       const hash = readHash();
       S.view = hash.view === "all" || (hash.view && entry(hash.view)) ? hash.view : defaultView();
-      S.lane = hash.lane && S.view !== "all" && laneById(fileOf(S.view), hash.lane) ? hash.lane : null;
-      if (PAGES.has(hash.page)) S.page = hash.page;
+      S.lane = hash.lane && (storeLane(hash.lane) || (S.view && S.view !== "all" && laneById(fileOf(S.view), hash.lane))) ? hash.lane : null;
+      if (hash.page) S.page = pageOf(hash.page);
       writeHash();
-      loadTalk(S.view);
     }
     resolveView();
-    if (S.lane) await loadDetail();
+    if (S.lane && !isStoreLane(S.view, S.lane)) await loadDetail();
     render();
   }
   async function loadDetail() {
@@ -2058,18 +2463,8 @@
       S.detail = { error: "The dashboard could not reach its server to load this lane's detail.", for: S.lane };
     }
   }
-  async function loadTalk(repo) {
-    if (!repo || repo === "all") return;
-    let talk = { connected: false };
-    try {
-      const response = await api(`/api/talk?repo=${encodeURIComponent(repo)}`);
-      if (response.ok) { const json = await response.json(); if (json && json.connected) talk = json; }
-    } catch { return; }
-    const before = JSON.stringify(S.talk[repo] || null);
-    S.talk[repo] = talk;
-    if (JSON.stringify(talk) !== before) render();
-  }
   let events = null;
+  let stateTimer = null;
   function lock() {
     S.locked = true;
     // Data from the previous server instance can no longer be verified, so the locked page shows none of it.
@@ -2077,15 +2472,21 @@
     S.detail = null;
     S.lane = null;
     S.lastNeeds = null;
+    S.seenInbox = null;
     if (events) { events.close(); events = null; }
     render();
   }
   function connect() {
     if (S.locked) return;
     events = new EventSource(`/events?key=${encodeURIComponent(pageKey)}`);
-    events.addEventListener("hello", () => { setOffline(false); loadState(); loadTalk(S.view); });
-    events.addEventListener("state", () => loadState());
-    events.addEventListener("talk", () => loadTalk(S.view));
+    heardAt = Date.now();
+    const heard = () => { heardAt = Date.now(); };
+    events.addEventListener("ping", heard);
+    events.addEventListener("hello", () => { heard(); setOffline(false); loadState(); });
+    // Bursts of lane reports arrive together; one read of the state follows them.
+    // Store changes arrive as their own event types; each, like a state push, leads to one read of the state.
+    const refresh = () => { heard(); clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 150); };
+    for (const type of ["state", "lane", "event", "decision", "move", "restart"]) events.addEventListener(type, refresh);
     events.onerror = () => {
       if (!events) return;
       setOffline(true);
@@ -2093,6 +2494,19 @@
       if (events.readyState === EventSource.CLOSED) { events.close(); events = null; loadState(); setTimeout(connect, 5000); }
     };
   }
+  // The server pings every 15 seconds. A stream that stays silent past two pings has stalled without an error
+  // (a sleeping laptop, a changed network), so the page reconnects and reads the state again.
+  let heardAt = 0;
+  function reconnect() {
+    if (S.locked || !pageKey) return;
+    if (events) { events.close(); events = null; }
+    loadState();
+    connect();
+  }
+  setInterval(() => { if (events && Date.now() - heardAt > 40000) reconnect(); }, 5000);
+  window.addEventListener("online", reconnect);
+  window.addEventListener("offline", () => setOffline(true));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !S.locked && pageKey) loadState(); });
   function setOffline(value) {
     if (S.offline === value) return;
     S.offline = value;
@@ -2101,13 +2515,23 @@
   }
 
   function announce() {
-    if (!S.view) return;
-    const count = needsCount(S.view);
-    if (S.lastNeedsView === S.view && S.lastNeeds !== null && count !== S.lastNeeds) {
+    if (!S.data || S.locked) return;
+    const scope = S.view || "all";
+    const count = scopeNeeds(scope);
+    // Inbox arrivals are tracked across every project, so changing the view never hides one; the first load only records them.
+    const items = arr(S.data.inbox);
+    const keyOf = (i) => `${i.lane}|${i.request?.seq ?? ""}|${i.word ?? ""}`;
+    const fresh = S.seenInbox ? items.filter((i) => !S.seenInbox.has(keyOf(i))) : [];
+    S.seenInbox = new Set(items.map(keyOf));
+    if (fresh.length) {
+      const first = fresh[0];
+      const what = first.request?.question || first.word || "needs you";
+      $("live").textContent = `New in Inbox: ${first.title || first.lane}: ${what}${fresh.length > 1 ? `, and ${fresh.length - 1} more` : ""}`;
+    } else if (S.lastNeedsView === scope && S.lastNeeds !== null && count !== S.lastNeeds) {
       $("live").textContent = `Needs you: ${count}, ${count > S.lastNeeds ? "up" : "down"} from ${S.lastNeeds}`;
     }
     S.lastNeeds = count;
-    S.lastNeedsView = S.view;
+    S.lastNeedsView = scope;
   }
 
   // Tooltips are delegated from the body; instances on elements about to be replaced are disposed first.
@@ -2125,18 +2549,21 @@
     disposeTips();
     renderHeader();
     renderBanners();
-    renderViews();
+    renderNav();
     renderSources();
     renderKpis();
     renderMain();
     renderLegend();
     renderDetail();
     announce();
-    if (focusKey && document.activeElement !== active) {
-      const el = document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
+    if (document.activeElement !== active) {
+      const el = focusKey && document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
       if (el) {
         el.focus({ preventScroll: true });
         if (selection && el.setSelectionRange) { try { el.setSelectionRange(selection[0], selection[1]); } catch {} }
+      } else if (S.detailShown && active && !active.isConnected) {
+        // A replaced control with no key keeps focus in the open drawer.
+        $("dtitle").focus({ preventScroll: true });
       }
     }
     window.scrollTo(0, y);
@@ -2158,21 +2585,11 @@
     S.hover = null;
     if (pending) render();
   });
-  $("tabs").addEventListener("keydown", (e) => {
-    const tabs = [...$("tabs").querySelectorAll("[role=tab]")];
-    const i = tabs.indexOf(document.activeElement);
-    if (i < 0) return;
-    let j = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % tabs.length;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === "Home") j = 0;
-    else if (e.key === "End") j = tabs.length - 1;
-    if (j !== null) { e.preventDefault(); tabs[j].focus(); }
-  });
   $("home").addEventListener("click", (e) => {
     e.preventDefault();
     if (S.data) selectView(defaultView());
   });
+  $("scope").addEventListener("change", (e) => selectView(e.target.value));
   // Refresh reads the sources through the dashboard server. Asking Foreman to refresh its lanes is a separate request on the Lanes page.
   $("refresh-all").addEventListener("click", () => refreshData(S.view));
   $("theme").addEventListener("click", () => {
@@ -2193,46 +2610,38 @@
     if (back && !back.disabled) back.focus();
     else $("main").focus({ preventScroll: true });
   });
-  $("ask").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const box = $("ask-text");
-    const text = box.value.trim();
-    if (!text || !S.view || S.view === "all") return;
-    if (await send(askBody(text))) box.value = "";
-  });
-  $("ask-text").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("ask").requestSubmit(); }
-  });
-  $("lane-ask").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const box = $("lane-ask-text");
-    const text = box.value.trim();
-    if (!text || !S.lane || !S.view || S.view === "all") return;
-    if (await send(laneAskBody(text))) box.value = "";
-  });
-  $("lane-ask-text").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("lane-ask").requestSubmit(); }
-  });
   $("detail-close").addEventListener("click", () => closeLane());
-  // Escape, the backdrop and the close button all end here; the offcanvas owns the focus trap.
+  // Escape, the backdrop and the close button all end here.
   $("detail").addEventListener("hidden.bs.offcanvas", () => { S.detailShown = false; if (S.lane) closeLane(); });
+  // The offcanvas trap only reacts to focus landing outside it, so Tab past either end of the drawer wraps here.
+  $("detail").addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || !S.detailShown) return;
+    const items = [...$("detail").querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,iframe,[tabindex]:not([tabindex="-1"])')].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], at = document.activeElement;
+    const atStart = at === first || at === $("dtitle") || at === $("detail");
+    if (e.shiftKey ? atStart : at === last) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  });
   $("detail").addEventListener("shown.bs.offcanvas", () => $("dtitle").focus());
   window.addEventListener("hashchange", () => {
     if (location.hash === S.hash) return;
     if (new URLSearchParams(location.hash.slice(1)).has("key")) { location.reload(); return; }
     const hash = readHash();
     const view = hash.view === "all" || (hash.view && entry(hash.view)) ? hash.view : defaultView();
-    const page = PAGES.has(hash.page) ? hash.page : "focus";
+    const page = hash.page ? pageOf(hash.page) : "board";
     if (view !== S.view) { S.page = page; selectView(view); }
     else if (page !== S.page) { S.page = page; writeHash(); render(); }
-    if (hash.lane && view !== "all" && laneById(fileOf(view), hash.lane)) openLane(view, hash.lane, null);
+    if (hash.lane && (storeLane(hash.lane) || (view && view !== "all" && laneById(fileOf(view), hash.lane)))) { if (hash.lane !== S.lane) openLane(view, hash.lane, null); }
     else if (S.lane) closeLane();
   });
   // Print on paper in the light palette, then return to the chosen theme.
   window.addEventListener("beforeprint", () => applyTheme("light"));
   window.addEventListener("afterprint", () => applyTheme(savedTheme()));
   // Relative times and held buttons age on their own; a re-render every 30 seconds keeps them true.
-  setInterval(() => { if (!S.locked) { loadTalk(S.view); render(); } }, 30000);
+  setInterval(() => { if (!S.locked) render(); }, 30000);
 
   if (!pageKey) lock();
   else { loadState(); connect(); }

@@ -23,7 +23,7 @@ const PR_FIELDS = `number title url state isDraft createdAt updatedAt mergedAt c
       ... on StatusContext { context state targetUrl } } } } } } }
   closingIssuesReferences(first: 5) { nodes { number } }`;
 
-const MERGED_FIELDS = `number title url mergedAt baseRefName headRefName author { login ... on User { name } } mergeCommit { oid }
+const MERGED_FIELDS = `number title url createdAt mergedAt baseRefName headRefName author { login ... on User { name } } mergeCommit { oid }
   closingIssuesReferences(first: 5) { nodes { number } }`;
 
 function tokenEnv() {
@@ -329,7 +329,7 @@ export function githubClient({ host = "github.com", owner, name }) {
         source: "github", id: String(pr.number), number: pr.number, url: pr.url, ref: `#${pr.number}`, title: pr.title,
         author: pr.author?.login ?? "ghost", authorName: pr.author?.name || undefined,
         mine: Boolean(me && pr.author?.login?.toLowerCase() === me.toLowerCase()),
-        head: pr.headRefName, base: pr.baseRefName, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit?.oid,
+        head: pr.headRefName, base: pr.baseRefName, createdAt: pr.createdAt, mergedAt: pr.mergedAt, mergeCommit: pr.mergeCommit?.oid,
         issues: nodes(pr.closingIssuesReferences).map((issue) => String(issue.number)), state: "merged",
       });
     }
@@ -457,7 +457,7 @@ export function githubClient({ host = "github.com", owner, name }) {
     const wanted = unique([...nodes(data.search).map((node) => node.number), ...numbers.map(Number).filter(Number.isInteger)]);
     const out = [];
     for (const group of chunk(wanted, 20)) {
-      const body = group.map((number) => `i${number}: issue(number: ${number}) { number title url state stateReason updatedAt issueType { name }
+      const body = group.map((number) => `i${number}: issue(number: ${number}) { number title url state stateReason updatedAt issueType { name } parent { number title }
         assignees(first: 3) { nodes { login name } } labels(first: 10) { nodes { name } } milestone { title dueOn } }`).join("\n");
       const reply = await graphql(`query($o:String!,$n:String!){ repository(owner:$o,name:$n){ ${body} } }`, { o: owner, n: name });
       for (const number of group) if (reply.repository?.[`i${number}`]) out.push(reply.repository[`i${number}`]);
