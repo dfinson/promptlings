@@ -50,7 +50,8 @@ The trigger depends on who is reviewing.
 
 **Single reviewer on localhost (the default local review).** Reply to each
 comment within a minute of its arrival. The review is open from the first time
-the site is served until the user ends it. Never write your own watcher, poll
+the site is served until the user ends it or approves the revision under
+review. Never write your own watcher, poll
 an API or check the page instead.
 
 The watcher is `scripts/review-watcher.mjs` in this skill's directory (Node.js,
@@ -359,7 +360,8 @@ the button disabled with the reason, for example "Sign in with
 - **Stop**: once a share is live, the button becomes Stop sharing. The agent deletes
   the tunnel and writes `stopped` only after `devtunnel list` no longer shows
   it. It does the same when the review closes or the session ends, unless the
-  user asked to keep the share.
+  user asked to keep the share. Approval of the revision under review deletes
+  even a kept share.
 
 Every site fix, this one included, lands in the shared spec-site template
 first, and each site is then rebuilt from it. Reuse the Share client in that
@@ -435,10 +437,15 @@ stays a chat message.
 Take the review down as soon as a revision is approved, by either route, in
 the same turn that handles the approval. Acknowledge the approval and reply to
 and `mark` any other waiting records first, since replies need the running
-server. Then run `node <skill>/scripts/review-watcher.mjs <store> stop`,
-delete any live share tunnel (see Stop above), stop the page server by its
-owned process ID and confirm the review port no longer answers. Report the
-review as closed together with the approval. An approved revision is never
+server. That includes a shared round's records from `pending --deferred`:
+reply to each that it was not incorporated before approval and is carried to
+the next revision, then `mark` it. Then run
+`node <skill>/scripts/review-watcher.mjs <store> stop`, delete any live share
+tunnel (see Stop above), even one the user asked to keep, stop the page
+server by its owned process ID and confirm neither the review port nor the
+owner-only port answers. Report the review as closed together with the
+approval, with the count of deferred records carried forward. An approved
+revision is never
 left served or watched, and later turn starts do not restart it. A revision
 materially changed after approval is a new review: freeze and serve it again.
 

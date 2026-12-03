@@ -238,8 +238,9 @@ grants no product or approval writes and promises no measured savings.
    when the revision changes neither the meaning nor the page structure; a
    restructured, reordered or substantially shortened page is reviewed again
    even when its meaning is unchanged. Once the
-   revision is approved, Spec Master takes its served review down at once
-   (the collaborative review reference's approval rules), and you continue
+   revision is approved, pass a chat approval to Spec Master, which takes its
+   served review down at once (the collaborative review reference's approval
+   rules). When it reports the review closed, continue
    this authorized Factory run at stage 3 without
    a second routine implementation-approval gate. Recording approval is not the
    end of the delivery run.
