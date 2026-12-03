@@ -129,6 +129,8 @@
     }
     return el;
   }
+  // replaceChildren and append stringify anything that is not a Node, so lists built with conditional parts go through this, as h()'s kids do.
+  const nodes = (...xs) => xs.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false && x !== "");
   const str = (v) => (typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
   const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   const arr = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -505,11 +507,11 @@
     S.pending = { body, label };
     $("confirm-title").textContent = `${label}${n > 1 && !/ for \d+$/.test(label) ? ` for ${n}` : ""}?`;
     const names = (items || []).filter(Boolean);
-    $("confirm-body").replaceChildren(
+    $("confirm-body").replaceChildren(...nodes(
       names.length ? h("ul", { class: "mb-3" }, names.map((t) => h("li", null, t))) : null,
       body.text && body.request !== "ask" ? h("p", { class: "mb-2" }, h("strong", null, "Your note: "), body.text) : null,
       h("p", { class: "mb-2" }, h("strong", null, "Writes: "), v.writes),
-      h("p", { class: "mb-0" }, h("strong", null, "Never: "), v.never));
+      h("p", { class: "mb-0" }, h("strong", null, "Never: "), v.never)));
     $("confirm-go").textContent = label;
     S.confirmFrom = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key || null : null;
     if (window.tabler && window.tabler.Modal) window.tabler.Modal.getOrCreateInstance($("confirm")).show();
@@ -2246,7 +2248,7 @@
       $("detail-kind").textContent = "Lane";
       $("dtitle").textContent = str(store.title) || store.id;
       $("detail-state").replaceChildren(attnChip(store.attention));
-      body.replaceChildren(...storeDetail(store));
+      body.replaceChildren(...nodes(storeDetail(store)));
     } else if (file && S.detail && S.detail.error && S.detail.for === S.lane) {
       const lane = laneById(file, S.lane);
       $("detail-kind").textContent = lane ? LANE_KINDS[lane.kind] || human(lane.kind) || "Lane" : "Lane";
@@ -2263,7 +2265,7 @@
       $("detail-kind").textContent = LANE_KINDS[lane.kind] || human(lane.kind) || "Lane";
       $("dtitle").textContent = str(lane.title) || lane.id;
       $("detail-state").replaceChildren(stateBadge(lane.state), " ", activityChip(activityOf(S.view, lane)));
-      body.replaceChildren(...parts);
+      body.replaceChildren(...nodes(parts));
     }
     body.scrollTop = scroll;
     if (!S.detailShown) { S.detailShown = true; offcanvas().show(); }
