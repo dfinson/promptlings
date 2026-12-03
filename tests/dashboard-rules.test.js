@@ -401,10 +401,11 @@ async function startDashboard(t) {
 }
 
 // The lane tools as a harness runs them: one MCP server over stdio, answering one JSON-RPC line at a time.
-function laneTools(t, home) {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/lane-tools.mjs", import.meta.url))], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: ["pipe", "pipe", "ignore"] });
+function laneTools(t, home, env = {}) {
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/lane-tools.mjs", import.meta.url))], { env: { ...process.env, USERPROFILE: home, HOME: home, ...env }, stdio: ["pipe", "pipe", "ignore"] });
   t.after(() => child.kill());
   const answers = new Map();
+  const notices = [];
   let buffer = "";
   child.stdout.on("data", (chunk) => {
     buffer += chunk;
@@ -413,15 +414,36 @@ function laneTools(t, home) {
       buffer = buffer.slice(at + 1);
       const message = JSON.parse(line);
       if (message.id !== undefined) answers.get(message.id)?.(message);
+      else notices.push(message);
     }
   });
   let next = 0;
-  return (method, params) => new Promise((done) => {
+  const rpc = (method, params) => new Promise((done) => {
     next += 1;
     answers.set(next, done);
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: next, method, params })}\n`);
   });
+  rpc.notices = notices;
+  return rpc;
 }
+
+test("Foreman's wait with a progress token holds until the agenda changes, whatever timeoutMs it passes, so an idle Foreman makes no model calls", { timeout: 60000 }, async (t) => {
+  const { lane, agenda, home } = await startDashboard(t);
+  const rpc = laneTools(t, home, { FOREMAN_PROGRESS_MS: "300" });
+  await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  const since = (await agenda()).signature;
+  let answered = null;
+  const pending = rpc("tools/call", { name: "wait", arguments: { lane: "foreman", since, timeoutMs: 1000 }, _meta: { progressToken: "idle-1" } }).then((message) => { answered = message; return message; });
+  await sleep(3000);
+  assert.equal(answered, null, "the call is still open after timeoutMs and with nothing new for Foreman");
+  const progress = rpc.notices.filter((message) => message.method === "notifications/progress" && message.params.progressToken === "idle-1");
+  assert.ok(progress.length >= 3, `progress notices keep the harness's call limit from ending the call: ${progress.length}`);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "square", title: "Square", harness: "copilot-cli", sessionId, data: { queued: true } } }))[0], 200);
+  const message = await pending;
+  const result = JSON.parse(message.result.content[0].text);
+  assert.equal(result.unchanged, undefined, "it returns with the changed agenda");
+  assert.deepEqual(result.startable, [{ lane: "square", title: "Square" }]);
+});
 
 test("a lane that reports completed with its pull request open offers a review request with the pull request link", { timeout: 30000 }, async (t) => {
   const { lane, page } = await startDashboard(t);

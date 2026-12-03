@@ -16,10 +16,9 @@ const spoolDir = join(base, "spool");
 const BEAT_MS = 30 * 1000;
 // Below the dashboard's own limit and the harnesses' MCP call limits, so an empty wait returns and the lane waits again.
 const WAIT_MS = 40 * 1000;
-// Foreman's wait with a progress token: the harness restarts its call limit on each progress notice, so one call spans
-// many dashboard waits and an idle Foreman makes a model call about every 15 minutes instead of every 40 seconds.
-const LONG_WAIT_MS = 15 * 60 * 1000;
-const PROGRESS_MS = 25 * 1000;
+// Foreman's wait with a progress token: the harness restarts its call limit on each progress notice (Copilot CLI's is
+// 180 s), so one call spans dashboard waits until the agenda changes and an idle Foreman makes no model calls.
+const PROGRESS_MS = Number(process.env.FOREMAN_PROGRESS_MS) > 0 ? Number(process.env.FOREMAN_PROGRESS_MS) : 25 * 1000;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -212,13 +211,13 @@ const TOOLS = [
     name: "wait",
     description: "Wait for your decision instead of ending your turn when you need the person. Returns the decision as soon as it is made, or returns empty with waitAgain before its time limit, so call wait again. "
       + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda as soon as it changes; "
-      + "when the harness sends a progress token, Foreman's wait keeps the call open for up to 15 minutes with progress notices, so an idle Foreman makes no model calls.",
+      + "when the harness sends a progress token, Foreman's wait keeps the call open with progress notices until the agenda changes, whatever timeoutMs says, so an idle Foreman makes no model calls.",
     inputSchema: {
       type: "object",
       properties: {
         lane: laneProperty,
         since: { type: "string", description: "Foreman only: the agenda signature it last saw." },
-        timeoutMs: { type: "integer", description: `Optional. At most ${WAIT_MS} ms.` },
+        timeoutMs: { type: "integer", description: `Optional. At most ${WAIT_MS} ms. Foreman leaves it out.` },
       },
       required: ["lane"],
       additionalProperties: false,
@@ -316,18 +315,18 @@ async function wait(args, signal) {
   return withLater(lane, lane === "foreman" ? { unchanged: true, waitAgain: true, dashboard: down } : { decision: null, waitAgain: true, ...(down ? { dashboard: down } : {}) });
 }
 
-// Repeats Foreman's wait until the agenda changes or LONG_WAIT_MS passes, sending a progress notice every PROGRESS_MS.
+// Repeats Foreman's wait until the agenda changes or the harness cancels the call, sending a progress notice every
+// PROGRESS_MS. Foreman's timeoutMs is ignored here: a bounded wait would wake its model with nothing to do.
 async function foremanWait(args, signal, progress) {
   let count = 0;
   const notice = setInterval(() => { count += 1; progress(count).catch(() => {}); }, PROGRESS_MS);
+  const { timeoutMs, ...rest } = args;
   try {
-    const end = Date.now() + LONG_WAIT_MS;
-    let answer;
-    do {
-      answer = await wait(args, signal);
+    for (;;) {
+      const answer = await wait(rest, signal);
       if (answer === null || !answer.unchanged) return answer;
-    } while (Date.now() < end);
-    return answer;
+      if (typeof answer.signature === "string") rest.since = answer.signature;
+    }
   } finally {
     clearInterval(notice);
   }
@@ -349,7 +348,7 @@ async function toolCall(id, params) {
     else if (params?.name === "state") result = textResult(await state(args));
     else if (params?.name === "wait") {
       const token = params?._meta?.progressToken;
-      const long = args.lane === "foreman" && token !== undefined && !Number.isInteger(args.timeoutMs);
+      const long = args.lane === "foreman" && token !== undefined;
       const progress = (count) => write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: count, message: "Waiting for the agenda to change." } });
       const answer = long ? await foremanWait(args, controller.signal, progress) : await wait(args, controller.signal);
       if (answer === null) return;
