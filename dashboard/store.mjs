@@ -107,6 +107,8 @@ export function classify(lane, now = Date.now()) {
   const lastEvent = at(lane.lastEventAt);
   const open = lane.openRequest;
   if (lane.completedAt || lane.phase === "Done") return { category: "done", word: "Done", inbox: false };
+  // The harness is holding the lane at a permission prompt, so the turn did not stop on its own and a first report call may be the one held: someone has to answer the prompt in the tab.
+  if (lane.data?.permission && !lane.waiting) return { category: "authorization", word: "Needs approval", inbox: true, permission: lane.data.permission, where: lane.tab || lane.sessionId || lane.id };
   // A queued lane has not been started yet, so its silence is expected.
   if (!lane.queued && !lane.connectedAt && Number.isFinite(started) && now - started >= NOT_REPORTING_AFTER) {
     const cause = lane.turnSeen
@@ -120,8 +122,6 @@ export function classify(lane, now = Date.now()) {
   }
   if (lane.recovery?.needs === "outside") return { category: "outside", word: "Needs outside action", inbox: true, recovery: lane.recovery };
   if ((lane.recovery?.attempts ?? 0) >= RECOVERY_LIMIT) return { category: "judgment", word: "Needs judgment", inbox: true, recovery: lane.recovery, escalated: true };
-  // The harness is holding the lane at a permission prompt, so the turn did not stop on its own: someone has to answer the prompt in the tab.
-  if (lane.data?.permission && !lane.waiting) return { category: "authorization", word: "Needs approval", inbox: true, permission: lane.data.permission, where: lane.tab || lane.sessionId || lane.id };
   if (lane.turnEndedAt && !lane.waiting && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
     return { category: "judgment", word: "Needs judgment", inbox: true, stoppedWithoutReason: true, lastMessage: lane.lastMessage ?? null };
   }

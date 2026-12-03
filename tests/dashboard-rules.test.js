@@ -122,6 +122,13 @@ test("a lane held at a permission prompt reads Needs approval in the Inbox, not 
   assert.equal(classify(lane({ data: { permission }, waiting: true }), now).word, "Moving");
 });
 
+test("a lane whose first report call is held at a permission prompt reads Needs approval, not Not reporting", () => {
+  const permission = { at: ago(NOT_REPORTING_AFTER), kind: "mcp", intention: "Report the lane's phase" };
+  const held = classify(lane({ connectedAt: null, startedAt: ago(10 * MIN), turnSeen: true, data: { permission } }), now);
+  assert.deepEqual([held.word, held.category, held.inbox, held.notReporting ?? false], ["Needs approval", "authorization", true, false]);
+  assert.deepEqual(held.permission, permission);
+});
+
 // ---------- session history: when a Copilot turn really stopped ----------
 
 const ev = (type, at, data = {}, extra = {}) => ({ type, timestamp: ago(at), data, ...extra });
