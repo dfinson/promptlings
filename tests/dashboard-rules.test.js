@@ -246,16 +246,28 @@ test("a lane that depends on an unmerged lane is Queued naming it, and moves onc
 
 test("a lane's merge is read from the code host by its pull request number, link or branch, and an open pull request is not a merge", () => {
   const prs = [
-    { number: 6, url: "https://github.com/o/r/pull/6", head: "foreman-core", state: "merged", mergedAt: "2026-11-20T10:00:00Z" },
+    { number: 6, url: "https://github.com/o/r/pull/6", head: "foreman-core", state: "merged", createdAt: "2026-11-20T09:00:00Z", mergedAt: "2026-11-20T10:00:00Z" },
     { number: 8, url: "https://github.com/o/r/pull/8", head: "foreman-phone", state: "open" },
   ];
   assert.equal(mergedPr({ pr: { number: 6 } }, prs)?.number, 6);
   assert.equal(mergedPr({ pr: 6 }, prs)?.number, 6);
   assert.equal(mergedPr({ prUrl: "https://github.com/o/r/pull/6" }, prs)?.number, 6);
-  assert.equal(mergedPr({ branch: "foreman-core" }, prs)?.number, 6);
+  assert.equal(mergedPr({ branch: "foreman-core" }, prs, "2026-11-20T08:00:00Z")?.number, 6);
   assert.equal(mergedPr({ pr: 8, branch: "foreman-phone" }, prs), null);
   assert.equal(mergedPr({}, prs), null);
   assert.equal(mergedPr({ pr: 6 }, []), null);
+});
+
+test("a pull request merged on the lane's branch before the lane started is not its delivery unless the lane reported it", () => {
+  const startedAt = "2026-11-20T07:48:11Z";
+  const earlier = { number: 14, url: "https://github.com/o/r/pull/14", head: "factory/multiply-docs", state: "merged", createdAt: "2026-11-20T06:02:00Z", mergedAt: "2026-11-20T06:18:04Z" };
+  assert.equal(mergedPr({ branch: "factory/multiply-docs" }, [earlier], startedAt), null);
+  assert.equal(mergedPr({ branch: "factory/multiply-docs" }, [earlier]), null, "without a start time a branch alone proves nothing");
+  assert.equal(mergedPr({ branch: "factory/multiply-docs", pr: 14 }, [earlier], startedAt)?.number, 14);
+  assert.equal(mergedPr({ branch: "factory/multiply-docs", prUrl: earlier.url }, [earlier], startedAt)?.number, 14);
+  const own = { ...earlier, number: 17, url: "https://github.com/o/r/pull/17", createdAt: "2026-11-20T08:10:00Z", mergedAt: "2026-11-20T08:30:00Z" };
+  assert.equal(mergedPr({ branch: "factory/multiply-docs" }, [earlier, own], startedAt)?.number, 17);
+  assert.equal(mergedPr({ branch: "factory/multiply-docs" }, [{ ...own, createdAt: undefined }], startedAt), null, "a branch match needs the pull request's creation time");
 });
 
 // ---------- the tracker ----------

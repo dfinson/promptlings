@@ -247,7 +247,7 @@ function watchLanes() {
     if (!lane.repo || (lane.data?.merged && lane.data?.verified)) continue;
     const view = collector.get(lane.repo);
     if (!view) continue;
-    const pr = mergedPr(lane.data, [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])]);
+    const pr = mergedPr(lane.data, [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])], lane.startedAt);
     if (pr) store.markMerged(lane.id, pr);
   }
   syncActive();

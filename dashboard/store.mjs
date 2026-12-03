@@ -146,14 +146,21 @@ export function prOf(value) {
 }
 
 // The merged pull request that delivered a lane, matched by number, link or branch; open and closed ones do not count.
-export function mergedPr(data, prs) {
+// A branch outlives its lanes, so a branch alone counts only for a pull request opened at or after the lane started.
+export function mergedPr(data, prs, startedAt) {
   const pr = prOf(data?.pr) ?? prOf(data?.prUrl);
   const branch = typeof data?.branch === "string" ? data.branch.trim() : "";
+  const since = startedAt ? Date.parse(startedAt) : NaN;
   for (const candidate of prs ?? []) {
     if (!candidate || candidate.state !== "merged") continue;
     if (pr?.number && Number(candidate.number) === pr.number) return candidate;
     if (pr?.url && candidate.url === pr.url) return candidate;
-    if (branch && candidate.head === branch) return candidate;
+  }
+  if (!branch || !Number.isFinite(since)) return null;
+  for (const candidate of prs ?? []) {
+    if (!candidate || candidate.state !== "merged" || candidate.head !== branch) continue;
+    const opened = candidate.createdAt ? Date.parse(candidate.createdAt) : NaN;
+    if (Number.isFinite(opened) && opened >= since) return candidate;
   }
   return null;
 }
