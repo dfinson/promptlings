@@ -471,7 +471,8 @@ the button disabled with the reason, for example "Sign in with
 - **Stop**: once a share is live, the button becomes Stop sharing. The agent deletes
   the tunnel and writes `stopped` only after `devtunnel list` no longer shows
   it. It does the same when the review closes or the session ends, unless the
-  user asked to keep the share.
+  user asked to keep the share. Approval of the revision under review deletes
+  even a kept share.
 
 Every site fix, this one included, lands in the shared spec-site template
 first, and each site is then rebuilt from it. Reuse the Share client in that
@@ -549,17 +550,20 @@ stays a chat message.
 Take the review down as soon as a revision is approved, by either route, in
 the same turn that handles the approval. Acknowledge the approval and reply to
 and `mark` any other waiting records first, since replies need the running
-server. A page approval has already closed the review; a chat approval is
-closed by the coordinator's close note. Run `status` and continue only when its
-`review.open` is `false`. While the review is still open, leave the server
-running, since the watcher would restart it, and tell the coordinator the
-close note is missing; with no coordinator, tell the user to approve with the
-page's Approve button. Then delete any live share tunnel,
-stop the page server by its owned process ID and confirm the review port no
-longer answers. Report the review as closed together with the approval. An
-approved revision is never left served or watched, and later turn starts do
-not restart it, because the watcher restarts a server only while the review
-is open. A revision
+server. That includes a shared round's records from `pending --deferred`:
+reply to each that it was not incorporated before approval and is carried to
+the next revision, then `mark` it. A page approval has already closed the
+review; a chat approval is closed by the coordinator's close note. Run `status`
+and continue only when its `review.open` is `false`. While the review is still
+open, leave the server running, since the watcher would restart it, and tell
+the coordinator the close note is missing; with no coordinator, tell the user
+to approve with the page's Approve button. Then delete any live share tunnel
+(see Stop above), even one the user asked to keep, stop the page server by its
+owned process ID and confirm neither the review port nor the owner-only port
+answers. Report the review as closed together with the approval, with the
+count of deferred records carried forward. An approved revision is never left
+served or watched, and later turn starts do not restart it, because the
+watcher restarts a server only while the review is open. A revision
 materially changed after approval is a new review: freeze and serve it again.
 
 ### Code review sites
