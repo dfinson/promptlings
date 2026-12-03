@@ -437,9 +437,12 @@ stays a chat message.
 Take the review down as soon as a revision is approved, by either route, in
 the same turn that handles the approval. Acknowledge the approval and reply to
 and `mark` any other waiting records first, since replies need the running
-server. That includes a shared round's records from `pending --deferred`:
-reply to each that it was not incorporated before approval and is carried to
-the next revision, then `mark` it. Then run
+server. That includes records from `pending --deferred` that await a Spec
+Master reply: reply to each that it was not incorporated in the approved
+revision and will be read before any later revision, then `mark` it. Leave
+comments that mention only people (`needsReply` false) and seeded records
+from a resumed review that the user has not asked to handle deferred, without
+a reply. Then run
 `node <skill>/scripts/review-watcher.mjs <store> stop`, delete any live share
 tunnel (see Stop above), even one the user asked to keep, stop the page
 server by its owned process ID and confirm neither the review port nor the
