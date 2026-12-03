@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Foreman on your phone</title>
+<style nonce="{{nonce}}">
+:root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #1d2125; --muted: #5e6670; --line: #d8dde3; --accent: #1f6feb; --warn: #9a6700; --warn-bg: #fff4d6; --bad: #b42318; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111418; --card: #1b2026; --text: #e6e9ed; --muted: #9aa4ae; --line: #2e353d; --accent: #4c8dff; --warn: #f2c14e; --warn-bg: #3a2f10; --bad: #ff7b72; --ok: #56d364; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .75rem; padding: .6rem .9rem; background: var(--card); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 1.05rem; margin: 0; flex: 1; }
+.from { font-size: .8rem; color: var(--muted); }
+button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: .5rem; padding: .55rem .9rem; min-height: 2.75rem; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.menu-btn { position: relative; }
+.count { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-left: .35em; border-radius: 1em; background: var(--accent); color: #fff; font-size: .8rem; text-align: center; }
+main { padding: .9rem; max-width: 46rem; margin: 0 auto; }
+.banner { padding: .7rem .9rem; border-radius: .5rem; margin-bottom: .9rem; border: 1px solid var(--line); background: var(--card); font-size: .92rem; }
+.banner.warn { background: var(--warn-bg); border-color: var(--warn); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .8rem .9rem; margin-bottom: .75rem; }
+.card h2 { font-size: 1rem; margin: 0 0 .3rem; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.word { display: inline-block; font-size: .8rem; padding: .1rem .5rem; border-radius: 1rem; border: 1px solid var(--line); color: var(--muted); }
+.word.inbox { border-color: var(--warn); color: var(--warn); }
+.muted { color: var(--muted); font-size: .88rem; }
+.lane-link { width: 100%; text-align: left; display: block; }
+textarea, input { font: inherit; width: 100%; padding: .55rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+textarea { min-height: 5rem; }
+pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: .5rem; padding: .6rem; font-size: .85rem; }
+nav.sidebar { position: fixed; inset: 0 30% 0 0; z-index: 3; background: var(--card); border-right: 1px solid var(--line); padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+nav.sidebar[hidden], .scrim[hidden] { display: none; }
+.scrim { position: fixed; inset: 0; z-index: 2; background: rgba(0, 0, 0, .35); }
+nav.sidebar button { text-align: left; }
+nav.sidebar footer { margin-top: auto; font-size: .82rem; color: var(--muted); }
+.result { margin-top: .5rem; font-size: .9rem; }
+.result.bad { color: var(--bad); }
+.result.ok { color: var(--ok); }
+ul.plain { margin: .3rem 0 0; padding-left: 1.1rem; }
+dl.spend { display: grid; grid-template-columns: auto 1fr; gap: .3rem .8rem; margin: 0; }
+dl.spend dt { color: var(--muted); }
+dl.spend dd { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <button class="menu-btn" id="menu" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">Menu<span class="count" id="menu-count" hidden></span></button>
+  <h1 id="title">Foreman</h1>
+  <span class="from" id="from">From your phone</span>
+</header>
+<div class="scrim" id="scrim" hidden></div>
+<nav class="sidebar" id="sidebar" aria-label="Views" hidden></nav>
+<main>
+  <div class="banner" id="through">On your phone through Phone access. Decisions you make here go straight to your PC. Opening a session or reading a full specification needs the PC.</div>
+  <div class="banner warn" id="unreachable" role="alert" hidden></div>
+  <div id="view"></div>
+</main>
+<script nonce="{{nonce}}">
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const view = $("view");
+  let state = null;
+  let current = { name: "inbox", lane: null };
+  let lastContact = null;
+  let reachable = true;
+  let ended = null;
+  let events = null;
+  let retryTimer = null;
+  const pending = new Set();
+  const results = new Map();
+
+  function h(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value == null || value === false) continue;
+      if (key === "class") node.className = value;
+      else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+      else if (value === true) node.setAttribute(key, "");
+      else node.setAttribute(key, String(value));
+    }
+    for (const child of children.flat()) {
+      if (child == null || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+  const time = (value) => {
+    const date = value ? new Date(value) : null;
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  };
+  const when = (value) => {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return "";
+    const today = new Date().toDateString() === date.toDateString();
+    return today ? time(value) : `${date.toLocaleDateString([], { month: "short", day: "numeric" })} ${time(value)}`;
+  };
+
+  async function copy(text, button) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = h("textarea", { readonly: true }, text);
+      document.body.append(area);
+      area.select();
+      try { document.execCommand("copy"); } catch {}
+      area.remove();
+    }
+    const label = button.textContent;
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = label; }, 1500);
+  }
+  const copyButton = (text, label = "Copy message") => h("button", { type: "button", onclick: (event) => copy(text, event.currentTarget) }, label);
+
+  // ---------- pairing ----------
+  function defaultName() {
+    const agent = navigator.userAgent;
+    const device = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Pixel \w+/.exec(agent)?.[0] || (/Android/.test(agent) ? "Android phone" : "Phone");
+    const browser = /EdgA?\//.test(agent) ? "Edge" : /Firefox|FxiOS/.test(agent) ? "Firefox" : /Chrome|CriOS/.test(agent) ? "Chrome" : /Safari/.test(agent) ? "Safari" : "";
+    return `${device} ${browser}`.trim();
+  }
+
+  function pairingScreen(code, message) {
+    $("title").textContent = "Pair this phone";
+    const codeInput = h("input", { id: "pair-code", autocomplete: "one-time-code", autocapitalize: "characters", spellcheck: "false", placeholder: "ABCD-EFGH", value: code || "" });
+    const nameInput = h("input", { id: "pair-name", maxlength: 40, value: defaultName() });
+    const result = h("p", { class: "result bad", role: "status" }, message || "");
+    const submit = h("button", { class: "primary", type: "button", onclick: async () => {
+      submit.disabled = true;
+      result.textContent = "";
+      try {
+        const res = await fetch("/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: codeInput.value, name: nameInput.value }) });
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 201) {
+          history.replaceState(null, "", location.pathname);
+          await load();
+          return;
+        }
+        if (body.error === "off") { showEnded(body); return; }
+        result.textContent = body.message || "That code did not work. Make a new code on the PC.";
+      } catch {
+        result.textContent = "Can't reach your PC. Check that it is awake, then try again.";
+      }
+      submit.disabled = false;
+    } }, "Pair this phone");
+    view.replaceChildren(h("section", { class: "card" },
+      h("h2", {}, "Pair this phone"),
+      h("p", { class: "muted" }, "Scan the QR code on the PC's Phone access view, or type its code. A code works once within 5 minutes."),
+      h("label", { for: "pair-code" }, "Code"), codeInput,
+      h("label", { for: "pair-name" }, "Name for this phone"), nameInput,
+      h("div", { class: "row" }, submit), result));
+  }
+
+  function showEnded(info) {
+    ended = info || {};
+    stopEvents();
+    $("title").textContent = "Phone access is off";
+    $("menu").hidden = true;
+    $("unreachable").hidden = true;
+    const at = ended.endedAt ? `Phone access ended at ${when(ended.endedAt)}${ended.endReason === "expired" ? " when it ran out" : ended.endReason === "stopped" ? " when it was stopped on the PC" : ""}.` : "Phone access is off.";
+    view.replaceChildren(h("section", { class: "card" },
+      h("h2", {}, at),
+      h("p", { class: "muted" }, "Start phone access on the PC and pair this phone again to keep answering lanes.")));
+  }
+
+  // ---------- reaching the PC ----------
+  function setReachable(ok) {
+    if (ok) {
+      lastContact = new Date().toISOString();
+      if (!reachable) { reachable = true; render(); }
+      $("unreachable").hidden = true;
+      return;
+    }
+    if (!reachable) { scheduleRetry(); return; }
+    reachable = false;
+    const since = time(lastContact) || time(new Date().toISOString());
+    $("unreachable").textContent = `Can't reach your PC since ${since}. It may be asleep or offline. Decisions are off until it answers again, and nothing is queued. What you see is how things stood at ${since}.`;
+    $("unreachable").hidden = false;
+    render();
+    scheduleRetry();
+  }
+  function scheduleRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => load().catch(() => {}), 10000);
+  }
+
+  async function api(path) {
+    let res;
+    try {
+      res = await fetch(path, { headers: { Accept: "application/json" } });
+    } catch {
+      setReachable(false);
+      return null;
+    }
+    const body = await res.json().catch(() => ({}));
+    if (res.status === 401) { stopEvents(); pairingScreen("", "This phone is not paired, or its pairing ended. Pair it again from the PC."); return null; }
+    if (res.status === 403 && body.error === "off") { showEnded(body); return null; }
+    if (!res.ok) { setReachable(false); return null; }
+    setReachable(true);
+    return body;
+  }
+
+  async function load() {
+    const body = await api("/api/state");
+    if (!body) return;
+    ended = null;
+    state = body;
+    $("menu").hidden = false;
+    startEvents();
+    render();
+  }
+
+  function startEvents() {
+    if (events) return;
+    events = new EventSource("/events");
+    events.addEventListener("open", () => setReachable(true));
+    events.addEventListener("change", () => load().catch(() => {}));
+    events.addEventListener("ended", (event) => {
+      let data = {};
+      try { data = JSON.parse(event.data); } catch {}
+      showEnded(data);
+    });
+    events.addEventListener("unpaired", () => { stopEvents(); pairingScreen("", "This phone was unpaired on the PC."); });
+    events.addEventListener("error", () => {
+      if (ended) return;
+      stopEvents();
+      // Telling a sleeping PC from an ended stream needs one request.
+      load().catch(() => {}).finally(() => { if (!reachable) scheduleRetry(); });
+    });
+  }
+  function stopEvents() {
+    if (events) { events.close(); events = null; }
+  }
+
+  // ---------- decisions ----------
+  async function decide(lane, answer, button) {
+    const binds = lane.request?.binds;
+    if (!binds || !reachable) return;
+    const key = lane.id;
+    pending.add(key);
+    render();
+    try {
+      const res = await fetch("/api/decide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Foreman-Phone": "1" },
+        body: JSON.stringify({ lane: lane.id, kind: binds.kind, revision: binds.revision, attempt: binds.attempt, answer }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) { pairingScreen("", "This phone is not paired, or its pairing ended. Pair it again from the PC."); return; }
+      if (res.status === 403 && body.error === "off") { showEnded(body); return; }
+      setReachable(true);
+      if (res.ok) {
+        const delivery = body.delivery || {};
+        results.set(key, { ok: true, text: `${body.repeat ? "Already sent" : "Sent"}: ${answer}. ${delivery.word || ""}${delivery.reason ? ` (${delivery.reason})` : ""}`.trim() });
+      } else {
+        results.set(key, { ok: false, text: body.message || "The PC did not record that decision." });
+      }
+    } catch {
+      // Nothing is kept to send later.
+      results.set(key, { ok: false, text: "Can't reach your PC, so nothing was sent." });
+      setReachable(false);
+    } finally {
+      pending.delete(key);
+      await load().catch(() => {});
+      render();
+    }
+  }
+
+  // The decision already made for this request, from the PC, so a reload or restart cannot offer it again.
+  function answeredFor(lane) {
+    const bind = lane.request?.binds;
+    if (!bind) return null;
+    if (lane.request.answered) return lane.request.answered;
+    return (lane.decisions || []).filter((d) => String(d.kind ?? "") === String(bind.kind ?? "")
+      && String(d.revision ?? "") === String(bind.revision ?? "") && Number(d.attempt) === Number(bind.attempt)
+      && (bind.escalation == null || Number(d.escalation ?? 0) === Number(bind.escalation))).slice(-1)[0] || null;
+  }
+  function answeredNote(d) {
+    return d.state === "uncertain"
+      ? `Answered already (${d.answer}). It is uncertain whether the lane got it, so nothing more is sent from here. Check its session on the PC.`
+      : `Answered already: ${d.answer}, ${d.delivery?.word || d.state}. Nothing more to send.`;
+  }
+
+  function decisionPanel(lane) {
+    const request = lane.request;
+    if (!request) return null;
+    const answered = answeredFor(lane);
+    const off = !reachable || pending.has(lane.id) || !request.binds;
+    const answer = h("textarea", { "aria-label": "Your answer", placeholder: "Type an answer" });
+    const buttons = [];
+    if (request.recommendation) buttons.push(h("button", { class: "primary", type: "button", disabled: off, onclick: () => decide(lane, request.category === "authorization" ? "Approve" : request.recommendation) }, request.category === "authorization" ? "Approve" : request.recommendation));
+    else if (request.category === "authorization") buttons.push(h("button", { class: "primary", type: "button", disabled: off, onclick: () => decide(lane, "Approve") }, "Approve"));
+    for (const alternative of request.alternatives || []) {
+      const option = typeof alternative === "string" ? alternative : alternative.option;
+      if (option) buttons.push(h("button", { type: "button", disabled: off, onclick: () => decide(lane, option) }, option));
+    }
+    buttons.push(h("button", { type: "button", disabled: off, onclick: () => decide(lane, "Retry") }, "Retry"));
+    buttons.push(h("button", { type: "button", disabled: off, onclick: () => decide(lane, "Defer") }, "Defer"));
+    const result = results.get(lane.id);
+    return h("div", {},
+      request.question ? h("p", {}, h("strong", {}, request.question)) : null,
+      request.why ? h("p", { class: "muted" }, request.why) : null,
+      request.recommendation ? h("p", {}, "Recommended: ", request.recommendation, request.reasoning ? `. ${request.reasoning}` : "") : null,
+      (request.alternatives || []).length ? h("ul", { class: "plain" }, request.alternatives.map((alternative) => typeof alternative === "string"
+        ? h("li", {}, alternative)
+        : h("li", {}, alternative.option || "", alternative.consequence ? `: ${alternative.consequence}` : ""))) : null,
+      (request.links || []).length ? h("p", { class: "muted" }, "Links open on the PC: ", request.links.join(", ")) : null,
+      answered ? h("p", { class: "result ok", role: "status" }, answeredNote(answered)) : h("div", { class: "row" }, buttons),
+      answered ? null : h("div", { class: "row" }, answer, h("button", { type: "button", disabled: off, onclick: () => { if (answer.value.trim()) decide(lane, answer.value.trim()); } }, "Send answer")),
+      !request.binds ? h("p", { class: "muted" }, "This request has nothing to bind a decision to, so answer it on the PC.") : null,
+      result && !(answered && result.ok) ? h("p", { class: `result ${result.ok ? "ok" : "bad"}`, role: "status" }, result.text) : null);
+  }
+
+  // ---------- views ----------
+  function laneCard(lane, { full = false } = {}) {
+    const status = lane.status || {};
+    const message = status.lastMessage || lane.lastMessage;
+    return h("section", { class: "card" },
+      h("button", { type: "button", class: "lane-link", onclick: () => open("lane", lane.id) },
+        h("h2", {}, lane.title || lane.id),
+        h("span", { class: `word${status.inbox ? " inbox" : ""}` }, status.word || ""),
+        " ", h("span", { class: "muted" }, [lane.repo, lane.phase].filter(Boolean).join(" / "))),
+      status.cause ? h("p", { class: "muted" }, `Likely cause: ${status.cause}.`) : null,
+      status.waitsOn?.length ? h("p", { class: "muted" }, `Waits on ${status.waitsOn.join(", ")}.`) : null,
+      full ? decisionPanel(lane) : null,
+      message ? h("div", {}, h("pre", {}, message), copyButton(message)) : null);
+  }
+
+  function inboxView() {
+    const lanes = state.lanes.filter((lane) => lane.status?.inbox);
+    if (!lanes.length) return [h("p", { class: "muted" }, "Nothing needs you right now.")];
+    return lanes.map((lane) => laneCard(lane, { full: true }));
+  }
+  function boardView() {
+    if (!state.lanes.length) return [h("p", { class: "muted" }, "No lanes yet.")];
+    return state.lanes.map((lane) => laneCard(lane));
+  }
+  function spendRows(value, prefix = "") {
+    if (value == null || typeof value !== "object") return [h("dt", {}, prefix || "Spend"), h("dd", {}, String(value ?? "Not reported"))];
+    return Object.entries(value).flatMap(([key, inner]) => (inner && typeof inner === "object" && !Array.isArray(inner)
+      ? spendRows(inner, prefix ? `${prefix} ${key}` : key)
+      : [h("dt", {}, prefix ? `${prefix} ${key}` : key), h("dd", {}, Array.isArray(inner) ? JSON.stringify(inner) : String(inner))]));
+  }
+  function spendView() {
+    if (!state.spend) return [h("p", { class: "muted" }, "Spend is not reported yet.")];
+    return [h("section", { class: "card" }, h("h2", {}, "Spend"), h("dl", { class: "spend" }, spendRows(state.spend)))];
+  }
+  async function laneView(id) {
+    const body = await api(`/api/lane?id=${encodeURIComponent(id)}`);
+    if (!body?.lane) return [h("p", { class: "muted" }, "That lane is gone.")];
+    const lane = body.lane;
+    return [
+      h("button", { type: "button", onclick: () => open(current.back || "inbox") }, "Back"),
+      laneCard(lane, { full: true }),
+      (lane.phases || []).length ? h("section", { class: "card" }, h("h2", {}, "Phases"),
+        h("ul", { class: "plain" }, lane.phases.map((phase) => h("li", {}, `${phase.phase} (attempt ${phase.attempt}) at ${when(phase.at)}`)))) : null,
+      (lane.decisions || []).length ? h("section", { class: "card" }, h("h2", {}, "Decisions"),
+        h("ul", { class: "plain" }, lane.decisions.map((decision) => h("li", {},
+          `${decision.answer} (${decision.source === "phone" ? "from a paired phone" : "from the PC"}, ${when(decision.createdAt)}): ${decision.delivery?.word || decision.state}${decision.delivery?.reason ? `, ${decision.delivery.reason}` : ""}`)))) : null,
+      h("p", { class: "muted" }, "Opening the session or reading the full specification needs the PC."),
+    ];
+  }
+
+  function sidebar() {
+    const nav = $("sidebar");
+    const inbox = state ? state.inbox.length : 0;
+    const item = (name, label, count) => h("button", { type: "button", "aria-current": current.name === name ? "page" : null, onclick: () => { closeMenu(); open(name); } },
+      label, count != null ? h("span", { class: "count" }, String(count)) : null);
+    nav.replaceChildren(
+      item("inbox", "Inbox", inbox),
+      item("board", "Board", state ? state.lanes.length : 0),
+      item("spend", "Spend"),
+      h("footer", {}, state?.device ? `Paired as ${state.device.name}. ` : "", state?.until ? `Phone access is on until ${when(state.until)}.` : ""));
+    $("menu-count").textContent = String(inbox);
+    $("menu-count").hidden = !inbox;
+  }
+  function closeMenu() {
+    $("sidebar").hidden = true;
+    $("scrim").hidden = true;
+    $("menu").setAttribute("aria-expanded", "false");
+  }
+  $("menu").addEventListener("click", () => {
+    const opening = $("sidebar").hidden;
+    $("sidebar").hidden = !opening;
+    $("scrim").hidden = !opening;
+    $("menu").setAttribute("aria-expanded", String(opening));
+  });
+  $("scrim").addEventListener("click", closeMenu);
+
+  function open(name, lane = null) {
+    current = { name, lane, back: name === "lane" ? (current.name === "lane" ? current.back : current.name) : null };
+    render();
+  }
+
+  let rendering = 0;
+  async function render() {
+    if (ended || !state) return;
+    sidebar();
+    const titles = { inbox: "Inbox", board: "Board", spend: "Spend", lane: "Lane" };
+    $("title").textContent = titles[current.name] || "Foreman";
+    const ticket = ++rendering;
+    const nodes = current.name === "lane" ? await laneView(current.lane)
+      : current.name === "board" ? boardView() : current.name === "spend" ? spendView() : inboxView();
+    if (ticket !== rendering || ended) return;
+    if (!document.activeElement || document.activeElement.tagName !== "TEXTAREA" || !view.contains(document.activeElement)) view.replaceChildren(...nodes.filter(Boolean));
+  }
+
+  const code = /^#pair=([A-Za-z0-9-]{4,20})$/.exec(location.hash)?.[1];
+  if (code) pairingScreen(code);
+  else load().catch(() => setReachable(false));
+})();
+</script>
+</body>
+</html>
