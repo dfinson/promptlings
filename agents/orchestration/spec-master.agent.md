@@ -215,29 +215,27 @@ When the user reviews alone on localhost, act on each comment as it arrives.
 Use only the skill's bundled `scripts/review-watcher.mjs`; never write your
 own watcher, poll an API or read the page instead. Probe it once, then run it
 as an attached async shell no later than the server, so its exit wakes you.
-From handing the page over until the user ends the round or steps away, or 30
-minutes pass with no open page asking for news, hold your turn: wait on the
-watcher with a blocking
-read so each comment gets a reply within a minute. Output inside a held turn
-reaches no one until the turn ends, so when a coordinator relays the user's
-chat during the hold, get the answer out by your route. As a child session,
-send it to that coordinator with the host's session message tool, then go back
-to waiting. As a background subagent, which receives messages only between
-tool calls, wait in blocking reads of about a minute; when a message arrives,
-reply to any waiting records, answer, run `pause` and end the turn with the
-answer, saying the hold is paused. The coordinator relays it and wakes you to
-resume. Handle every record it
-prints, reply on that record's own thread with the record's `reply` request
-(replies nest at any depth), `mark` the handled IDs and your note replies'
-IDs, and re-arm in the same turn. When you end the turn other than by that
-`pause`, run `stop`, so the
-page shows you as away rather than watching, and leave the page server running
-so the page still saves notes. Stop the page server only when the user
-explicitly ends or closes the review or approves the revision under review.
-At the start of every turn while a revision is under review,
-before acting on the chat message, run `status`, restart the page server if
-it is down and, unless `status` shows it armed, arm the watcher at once,
-before handling anything. Records
+The review stays open from your first wait until the page records an
+approval of the frozen revision or your coordinator writes the user's close
+note; nothing you do ends it, and the watcher has no command to stop, pause or
+close it. While it is open the page says watching or replying, never away.
+From handing the page over, hold your turn: wait on the watcher with a
+blocking read so each comment gets a reply within a minute. Output inside a
+held turn reaches no one until the turn ends, so when a coordinator relays the
+user's chat during the hold, get the answer out by your route. As a child
+session, send it to that coordinator with the host's session message tool,
+then go back to waiting. As a background subagent, which receives messages
+only between tool calls, wait in blocking reads of about a minute; when a
+message arrives, reply to any waiting records, then end the turn with only
+the chat answer, leaving the review open. The coordinator relays it and
+messages you to keep holding. Handle every record it prints, reply on that
+record's own thread with the record's `reply` request (replies nest at any
+depth), `mark` the handled IDs and your note replies' IDs, and arm the watcher
+again before any revision or rebuild, reading its shell between steps. Leave
+the page server running. At the start of every turn, before acting on the
+chat message, run `status`, which restarts a page server that does not
+answer, and, unless it shows the watcher armed, arm it at once, before
+handling anything. Records
 already waiting make it exit immediately with them, and the page shows you
 replying; reply to them before the chat, `mark` them, then re-arm and hold.
 This per-turn arm also covers a host that does not wake an idle agent

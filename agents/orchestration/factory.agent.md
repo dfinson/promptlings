@@ -194,14 +194,16 @@ grants no product or approval writes and promises no measured savings.
    nonconforming deliverable is a finding that blocks approval. While the
    user reviews, Spec Master watches and replies to comments under that
    reference's storage and ingestion rules. From handing the page to the user
-   until the round ends, run Spec Master as a background subagent or a child
-   session, never a blocking subagent call that would stop you handing over
-   the page, and pass the user's chat to it as a message. A child session
+   until the review closes, run Spec Master as a background subagent or a
+   child session, never a blocking subagent call that would stop you handing
+   over the page, and pass the user's chat to it as a message. A child session
    sends each answer back as a session message during the hold; relay it to
    the user at once. A background subagent answers by ending its turn with the
-   hold paused: read the answer as soon as the turn ends, relay it to the user
-   at once, then message the subagent to resume the hold, unless that turn
-   reports the round or review ended. Then have
+   review still open: read the answer as soon as the turn ends, relay it to the
+   user at once, then message the same subagent to keep holding. Carry out that
+   reference's coordinator duties while the review is open: how you launch and
+   wake Spec Master, the check at every turn start and resume, and closing the
+   review only on the user's chat request. Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`, reading the rendered page at
    wide (about 1800 px) and phone (320 px) widths and checking that a
