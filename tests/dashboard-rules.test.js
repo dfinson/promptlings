@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { detectHarness, launchCommand, classify, laneStage, mergedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
-import { copilotFacts, issueToWorkItem } from "../dashboard/collector.mjs";
+import { copilotFacts, issueToWorkItem, tailLines } from "../dashboard/collector.mjs";
 
 const MIN = 60 * 1000;
 const now = Date.parse("2026-11-20T10:00:00Z");
@@ -119,7 +119,9 @@ test("a lane held at a permission prompt reads Needs approval in the Inbox, not 
   const held = classify(lane({ turnEndedAt: ago(30 * 1000), data: { permission } }), now);
   assert.deepEqual([held.word, held.category, held.inbox, held.stoppedWithoutReason ?? false], ["Needs approval", "authorization", true, false]);
   assert.deepEqual(held.permission, permission);
-  assert.equal(classify(lane({ data: { permission }, waiting: true }), now).word, "Moving");
+  // A subagent's prompt can hold the lane while its own call waits, and a stall or earlier attention does not hide it.
+  assert.equal(classify(lane({ data: { permission }, waiting: true }), now).word, "Needs approval");
+  assert.equal(classify(lane({ data: { permission }, lastEventAt: ago(STALLED_AFTER * 3), recovery: { attempts: 1, problem: "stalled" } }), now).word, "Needs approval");
 });
 
 test("a lane whose first report call is held at a permission prompt reads Needs approval, not Not reporting", () => {
@@ -270,6 +272,26 @@ test("a permission prompt inside a subagent is reported, keeps the lane's turn o
     child("permission.requested", 57_000, { requestId: "sp2", permissionRequest: { kind: "shell", toolCallId: "sh2" } }),
   ]);
   assert.deepEqual([untracked.turnEndedAt, untracked.permission?.kind], [null, "shell"]);
+});
+
+test("a pending subagent prompt stays reported when large events such as screenshots follow it in the history", (t) => {
+  // r6b: a 196 KB session.binary_asset after subagent prompt 29dc4c88 pushed the prompt out of the history tail, and the lane lost Needs approval.
+  const dir = mkdtempSync(join(tmpdir(), "foreman-tail-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const child = (type, at, data = {}) => ev(type, at, { parentToolCallId: "X", ...data }, { agentId: "b470f107" });
+  const history = [
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Starting the spec", toolRequests: [{ toolCallId: "X", name: "task" }] }),
+    ev("subagent.started", 58_500, { toolCallId: "X", agentName: "spec-master" }),
+    child("assistant.message", 58_000, { content: "Reading the screenshot", toolRequests: [{ toolCallId: "r1", name: "view" }] }),
+    child("permission.requested", 57_000, { requestId: "29dc4c88", permissionRequest: { kind: "read", toolCallId: "r1", intention: "Read file" } }),
+    ev("session.binary_asset", 56_000, { data: "A".repeat(200 * 1024) }),
+    child("assistant.message", 55_000, { content: "Still waiting" }),
+  ];
+  const path = join(dir, "events.jsonl");
+  writeFileSync(path, `${history.map((event) => JSON.stringify(event)).join("\n")}\n`);
+  const lines = tailLines(path).filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.deepEqual(copilotFacts(lines).permission, { at: ago(57_000), kind: "read", intention: "Read file" });
 });
 
 test("a lane that depends on an unmerged lane is Queued naming it, and moves once it merges", () => {

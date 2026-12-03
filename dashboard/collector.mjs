@@ -26,6 +26,8 @@ const MIN = 60_000;
 const EVERY = { lanes: 0.5, codeHost: 3, merged: 10, deploys: 5, tracker: 5 };
 const REFRESH_GAP = 20_000;
 const TAIL = 64 * 1024;
+const TAIL_MAX = 16 * 1024 * 1024;
+const BIG_LINE = 16 * 1024;
 
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -113,17 +115,23 @@ function readActivity(dir) {
 // ---------- what a lane's own session history says, for its decision rules ----------
 
 // The last bytes of a file as whole lines, or null when it cannot be read.
-function tailLines(path) {
+// Screenshots and other binary assets are single lines of hundreds of kilobytes, so the window doubles until it holds TAIL bytes of ordinary events,
+// or reaches the start of the file or TAIL_MAX, so that a prompt or turn before such a line is still read.
+export function tailLines(path) {
   let fd;
   try {
     fd = openSync(path, "r");
     const { size } = fstatSync(fd);
-    const length = Math.min(size, TAIL);
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
-    const lines = buffer.toString("utf8").split("\n");
-    if (length < size) lines.shift();
-    return lines;
+    let length = Math.min(size, TAIL);
+    for (;;) {
+      const buffer = Buffer.alloc(length);
+      readSync(fd, buffer, 0, length, size - length);
+      const lines = buffer.toString("utf8").split("\n");
+      if (length < size) lines.shift();
+      const ordinary = lines.reduce((sum, line) => sum + (line.length < BIG_LINE ? line.length + 1 : 0), 0);
+      if (length >= size || length >= TAIL_MAX || ordinary >= TAIL / 2) return lines;
+      length = Math.min(size, length * 2, TAIL_MAX);
+    }
   } catch {
     return null;
   } finally {

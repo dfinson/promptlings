@@ -108,7 +108,8 @@ export function classify(lane, now = Date.now()) {
   const open = lane.openRequest;
   if (lane.completedAt || lane.phase === "Done") return { category: "done", word: "Done", inbox: false };
   // The harness is holding the lane at a permission prompt, so the turn did not stop on its own and a first report call may be the one held: someone has to answer the prompt in the tab.
-  if (lane.data?.permission && !lane.waiting) return { category: "authorization", word: "Needs approval", inbox: true, permission: lane.data.permission, where: lane.tab || lane.sessionId || lane.id };
+  // A subagent's prompt holds the lane even while the lane's own wait call is open, so the prompt wins over any earlier attention.
+  if (lane.data?.permission) return { category: "authorization", word: "Needs approval", inbox: true, permission: lane.data.permission, where: lane.tab || lane.sessionId || lane.id };
   // A queued lane has not been started yet, so its silence is expected.
   if (!lane.queued && !lane.connectedAt && Number.isFinite(started) && now - started >= NOT_REPORTING_AFTER) {
     const cause = lane.turnSeen
