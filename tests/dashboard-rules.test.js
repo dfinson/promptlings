@@ -370,6 +370,18 @@ test("Foreman's reads and beats do not start a queued lane, so it stays startabl
   assert.deepEqual((await agenda()).startable, [{ lane: "square", title: "Square" }], "a beat for a lane that has not started does not connect it");
 });
 
+test("Foreman's move to Accepting is refused until every lane on the item is merged and verified", { timeout: 30000 }, async (t) => {
+  const { lane } = await startDashboard(t);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "multiply", title: "Multiply", harness: "copilot-cli", sessionId, workItems: ["8", "10"] } }))[0], 200);
+  assert.equal((await lane("report", { lane: "multiply", seq: 1, kind: "phase", phase: "PR open", pr: 14 }))[0], 200);
+  const [status, body] = await lane("report", { lane: "foreman", kind: "move", item: "8", from: "Testing", to: "Accepting", forLane: "multiply" });
+  assert.equal(status, 422, "an Accepting move before the merge is refused");
+  assert.equal(body.ok, false);
+  assert.match(body.error, /merged/);
+  assert.equal((await lane("report", { lane: "foreman", kind: "move", item: "10", from: "Testing", to: "Accepting" }))[0], 422, "a lane linked through its work items counts too");
+  assert.equal((await lane("report", { lane: "foreman", kind: "move", item: "8", from: "Todo", to: "Testing", forLane: "multiply" }))[0], 200, "earlier stages are still recorded");
+});
+
 test("a GitHub issue carries its parent so the Board can group lanes by it", () => {
   const child = issueToWorkItem({ number: 1, title: "Add", url: "u", state: "OPEN", parent: { number: 5, title: "Arithmetic helpers" } }, "me");
   assert.equal(child.parent, "5");

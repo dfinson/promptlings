@@ -832,6 +832,20 @@ async function laneRoute(path, request, response, target) {
 }
 
 // Foreman's calls: its record of the lanes it starts, the tracker moves it made, the requests it took and its waits.
+// An item reaches Accepting only when every lane on it has its pull request merged and verified, whatever Foreman reports.
+function acceptingRefusal(body) {
+  const item = String(body.item);
+  const raw = store.lanes();
+  const byId = new Map(raw.map((lane) => [lane.id, lane]));
+  const linked = raw.filter((lane) => lane.id === body.forLane || (lane.workItems ?? []).map(idOf).includes(item));
+  const acceptingState = (lane) => [...repos.values()].find((entry) => entry.key === lane.repo)?.profile?.tracker?.stages?.Accepting;
+  const accepting = /accept/i.test(body.to) || linked.some((lane) => acceptingState(lane) === body.to);
+  if (!accepting) return null;
+  if (!linked.length) return `Item ${item} has no lane in Foreman's record, so nothing shows it merged and verified. Move it to Accepting only after its lane's pull request merged.`;
+  const open = linked.filter((lane) => laneStage(laneFacts(lane, byId)) !== "Accepting");
+  return open.length ? `Item ${item} cannot move to Accepting until its pull requests are merged and verified. Not merged yet: ${open.map((lane) => lane.title || lane.id).join(", ")}.` : null;
+}
+
 async function foremanRoute(pathName, body, request, response) {
   if (pathName === "report") {
     if (body.kind === "register") {
@@ -840,6 +854,8 @@ async function foremanRoute(pathName, body, request, response) {
     }
     if (body.kind === "move") {
       if (!body.item || typeof body.to !== "string") { send(response, 422, { ok: false, error: "A move needs the item and the tracker state it moved to." }); return; }
+      const refusal = acceptingRefusal(body);
+      if (refusal) { send(response, 422, { ok: false, error: refusal }); return; }
       send(response, 200, { ok: true, move: store.recordMove({ item: body.item, lane: typeof body.forLane === "string" ? body.forLane : null, from: typeof body.from === "string" ? body.from : null, to: body.to, by: "Foreman" }) });
       return;
     }
