@@ -16,6 +16,10 @@ const spoolDir = join(base, "spool");
 const BEAT_MS = 30 * 1000;
 // Below the dashboard's own limit and the harnesses' MCP call limits, so an empty wait returns and the lane waits again.
 const WAIT_MS = 40 * 1000;
+// Foreman's wait with a progress token: the harness restarts its call limit on each progress notice, so one call spans
+// many dashboard waits and an idle Foreman makes a model call about every 15 minutes instead of every 40 seconds.
+const LONG_WAIT_MS = 15 * 60 * 1000;
+const PROGRESS_MS = 25 * 1000;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -173,6 +177,10 @@ const TOOLS = [
         lane: laneProperty,
         kind: { type: "string", description: `One of ${KINDS.join(", ")}; for Foreman one of register, move, taken, hello.` },
         phase: { type: "string", description: "For a phase report: Specify, Review spec, Implement, Spar, PR open or Done." },
+        doing: { type: "string", description: "Optional. One short line on what the lane is doing now." },
+        branch: { type: "string", description: "Optional. The lane's branch; report it once the branch exists." },
+        pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane merged and verified once the code host shows it merged." },
+        parent: { type: "string", description: "Optional. The parent work item, for grouping by parent." },
         seq: { type: "integer", description: "Optional. Leave it out and the lane tools number the report." },
       },
       required: ["lane", "kind"],
@@ -187,7 +195,8 @@ const TOOLS = [
   {
     name: "wait",
     description: "Wait for your decision instead of ending your turn when you need the person. Returns the decision as soon as it is made, or returns empty with waitAgain before its time limit, so call wait again. "
-      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda as soon as it changes.",
+      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda as soon as it changes; "
+      + "when the harness sends a progress token, Foreman's wait keeps the call open for up to 15 minutes with progress notices, so an idle Foreman makes no model calls.",
     inputSchema: {
       type: "object",
       properties: {
@@ -285,6 +294,23 @@ async function wait(args, signal) {
   return withLater(lane, lane === "foreman" ? { unchanged: true, waitAgain: true, dashboard: down } : { decision: null, waitAgain: true, ...(down ? { dashboard: down } : {}) });
 }
 
+// Repeats Foreman's wait until the agenda changes or LONG_WAIT_MS passes, sending a progress notice every PROGRESS_MS.
+async function foremanWait(args, signal, progress) {
+  let count = 0;
+  const notice = setInterval(() => { count += 1; progress(count).catch(() => {}); }, PROGRESS_MS);
+  try {
+    const end = Date.now() + LONG_WAIT_MS;
+    let answer;
+    do {
+      answer = await wait(args, signal);
+      if (answer === null || !answer.unchanged) return answer;
+    } while (Date.now() < end);
+    return answer;
+  } finally {
+    clearInterval(notice);
+  }
+}
+
 // ---------- MCP over stdio ----------
 
 const write = (message) => new Promise((done) => process.stdout.write(`${JSON.stringify(message)}\n`, done));
@@ -300,7 +326,10 @@ async function toolCall(id, params) {
     if (params?.name === "report") result = textResult(await report(args));
     else if (params?.name === "state") result = textResult(await state(args));
     else if (params?.name === "wait") {
-      const answer = await wait(args, controller.signal);
+      const token = params?._meta?.progressToken;
+      const long = args.lane === "foreman" && token !== undefined && !Number.isInteger(args.timeoutMs);
+      const progress = (count) => write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: count, message: "Waiting for the agenda to change." } });
+      const answer = long ? await foremanWait(args, controller.signal, progress) : await wait(args, controller.signal);
       if (answer === null) return;
       result = textResult(answer);
       await write({ jsonrpc: "2.0", id, result });
