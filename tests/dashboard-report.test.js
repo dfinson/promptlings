@@ -55,6 +55,13 @@ test("a report from a lane Foreman did not start is refused", (t) => {
   assert.match(result.message, /no record of a lane named stranger/);
 });
 
+test("a lane's start time given with a local offset is stored in UTC", (t) => {
+  const store = temporary(t).open("f.db");
+  assert.equal(store.registerLane({ id: "core", startedAt: "2026-12-03T10:47:57.4740215+02:00" }).startedAt, "2026-12-03T08:47:57.474Z");
+  assert.equal(store.registerLane({ id: "docs", data: { queued: true } }).startedAt.endsWith("Z"), true);
+  assert.equal(store.registerLane({ id: "docs", startedAt: "2026-12-03T12:00:00+01:00" }).startedAt, "2026-12-03T11:00:00.000Z");
+});
+
 test("a refused decision request records nothing", (t) => {
   const store = temporary(t).open("f.db");
   store.registerLane({ id: "core" });

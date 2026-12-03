@@ -242,6 +242,12 @@ function laterThan(value, reference) {
   const base = Date.parse(reference);
   return !Number.isFinite(base) || time > base;
 }
+
+// Lane times compare as strings in SQL and on the board, so every stored start time is UTC.
+function utc(value) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
 const FEED_KEEP = 5000;
 
 export function openStore(file, { clock = () => Date.now(), onChange = () => {} } = {}) {
@@ -253,6 +259,10 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "escalation")) db.exec("ALTER TABLE decisions ADD COLUMN escalation INTEGER");
   for (const column of ["alive_at", "waited_at", "main_turn_ended_at"]) {
     if (!db.prepare("PRAGMA table_info(lanes)").all().some((existing) => existing.name === column)) db.exec(`ALTER TABLE lanes ADD COLUMN ${column} TEXT`);
+  }
+  for (const row of db.prepare("SELECT id, started_at FROM lanes WHERE started_at NOT LIKE '%Z'").all()) {
+    const fixed = utc(row.started_at);
+    if (fixed) db.prepare("UPDATE lanes SET started_at = ? WHERE id = ?").run(fixed, row.id);
   }
   const iso = () => new Date(clock()).toISOString();
   const q = (sql) => db.prepare(sql);
@@ -298,7 +308,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const existing = laneRow(lane.id);
     // A queued lane's start time is set again when Foreman starts it, so the 2-minute rule counts from the launch.
     const starting = existing && json(existing.data, {}).queued && !lane.data?.queued;
-    const startedAt = starting ? lane.startedAt ?? iso() : existing?.started_at ?? lane.startedAt ?? iso();
+    const startedAt = starting ? utc(lane.startedAt) ?? iso() : existing?.started_at ?? utc(lane.startedAt) ?? iso();
     q(`INSERT INTO lanes (id, repo, title, harness, session_id, worktree, tab, started_at, depends_on, work_items, data)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET started_at = excluded.started_at, repo = excluded.repo, title = excluded.title, harness = excluded.harness, session_id = excluded.session_id,
