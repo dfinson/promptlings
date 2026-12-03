@@ -170,7 +170,7 @@ export function copilotFacts(events) {
     if (event.type === "permission.requested") {
       const request = data.permissionRequest ?? {};
       permissions.set(data.requestId ?? request.toolCallId ?? String(permissions.size), { at: event.timestamp ?? null, kind: request.kind ?? null, intention: request.intention ?? null });
-    } else if (event.type === "permission.completed") permissions.delete(data.requestId);
+    } else if (event.type === "permission.completed") permissions.delete(data.requestId ?? data.permissionRequest?.toolCallId ?? data.toolCallId);
     else if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; }
     else if (event.type === "assistant.message") {
       const content = String(data.content ?? "").trim();
