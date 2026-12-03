@@ -304,6 +304,11 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       if (report.revision !== undefined) set.revision = String(report.revision);
       set.recovery = null;
       set.turn_ended_at = null;
+      // A new revision or attempt supersedes the request the lane raised for the earlier one.
+      const binds = json(lane.open_request, null)?.binds;
+      if (binds && ((report.revision !== undefined && String(report.revision) !== String(binds.revision)) || (Number.isInteger(report.attempt) && report.attempt !== binds.attempt))) {
+        set.open_request = null;
+      }
       if (report.testing !== undefined) Object.assign(data, { testing: Boolean(report.testing) }), (dataChanged = true);
       q("INSERT OR IGNORE INTO phases (lane, seq, phase, attempt, by, at) VALUES (?, ?, ?, ?, ?, ?)").run(lane.id, report.seq, report.phase, attempt, report.by ?? null, at);
       for (const row of q("SELECT id FROM decisions WHERE lane = ? AND state = 'applied'").all(lane.id)) setDecision(row.id, "confirmed");
@@ -336,6 +341,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       }
       if (decision?.kind === "retry") set.recovery = JSON.stringify({ ...json(lane.recovery, {}), needs: null, attempts: 0 });
       else set.open_request = null;
+      // The lane is working on the answer, so a turn end seen while the person decided no longer holds it in the Inbox.
+      set.turn_ended_at = null;
     } else if (report.kind === "ended") {
       set.ended_at = at;
     }

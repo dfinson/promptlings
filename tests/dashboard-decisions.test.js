@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore } from "../dashboard/store.mjs";
+import { openStore, classify } from "../dashboard/store.mjs";
 
 // Every store a test opens is closed before its folder is removed, which Windows requires.
 function temporary(t) {
@@ -227,6 +227,30 @@ test("a second escalation at the same revision takes a new retry, which reaches 
   assert.notEqual(second.decision.id, first.decision.id);
   assert.equal(second.repeat, undefined);
   assert.equal(store.take("core").id, second.decision.id);
+});
+
+test("an applied decision returns the lane to Moving without waiting for another report", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  // The session history showed the turn end while the person was deciding.
+  store.observe("core", { turnSeen: true, turnEndedAt: new Date(now + 1).toISOString() });
+  assert.equal(classify(store.lane("core"), now).word, "Needs approval");
+  const made = approve(store);
+  const handed = store.take("core");
+  store.received("core", handed.id);
+  assert.equal(store.report({ lane: "core", seq: 3, kind: "applied", decision: made.decision.id }).ok, true);
+  const after = classify(store.lane("core"), now);
+  assert.equal(after.inbox, false);
+  assert.equal(after.word, "Moving");
+});
+
+test("a lane's new revision or attempt closes the request it raised for the earlier one", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.report({ lane: "core", seq: 3, kind: "phase", phase: "Specify", revision: "r7", doing: "Still waiting." });
+  assert.equal(store.lane("core").openRequest?.seq, 2);
+  store.report({ lane: "core", seq: 4, kind: "phase", phase: "Specify", revision: "r8", attempt: 2, doing: "Revising after page feedback." });
+  assert.equal(store.lane("core").openRequest, null);
+  assert.equal(classify(store.lane("core"), now).inbox, false);
+  assert.equal(approve(store).error, "stale");
 });
 
 test("a retry is stale while the lane is still recovering on its own", (t) => {
