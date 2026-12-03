@@ -49,36 +49,64 @@ never navigate by them.
 The trigger depends on who is reviewing.
 
 **Single reviewer on localhost (the default local review).** Reply to each
-comment within a minute of its arrival. The review is open from the first time
-the site is served until the user ends it. Never write your own watcher, poll
-an API or check the page instead.
+comment within a minute of its arrival. Never write your own watcher, poll an
+API or check the page instead.
+
+The page server, `serve.mjs` in the shared template, writes its output to
+`<store>/server.log` and, each time it starts, records how it was started in
+`<store>/server-recipe.json`: working directory, Node path, arguments, its
+`SPEC_*` settings, port and log. Start it once as a detached async shell with
+the site, port, store and reviewer settings, and record those settings in the
+session record. A review served before the recipe existed has none: start its
+server once from the recorded settings, and it writes the recipe. On Windows
+every process the host launches dies when the Copilot app exits, and no launch
+method is known to survive that, so the restarts below cover it.
+
+The review opens with Spec Master's first watcher wait, which writes
+`<store>/review.json`. It closes only when one of these is recorded after it
+opened: a page approval of the frozen revision, or a close note,
+`<store>/closed.json` with `time` and `quote`, that the coordinator writes when
+the user approves a revision in chat or asks in chat to close the review,
+quoting that message. A wait on a
+closed review exits at once with `"reason": "closed"` and leaves it closed;
+only a wait with `--reopen`, run when the user asks in chat to reopen it, opens
+it again. Nothing else ends a review: not a quiet page, the
+end of a round, the end of a turn or a lost watcher. While the review is open
+the page's panel says watching while a wait runs with a fresh beat and
+replying at every other moment, with no time limit. It says away only before
+the review opens and after it closes, because only then does nothing act on
+comments. A page that cannot reach its server says the server has stopped and
+keeps the note being typed editable. `server.json`'s `pageSeen` is information
+only.
 
 The watcher is `scripts/review-watcher.mjs` in this skill's directory (Node.js,
 no dependencies). It waits on a recursive change watch of the store and also
 rescans it every 5 seconds, so a missed file signal costs at most 5 seconds.
 It prints every record that is not yet in `handled.json` as JSON and exits.
-After 10 minutes with nothing new it exits with `"reason": "timeout"`. Only one
-watcher runs per store: a second start exits with code 3 and
-`"reason": "running"`, naming the one already running. It ignores
-`handled.json`, its own `watcher.json` marker, the server's `server.json` and
-`share\status.json`. Each printed record carries its channel, ID, page or
-question, thread root, `inReplyTo`, quote, body, author and mentions, plus a
-`reply` request to send for a reply on that exact thread. An approval record
-carries the approved revision's full hash, its label, the time and the
-approver, and its `reply` request posts the acknowledgement to the closing
-discussion. `status` reports
-whether it is armed, the page server from `server.json` with whether its
-process is alive, and the presence state the page shows. `stop` ends the
-running watcher and removes its marker, so the page shows away at once.
-`pause` ends it the same way but marks it replying, which the page shows for
-up to two minutes and then shows away.
+It has no time limit: it leaves only when records arrive or the review closes,
+with `"reason": "closed"`. When it leaves with records the page shows replying
+until the next wait. Only one watcher runs per store: a second start exits with
+code 3 and `"reason": "running"`, naming the one already running. Only record
+files in the channel folders wake it. Each printed record carries its channel,
+ID, page or question, thread root, `inReplyTo`, quote, body, author and
+mentions, plus a `reply` request to send for a reply on that exact thread. An
+approval record carries the approved revision's full hash, its label, the time
+and the approver, and its `reply` request posts the acknowledgement to the
+closing discussion. `status` reports whether the review is open and what
+closed it, whether the watcher is armed, the page server and the presence
+state the page shows. While the review is open, `status`, `pending`, `mark`
+and a running wait on every beat restart a page server that does not answer,
+from its recipe, and confirm the page answers; once it has closed, nothing
+restarts the server. The watcher has no command that stops, pauses or
+closes a review, and no instruction here ends one. Any local agent could still
+write a close note; what this contract removes is the command and the
+instruction path.
 
 The host wakes an agent reliably only while its turn is running, so Spec Master
 holds its turn for the review. The hold starts when the page is handed to the
-reviewer, not when it is first published, and lasts until the reviewer ends the
-round or steps away, or no open page has asked for news for 30 minutes
-(`server.json`'s `pageSeen`, which `status` prints). Each of these ends the hold
-and the turn, not the review.
+reviewer, not when it is first published. Ending a turn never ends the review:
+the page says replying until Spec Master waits again, and the coordinator
+brings it back (below).
 
 1. When the review opens, before or with the server, run
    `node <skill>/scripts/review-watcher.mjs <store> probe` once. It proves each
@@ -87,13 +115,13 @@ and the turn, not the review.
 2. Arm it: run `node <skill>/scripts/review-watcher.mjs <store>` as an
    **attached async shell** and wait for its exit inside the turn with the
    host's blocking read, rather than ending the turn. It exits at once when
-   records are already waiting, so nothing saved while it was stopped is lost.
+   records are already waiting, so nothing saved while it was not running is
+   lost.
 3. When it exits with records, handle every printed record. Read the full
    record and its passage and decide its disposition. When it needs the
    specification to change, the first reply says what will change, still
-   within the minute, and the revision and rebuild follow. Reply on the
-   record's own thread with its `reply` request. Replying to a reply nests
-   under it.
+   within the minute. Reply on the record's own thread with its `reply`
+   request. Replying to a reply nests under it.
 4. Run `node <skill>/scripts/review-watcher.mjs <store> mark <ids...>` with
    the handled record IDs and the `annotation.id` of each note reply you
    posted. Your note replies show the name Spec Master with a bot marker,
@@ -103,14 +131,13 @@ and the turn, not the review.
    across restarts; the record's `reply` request already carries it. Marking still records which
    replies are yours. Answer replies sent with
    the record's request carry `clientId: 'agent'` and never wake the watcher.
-5. Arm it again (step 2) and keep waiting. After a `timeout` exit, check
-   `status`: while an open page has asked within 30 minutes, arm it again;
-   otherwise end the hold.
-6. When you end the turn, for any reason, first run
-   `node <skill>/scripts/review-watcher.mjs <store> stop`, so the page shows
-   away rather than claiming a watcher that nothing will act on. Leave the page
-   server running, so the page still saves notes. The one exception is a
-   background subagent's relay turn below, which runs `pause` instead.
+5. Arm it again at once, before any revision or rebuild, then revise and
+   rebuild while it runs, reading its shell between steps, so a comment that
+   arrives mid-rebuild still gets its reply within the minute.
+6. An approval record, once replied to and marked, or a wait that exits with
+   `"reason": "closed"`, ends the hold: report it to the coordinator and end
+   the turn without arming again. After that, run no watcher command other
+   than `status` unless the user asks in chat to reopen the review.
 
 A note, thread reply or answer reply is handled once you have replied with any
 disposition (incorporated, awaiting clarification, declined or answered),
@@ -123,18 +150,17 @@ Batch and shared-round deferral applies to notes and answers, never to share
 requests, which are always acted on when they arrive.
 
 Never leave a reviewer's comment silent while replying in chat instead. At the
-start of every turn while a revision is under review, before acting on the user's
-message, run `status`. If `server.json` names a process that is not alive, or
-there is none, start the page server again with the site, port, store and
-reviewer settings recorded for this review. Then, unless `status` shows it
-armed, arm the watcher at once, before handling anything, so the page shows
-watching again. Records that arrived meanwhile make it exit immediately with
-them and the page shows replying; handle them as in steps 3 and 4 before the
-user's message, then arm it again and hold the turn as above. This also covers an app restart and a host that does not wake an idle agent
-when an attached process exits. Run `stop` and stop the page server by its
-owned process ID only when the user explicitly ends or closes the review, or
-approves the revision under review; on approval, take the review down at once
-as in [Approve from the page](#approve-from-the-page).
+start of every turn, before acting on the user's message, run `status`, which
+restarts a page server that does not answer only while the review is open. If
+it shows the review closed, the hold is over: answer the message without
+arming or starting the server. Otherwise, if it reports the server down with no
+recipe, start the server from the recorded settings. Then, unless `status`
+shows it armed, arm the watcher at once,
+before handling anything. Records that arrived meanwhile make it exit
+immediately with them; handle them as in steps 3 and 4 before the user's
+message, then arm it again and hold the turn as above. This also covers an app
+restart and a host that does not wake an idle agent when an attached process
+exits.
 
 When Factory runs the review, it runs Spec Master for the hold as a background
 subagent or a child session, never a blocking (sync) subagent call, so Factory
@@ -142,21 +168,53 @@ stays free to hand over the page. It passes the user's chat to Spec Master as a
 message. Output inside a held turn reaches no one until the turn ends, so each
 route gets the answer out its own way:
 
-- A child session sends each answer to its coordinator with the host's session
-  message tool (for example `send_session_message`), and Factory relays it to
-  the user at once. Spec Master then goes back to waiting.
+- A child session is created with the host's idle notice set to always (for
+  example `notify_on_idle: "always"`). It sends each chat answer to its
+  coordinator with the host's session message tool (for example
+  `send_session_message`), and Factory relays it to the user at once. Spec
+  Master keeps holding until the review closes.
 - A background subagent receives a message only between tool calls, so it waits
   on the watcher with blocking reads of about a minute each. When a relayed
-  message arrives, it replies to any waiting records first, then answers, runs
-  `node <skill>/scripts/review-watcher.mjs <store> pause` and ends the turn
-  with the answer, saying the hold is paused. `pause` stops the watcher but the
-  page shows replying for up to two minutes, then away. Factory reads the
-  answer as soon as the turn ends, relays it to the user at once and wakes
-  Spec Master with a message to resume. Spec Master then starts the turn as
+  message arrives, it replies to any waiting records first, then ends the turn
+  with its chat answer, leaving the review open. Factory relays that answer,
+  which carries only the chat-side reply, and, while the review is open,
+  messages the same agent to keep holding. Spec Master starts that turn as
   above, arming the watcher first, so notes saved during the gap are handed
-  over at once. A turn that ends the hold (round ended, user stepped away, 30
-  minutes without a page) uses `stop` and says so, and Factory does not wake
-  it for that.
+  over at once.
+
+The coordinator keeps the review answered while Spec Master is not holding:
+
+- When the review opens, it records the host's ID for the Spec Master holding
+  it (the background `agent_id` or the child's session ID) beside the store
+  path.
+- The child's idle notice, and the host's completion notice for a background
+  subagent, start a turn in an idle coordinator whenever Spec Master stops, so
+  a note left while Spec Master is stopped gets exactly one reply within five
+  minutes of the note, except when no notice can reach the coordinator (below).
+- On every such notice, at every turn start and after every app restart or
+  session resume, it runs `status` as above. Once the review has closed, it
+  does nothing more for the review. While it is open, it reads the host's status for
+  the recorded ID (for example `read_agent` or `get_session`). It decides by
+  that status alone, never by the watcher's marker, `armed` or presence. A
+  running Spec Master is left alone. An idle or waiting one gets the relay
+  answer or a message to keep holding. A failed, cancelled or unknown one is
+  relaunched on the same store, and the new ID is recorded. If an earlier
+  holder is in fact still watching, the relaunched wait exits with code 3: the
+  new Spec Master reports that and ends, and the coordinator records the
+  earlier ID again.
+- When no notice can reach it, because it waits on the user's answer, its
+  session is archived or the app is closed, the page waits for its next turn.
+  After an app exit the page says the server has stopped and keeps the typed
+  note, and the next chat turn brings the page and Spec Master back.
+- It never replies on the page, runs `pending` or `mark`, or handles comments
+  itself, so each comment gets exactly one reply, from Spec Master.
+- It closes a review only when the user approves a revision in chat or asks in
+  chat to close it: it writes the close note quoting that message before it
+  relays the approval or acts on the request, because the watcher restarts a
+  stopped server while the review is open. After a chat approval Spec Master
+  takes the review down (below); after a close request the coordinator stops
+  the page server by its owned process ID. Spec Master never writes the close
+  note. A review the user abandons stays open until the user closes it.
 
 A store with records but no `handled.json` (a resumed or pre-existing review)
 is seeded: the first run reports those records with `"reason": "seeded"` and
@@ -303,7 +361,8 @@ as the agent, and then every name that has written on the review. While the
 page is visible it asks the server for new notes, replies, answers and
 Spec Master's state every 5 seconds, raises the Notes count with a short
 "Spec Master replied" notice when a reply arrives, and shows under the panel
-header whether Spec Master is watching, replying or away. The shared template
+header whether Spec Master is watching, replying or away, or that the review
+server has stopped. The shared template
 provides these; its README describes the routes. Threads
 nest replies at any depth (any note or reply can be answered), support resolve and reopen, and only the author deletes a note. Notes
 retain their passage, surrounding selector context, author, time, stable ID and
@@ -427,7 +486,9 @@ An approval reaches the watcher on every channel setting, including
 `--channels share`. Spec Master acknowledges it within a minute with the
 record's `reply` request, which posts an agent-flagged reply to the closing
 discussion, then tells its coordinator the revision, full hash and record ID.
-If Spec Master is away, it acknowledges at its next turn start. A page
+An approval of the frozen revision also closes the review, so the page then
+says away; a Spec Master that is not waiting acknowledges at its next turn
+start. A page
 approval for the revision under review is the user's approval, equal to
 approval in chat; Factory's gate cites the record. Taking an approval back
 stays a chat message.
@@ -435,11 +496,17 @@ stays a chat message.
 Take the review down as soon as a revision is approved, by either route, in
 the same turn that handles the approval. Acknowledge the approval and reply to
 and `mark` any other waiting records first, since replies need the running
-server. Then run `node <skill>/scripts/review-watcher.mjs <store> stop`,
-delete any live share tunnel (see Stop above), stop the page server by its
-owned process ID and confirm the review port no longer answers. Report the
-review as closed together with the approval. An approved revision is never
-left served or watched, and later turn starts do not restart it. A revision
+server. A page approval has already closed the review; a chat approval is
+closed by the coordinator's close note. Run `status` and continue only when its
+`review.open` is `false`. While the review is still open, leave the server
+running, since the watcher would restart it, and tell the coordinator the
+close note is missing; with no coordinator, tell the user to approve with the
+page's Approve button. Then delete any live share tunnel,
+stop the page server by its owned process ID and confirm the review port no
+longer answers. Report the review as closed together with the approval. An
+approved revision is never left served or watched, and later turn starts do
+not restart it, because the watcher restarts a server only while the review
+is open. A revision
 materially changed after approval is a new review: freeze and serve it again.
 
 Record the local server, verified port and owned process/tunnel identities,
