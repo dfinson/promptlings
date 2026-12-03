@@ -143,6 +143,14 @@
   const shortSha = (v) => str(v).slice(0, 7);
   const shaEq = (a, b) => { const x = low(a), y = low(b); return !!x && !!y && (x.startsWith(y) || y.startsWith(x)); };
   const clip = (s, n) => { const t = str(s); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, "")}\u2026` : t; };
+  const isJson = (x) => { try { JSON.parse(x); return true; } catch { return false; } };
+  // A lane's own words as plain text: Markdown emphasis and code marks dropped, and a message made only of raw tool replies summarized.
+  function plain(s) {
+    const t = str(s).trim();
+    const lines = t.split(/\r?\n/).map((x) => x.trim().replace(/^(?:\d+[.)]|[-*])\s+/, "").replace(/^`+|`+$/g, "").trim()).filter(Boolean);
+    if (lines.length && lines.every((x) => /^[[{]/.test(x) && isJson(x))) return `Ended with ${plural(lines.length, "raw tool reply", "raw tool replies")} and no message`;
+    return t.replace(/(\*\*|__)(\S(?:.*?\S)?)\1/g, "$2").replace(/`([^`\n]*)`/g, "$1");
+  }
   function safeUrl(url) {
     if (typeof url !== "string") return null;
     try { const u = new URL(url); return u.protocol === "http:" || u.protocol === "https:" ? u.href : null; } catch { return null; }
@@ -1058,7 +1066,7 @@
     const links = obj(lane.links) || {};
     return [...new Set([...ids(vl.workItems), ...ids(links.workItems), str(obj(lane.workItem)?.id)].filter(Boolean))];
   }
-  const laneSummary = (lane) => str(lane.summary) || str(obj(lane.summary)?.text) || str(obj(lane.observation)?.changed) || "";
+  const laneSummary = (lane) => plain(str(lane.summary) || str(obj(lane.summary)?.text) || str(obj(lane.observation)?.changed));
   function laneSignal(repo, lane) {
     for (const n of laneCrs(repo, lane)) {
       const pr = index(repo).prs.get(n) || arr(lane.prs).find((p) => str(p.number) === n);
@@ -1746,7 +1754,7 @@
       : str(r.question) || (rec ? `${str(rec.what) || "Recovery"} needs you` : str(item.word));
     body.push(h("div", { class: "fw-medium" }, question));
     if (item.notReporting) body.push(h("div", { class: "small" }, `Where: ${hostName(item.harness)}${item.where ? `, ${str(item.where)}` : ""}`));
-    if (item.stoppedWithoutReason && item.lastMessage) body.push(h("div", { class: "small copy-text" }, `Last message: ${clip(item.lastMessage, 400)}`));
+    if (item.stoppedWithoutReason && item.lastMessage) body.push(h("div", { class: "small copy-text" }, `Last message: ${clip(plain(item.lastMessage), 400)}`));
     if (str(r.why)) body.push(h("div", { class: "small" }, h("strong", null, "Why it needs you: "), str(r.why)));
     if (rec) body.push(h("div", { class: "small" }, h("strong", null, "Recovery: "), plural(num(rec.attempts) ?? 0, "attempt"), str(rec.fix) ? `. Needs: ${str(rec.fix)}` : "", item.escalated ? ". Tried three times." : ""));
     if (str(r.recommendation)) body.push(h("div", { class: "small" }, h("strong", null, "Recommended: "), str(r.recommendation), str(r.reasoning) ? h("span", { class: "text-secondary" }, `. ${str(r.reasoning)}`) : null));
@@ -1792,7 +1800,7 @@
       else if (a.recovery && !l.openRequest) act = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", str(l.revision) || "none", num(obj(a.recovery)?.attempts) ?? 0, "retry", null), true);
       else act = btn(a.category === "authorization" ? "Review and approve" : "Answer", `${key}|open`, () => openLane(str(l.repo), l.id, `${key}|open`), true);
     } else if (l.reviewRequest && str(l.reviewRequest.text)) act = copyBtn(str(l.reviewRequest.text), "Copy review request", `${key}|copy`);
-    const doing = str(l.doing) || str(l.lastMessage) || (a.category === "dependency" ? `Queued by Foreman${deps.length ? "" : ", not started yet"}` : l.phase ? `In ${str(l.phase)}` : "Starting");
+    const doing = plain(l.doing) || plain(l.lastMessage) || (a.category === "dependency" ? `Queued by Foreman${deps.length ? "" : ", not started yet"}` : l.phase ? `In ${str(l.phase)}` : "Starting");
     const acts = arr(l.activity);
     const tries = attemptLine(l);
     return h("div", { class: `lane-card${a.notReporting ? " not-reporting" : ""}${laneMark(l) === "observed" ? " observed" : ""}${needsYou(l) ? " needs" : ""}`, "data-lane": l.id },
@@ -1824,7 +1832,7 @@
         const tone = i < now ? "finished" : i === now ? nowTone : wentBack.has(i) ? "back" : "todo";
         return h("li", { class: `seg seg-${tone}` }, h("span", null, p), h("span", { class: "visually-hidden" }, `, ${WORDS[tone]}`));
       })),
-      h("div", { class: "small" }, h("strong", null, "Now: "), `${columnOf(l)}, ${low(a.word)}${l.doing || l.lastMessage ? `: ${clip(str(l.doing) || str(l.lastMessage), 120)}` : ""}`),
+      h("div", { class: "small" }, h("strong", null, "Now: "), `${columnOf(l)}, ${low(a.word)}${l.doing || l.lastMessage ? `: ${clip(plain(l.doing) || plain(l.lastMessage), 120)}` : ""}`),
       back.map((x) => h("div", { class: "small c-yellow" }, `From ${x.from}: back to ${x.to}${x.attempt ? `, attempt ${x.attempt}` : ""}${x.by ? ` (${x.by})` : ""}`)),
       moveLines(l));
   }
