@@ -155,6 +155,58 @@ test("a turn end while a background subagent is still working is not a stop, and
   assert.equal(done.turnEndedAt, ago(56_000));
 });
 
+test("a background subagent resumed after it completed keeps the lane's turn open until it stops again", () => {
+  const child = (type, at, data = {}) => ev(type, at, { parentToolCallId: "X", ...data }, { agentId: "a1" });
+  const resumed = [
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Starting the review", toolRequests: [{ toolCallId: "X", name: "task" }] }),
+    ev("subagent.started", 58_500, { toolCallId: "X", agentName: "sparring-partner" }),
+    ev("assistant.turn_end", 58_000),
+    child("hook.end", 54_000, { hookType: "agentStop" }),
+    ev("subagent.completed", 53_000, { toolCallId: "X" }),
+    ev("assistant.turn_start", 52_000),
+    ev("assistant.message", 51_000, { content: "Asking for one more check", toolRequests: [{ toolCallId: "w1", name: "write_agent" }] }),
+    ev("assistant.turn_end", 50_000),
+    child("assistant.message", 49_000, { content: "checking" }),
+    ev("assistant.turn_start", 48_000),
+    ev("assistant.message", 47_000, { content: "Waiting for the reviewer" }),
+    ev("assistant.turn_end", 46_000),
+    child("tool.execution_start", 45_000, { toolName: "grep" }),
+  ];
+  assert.equal(copilotFacts(resumed).turnEndedAt, null);
+  const finished = [
+    ...resumed,
+    child("hook.end", 40_000, { hookType: "agentStop" }),
+    ev("system.notification", 39_000, { kind: { type: "agent_idle", agentId: "a1" } }),
+    ev("assistant.turn_start", 38_000),
+    ev("assistant.message", 37_000, { content: "Review done" }),
+    ev("assistant.turn_end", 36_000),
+  ];
+  assert.equal(copilotFacts(finished).turnEndedAt, ago(36_000));
+  // The lane's turn ended before the resumed subagent's first event was written: its work opens the turn again.
+  const early = [
+    ev("assistant.turn_start", 60_000),
+    ev("subagent.started", 59_000, { toolCallId: "X" }),
+    child("hook.end", 58_000, { hookType: "agentStop" }),
+    ev("subagent.completed", 57_500, { toolCallId: "X" }),
+    ev("assistant.message", 57_000, { content: "Resumed the reviewer" }),
+    ev("assistant.turn_end", 56_000),
+    child("assistant.message", 55_000, { content: "checking" }),
+  ];
+  assert.equal(copilotFacts(early).turnEndedAt, null);
+});
+
+test("a final message that is only raw JSON replies is not taken as the lane's last words", () => {
+  const facts = copilotFacts([
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Reported the plan to the dashboard." }),
+    ev("assistant.message", 58_000, { content: '{"ok":true,"seq":5}\n{"ok":true,"seq":6,"duplicate":true}' }),
+    ev("assistant.message", 57_000, { content: '[{"ok":true}]' }),
+    ev("assistant.turn_end", 56_000),
+  ]);
+  assert.equal(facts.lastMessage, "Reported the plan to the dashboard.");
+});
+
 test("every subagent the session history shows started is listed with its agent and task", () => {
   const facts = copilotFacts([
     ev("tool.execution_start", 60_000, { toolCallId: "c1", toolName: "task", arguments: { description: "Specify multiply", agent_type: "spec-master", name: "multiply-spec" } }),

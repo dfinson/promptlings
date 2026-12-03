@@ -142,7 +142,20 @@ function parseLines(lines) {
 
 // Copilot CLI: assistant.turn_start opens a turn. assistant.turn_end ends one model call, so it is a stop only when that call asked for no tool,
 // no background subagent is still working and no permission prompt is open. session.idle or abort ends the turn unless a subagent still works.
-// Events from inside a subagent carry an agentId or a parentToolCallId and say nothing about the lane's own turn.
+// Events from inside a subagent carry an agentId or a parentToolCallId and say nothing about the lane's own turn, except that a subagent
+// the lane started is working: one resumed after subagent.completed (write_agent) keeps or reopens the lane's turn until its agentStop hook
+// or its agent_idle notification.
+const CHILD_WORK = new Set(["assistant.turn_start", "assistant.message", "tool.execution_start"]);
+
+// A message that is only JSON values, such as tool replies echoed back, is not what the lane said.
+function jsonOnly(content) {
+  const lines = content.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length > 0 && lines.every((line) => {
+    if (!/^[[{]/.test(line)) return false;
+    try { return typeof JSON.parse(line) === "object"; } catch { return false; }
+  });
+}
+
 export function copilotFacts(events) {
   let turnSeen = false;
   let open = false;
@@ -152,6 +165,7 @@ export function copilotFacts(events) {
   const subagents = new Set();
   const tasks = new Map();
   const started = [];
+  const agents = new Map();
   const permissions = new Map();
   const ends = (event) => { open = false; endedAt = event.timestamp ?? endedAt; };
   for (const event of events) {
@@ -166,7 +180,19 @@ export function copilotFacts(events) {
       continue;
     }
     if (event.type === "subagent.completed" || event.type === "subagent.failed") { subagents.delete(data.toolCallId); continue; }
-    if (event.agentId || data.parentToolCallId) continue;
+    if (event.type === "system.notification" && data.kind?.type === "agent_idle" && agents.has(data.kind.agentId)) { subagents.delete(agents.get(data.kind.agentId)); continue; }
+    if (event.agentId || data.parentToolCallId) {
+      const owner = data.parentToolCallId ?? agents.get(event.agentId);
+      if (event.agentId && owner) agents.set(event.agentId, owner);
+      if (owner && started.some((entry) => entry.id === owner)) {
+        if (event.type === "hook.end" && data.hookType === "agentStop") subagents.delete(owner);
+        else if (CHILD_WORK.has(event.type) && !subagents.has(owner)) {
+          subagents.add(owner);
+          if (turnSeen && !open) { open = true; endedAt = null; }
+        }
+      }
+      continue;
+    }
     if (event.type === "permission.requested") {
       const request = data.permissionRequest ?? {};
       permissions.set(data.requestId ?? request.toolCallId ?? String(permissions.size), { at: event.timestamp ?? null, kind: request.kind ?? null, intention: request.intention ?? null });
@@ -174,7 +200,7 @@ export function copilotFacts(events) {
     else if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; }
     else if (event.type === "assistant.message") {
       const content = String(data.content ?? "").trim();
-      if (content) lastMessage = content.slice(0, 600);
+      if (content && !jsonOnly(content)) lastMessage = content.slice(0, 600);
       askedForTool = Array.isArray(data.toolRequests) && data.toolRequests.length > 0;
     } else if (event.type === "assistant.turn_end") { if ((open || turnSeen) && !askedForTool && !subagents.size && !permissions.size) ends(event); }
     else if (event.type === "session.idle" || event.type === "abort") {
@@ -206,7 +232,7 @@ function claudeFacts(events) {
     } else if (event.type === "assistant") {
       turnSeen = true;
       const text = claudeText(event.message);
-      if (text) lastMessage = text.slice(0, 600);
+      if (text && !jsonOnly(text)) lastMessage = text.slice(0, 600);
       if (["end_turn", "stop_sequence"].includes(event.message?.stop_reason)) { open = false; endedAt = event.timestamp ?? endedAt; }
     } else if (event.type === "system" && event.subtype === "turn_duration") {
       open = false; endedAt = event.timestamp ?? endedAt;
