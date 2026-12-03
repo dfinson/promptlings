@@ -263,6 +263,21 @@ test("a lane's 40 s wait cycles keep the same attention on both sides of each wa
   assert.equal(classify(store.lane("core"), now).word, "Stalled", "a lane silent for 20 minutes after its last wait is still Stalled");
 });
 
+test("work the session history shows keeps a lane out of Stalled without another report, and never moves its alive time back", (t) => {
+  const tmp = temporary(t);
+  const store = tmp.open("foreman.db", { clock });
+  store.registerLane({ id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli" });
+  store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", revision: "r7" });
+  now += 30 * 60 * 1000;
+  assert.equal(classify(store.lane("core"), now).word, "Stalled");
+  const recent = new Date(now - 60 * 1000).toISOString();
+  store.observe("core", { turnSeen: true, turnEndedAt: null, activeAt: recent });
+  assert.equal(store.lane("core").aliveAt, recent);
+  assert.equal(classify(store.lane("core"), now).word, "Moving");
+  store.observe("core", { turnSeen: true, turnEndedAt: null, activeAt: new Date(now - 25 * 60 * 1000).toISOString() });
+  assert.equal(store.lane("core").aliveAt, recent);
+});
+
 test("a lane's new revision or attempt closes the request it raised for the earlier one", (t) => {
   const { store } = laneWaitingForApproval(t);
   store.report({ lane: "core", seq: 3, kind: "phase", phase: "Specify", revision: "r7", doing: "Still waiting." });

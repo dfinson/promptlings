@@ -274,6 +274,22 @@ test("a permission prompt inside a subagent is reported, keeps the lane's turn o
   assert.deepEqual([untracked.turnEndedAt, untracked.permission?.kind], [null, "shell"]);
 });
 
+test("the session history's latest work, a subagent's included, is reported as the lane's activity", () => {
+  // r6b 11:12:38Z: the lane read Stalled while its subagent was running tools, because only lane reports counted as events.
+  const child = (type, at, data = {}) => ev(type, at, { parentToolCallId: "X", ...data }, { agentId: "b470f107" });
+  const facts = copilotFacts([
+    ev("assistant.turn_start", 40 * MIN),
+    ev("assistant.message", 39 * MIN, { content: "Starting the spec", toolRequests: [{ toolCallId: "X", name: "task" }] }),
+    ev("subagent.started", 39 * MIN, { toolCallId: "X", agentName: "spec-master" }),
+    child("tool.execution_start", 2 * MIN, { toolCallId: "sh9", toolName: "powershell" }),
+    child("tool.execution_complete", MIN, { toolCallId: "sh9" }),
+    ev("session.idle", 30_000),
+  ]);
+  assert.equal(facts.activeAt, ago(MIN));
+  const working = classify(lane({ lastEventAt: ago(30 * MIN), aliveAt: facts.activeAt }), now);
+  assert.equal(working.word, "Moving");
+});
+
 test("a pending subagent prompt stays reported when large events such as screenshots follow it in the history", (t) => {
   // r6b: a 196 KB session.binary_asset after subagent prompt 29dc4c88 pushed the prompt out of the history tail, and the lane lost Needs approval.
   const dir = mkdtempSync(join(tmpdir(), "foreman-tail-"));

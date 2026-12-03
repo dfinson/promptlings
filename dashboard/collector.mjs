@@ -153,6 +153,9 @@ function parseLines(lines) {
 // Events from inside a subagent carry an agentId or a parentToolCallId and say nothing about the lane's own turn, except that a subagent
 // the lane started is working: one resumed after subagent.completed (write_agent) keeps or reopens the lane's turn until its agentStop hook
 // or its agent_idle notification.
+// Work by the lane or any of its subagents: a lane that is still doing this is not Stalled, whenever it last reported.
+const WORK_PREFIX = /^(assistant|tool|subagent)\./;
+const laterThan = (at, than) => Number.isFinite(Date.parse(at)) && !(Date.parse(than) >= Date.parse(at));
 const CHILD_WORK = new Set(["assistant.turn_start", "assistant.message", "tool.execution_start"]);
 
 // A message that is only JSON values, such as tool replies echoed back, is not what the lane said.
@@ -175,9 +178,11 @@ export function copilotFacts(events) {
   const started = [];
   const agents = new Map();
   const permissions = new Map();
+  let activeAt = null;
   const ends = (event) => { open = false; endedAt = event.timestamp ?? endedAt; };
   for (const event of events) {
     const data = event.data ?? {};
+    if (WORK_PREFIX.test(event.type ?? "") && laterThan(event.timestamp, activeAt)) activeAt = event.timestamp;
     if (event.type === "tool.execution_start" && data.toolName === "task" && data.toolCallId) tasks.set(data.toolCallId, data.arguments ?? {});
     if (event.type === "subagent.started") {
       if (data.toolCallId) {
@@ -218,7 +223,7 @@ export function copilotFacts(events) {
     }
   }
   const permission = permissions.size ? [...permissions.values()].at(-1) : null;
-  return { turnSeen, turnEndedAt: open || permission ? null : endedAt, lastMessage, permission, subagents: started };
+  return { turnSeen, turnEndedAt: open || permission ? null : endedAt, lastMessage, permission, subagents: started, activeAt };
 }
 
 const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();
@@ -230,7 +235,9 @@ function claudeFacts(events) {
   let endedAt = null;
   let lastMessage = null;
   const subagents = [];
+  let activeAt = null;
   for (const event of events) {
+    if (["assistant", "user"].includes(event.type) && laterThan(event.timestamp, activeAt)) activeAt = event.timestamp;
     if (event.type === "assistant" && Array.isArray(event.message?.content)) {
       for (const part of event.message.content) {
         if (part?.type === "tool_use" && ["Task", "Agent"].includes(part.name) && part.id) subagents.push({ id: part.id, at: event.timestamp ?? null, who: part.input?.subagent_type ?? null, what: part.input?.description ?? null });
@@ -247,7 +254,7 @@ function claudeFacts(events) {
       open = false; endedAt = event.timestamp ?? endedAt;
     }
   }
-  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, subagents };
+  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, subagents, activeAt };
 }
 
 const claudeFiles = new Map();

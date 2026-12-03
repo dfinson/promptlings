@@ -484,9 +484,15 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   // What the collector observed in the session's history. A turn the history shows open again clears an earlier turn end, and a permission
   // prompt waiting for an answer is kept until the history shows it answered.
-  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage, permission, subagents } = {}) => {
-    const lane = laneRow(laneId);
+  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage, permission, subagents, activeAt } = {}) => {
+    let lane = laneRow(laneId);
     if (!lane) return null;
+    // Work in the session history keeps the lane alive without a feed entry, so a busy subagent does not flood the feed.
+    const active = Date.parse(activeAt);
+    if (Number.isFinite(active) && !(Date.parse(lane.alive_at) >= active)) {
+      q("UPDATE lanes SET alive_at = ? WHERE id = ?").run(new Date(active).toISOString(), laneId);
+      lane = laneRow(laneId);
+    }
     const kept = json(lane.data, {}).subagents ?? [];
     const known = new Set(kept.map((entry) => entry.id));
     const added = (Array.isArray(subagents) ? subagents : []).filter((entry) => entry?.id && !known.has(entry.id));
