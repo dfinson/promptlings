@@ -504,7 +504,11 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     if (!lane) return null;
     const at = iso();
     if (connected) q("UPDATE lanes SET connected_at = ?, disconnected_at = NULL, stop_reason = NULL WHERE id = ?").run(at, laneId);
-    else q("UPDATE lanes SET disconnected_at = ?, waiting = 0, stop_reason = ? WHERE id = ?").run(at, reason ?? "terminal closed", laneId);
+    else {
+      q("UPDATE lanes SET disconnected_at = ?, waiting = 0, stop_reason = ? WHERE id = ?").run(at, reason ?? "terminal closed", laneId);
+      // The lane went away holding what it was handed: that is uncertain and is never sent again on its own, even after a resume.
+      for (const row of q("SELECT id FROM decisions WHERE lane = ? AND state IN ('dispatched', 'received', 'applied')").all(laneId)) setDecision(row.id, "uncertain");
+    }
     const out = laneOut(laneRow(laneId));
     feed("lane", laneId, out);
     return out;

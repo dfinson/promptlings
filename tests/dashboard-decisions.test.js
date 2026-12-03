@@ -161,6 +161,30 @@ test("after a restart decisions remain, lanes read PC restarted, and a decision 
   assert.equal(reopened.take("core"), null);
 });
 
+test("a lane whose tools disconnect after receiving a decision makes it uncertain, never resent after a reconnect", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.connection("core", true);
+  const made = approve(store);
+  store.take("core");
+  assert.equal(store.received("core", made.decision.id).state, "received");
+  store.connection("core", false, "terminal closed");
+  assert.equal(store.decision(made.decision.id).state, "uncertain");
+  assert.equal(store.delivery(store.decision(made.decision.id)).word, "Uncertain");
+  store.connection("core", true);
+  assert.equal(store.take("core"), null);
+  assert.equal(store.decision(made.decision.id).state, "uncertain");
+});
+
+test("a decision not yet handed out stays deliverable across a disconnect", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.connection("core", true);
+  const made = approve(store);
+  store.connection("core", false, "terminal closed");
+  assert.equal(store.decision(made.decision.id).state, "authorized");
+  store.connection("core", true);
+  assert.equal(store.take("core").id, made.decision.id);
+});
+
 test("events survive a restart in order with no duplicates", (t) => {
   const { store, tmp } = laneWaitingForApproval(t);
   store.close();
