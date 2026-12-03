@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 
 const MIN = 60 * 1000;
 export const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
+// The repository key form of section 8, the same form the server checks.
+export const REPO_KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 export const PHASES = ["Specify", "Review spec", "Implement", "Spar", "PR open", "Done"];
 export const KINDS = ["phase", "decision", "completion", "recovery", "applied", "subagent", "ended"];
 export const CATEGORIES = ["judgment", "authorization", "outside"];
@@ -310,6 +312,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   // Foreman's record of a lane it started. Reports from lanes not in this record are refused.
   const registerLane = tx((lane) => {
     if (!lane || !LANE_ID.test(String(lane.id ?? ""))) throw new Error("A lane needs an id of letters, digits, dot, colon, dash or underscore.");
+    if (lane.repo != null && (typeof lane.repo !== "string" || !REPO_KEY.test(lane.repo))) throw new Error("The repository key is not valid: use lowercase letters, digits, dot or dash.");
     const existing = laneRow(lane.id);
     // A queued lane's start time is set again when Foreman starts it, so the 2-minute rule counts from the launch.
     const starting = existing && json(existing.data, {}).queued && !lane.data?.queued;

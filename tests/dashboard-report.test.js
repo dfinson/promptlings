@@ -62,6 +62,16 @@ test("a lane's start time given with a local offset is stored in UTC", (t) => {
   assert.equal(store.registerLane({ id: "docs", startedAt: "2026-12-03T12:00:00+01:00" }).startedAt, "2026-12-03T11:00:00.000Z");
 });
 
+test("a lane record with a malformed repository key is refused and records nothing", (t) => {
+  const store = temporary(t).open("f.db");
+  for (const repo of ["", "Foo", "a/b", "a_b", ".", "..", "a b", 7]) {
+    assert.throws(() => store.registerLane({ id: "core", repo }), /repository key/, `repo ${JSON.stringify(repo)}`);
+  }
+  assert.equal(store.lane("core"), undefined);
+  for (const repo of ["promptlings", "a.b-c", "local-e9922e4821d5"]) assert.equal(store.registerLane({ id: "core", repo }).repo, repo);
+  assert.equal(store.registerLane({ id: "docs" }).repo, null);
+});
+
 test("a refused decision request records nothing", (t) => {
   const store = temporary(t).open("f.db");
   store.registerLane({ id: "core" });
