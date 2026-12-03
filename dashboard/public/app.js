@@ -2125,7 +2125,7 @@
       empty(reading ? `Reading CodeBurn on this PC since ${when(d.readingSince)}. A 30-day read can take a few minutes.` : "Not read yet. Refresh reads CodeBurn on this PC."));
     const plabel = (SPEND_PERIODS.find((x) => x[0] === period) || ["", ""])[1];
     const all = obj(p.all) || {}, lanesT = obj(p.lanes) || {}, fm = obj(p.foreman) || {}, other = obj(p.other) || {};
-    const dl = obj(p.deliveries) || {};
+    const dl = obj(p.deliveries) || {}, dc = obj(p.deliveryCost) || {};
     const est = (t, k) => (t[`${k}Estimated`] ? note("estimated") : null);
     const fig = (label, value, sub, mark) => h("div", { class: "spend-fig" }, h("div", { class: "small text-secondary" }, label), h("div", { class: "spend-val" }, value, mark), h("div", { class: "small" }, sub));
     const share = num(all.credits) ? Math.round(((num(fm.credits) || 0) / all.credits) * 100) : 0;
@@ -2134,10 +2134,10 @@
         `${credits(lanesT.credits)} on lanes, ${credits(fm.credits)} on Foreman, ${credits(other.credits)} in other sessions`, est(all, "credits")),
       fig(`${moneyName()}, ${plabel}`, money(all.money),
         [`${money(lanesT.money)} on lanes`, num(fm.money) ? `${money(fm.money)} on Foreman` : "", `${money(other.money)} in other sessions`].filter(Boolean).join(", "), est(all, "money")),
-      fig("Per accepted delivery", dl.credits ? `${credits((num(lanesT.credits) || 0) / dl.credits)} credits` : "not yet",
-        [dl.credits ? `${credits(lanesT.credits)} lane credits over ${plural(dl.credits, "accepted delivery", "accepted deliveries")}` : "no Copilot lane delivered yet",
-          dl.money ? `${money((num(lanesT.money) || 0) / dl.money)} per ${moneyName()} delivery` : `no ${moneyName()} lane delivered yet`].join(", "),
-        dl.credits ? est(lanesT, "credits") : null),
+      fig("Per accepted delivery", dl.credits ? `${credits((num(dc.credits) || 0) / dl.credits)} credits` : "not yet",
+        [dl.credits ? `${credits(dc.credits)} Copilot lane credits over ${plural(dl.credits, "accepted delivery", "accepted deliveries")}` : "no Copilot lane delivered yet",
+          dl.money ? `${marked(money((num(dc.money) || 0) / dl.money), dc.moneyEstimated)} per ${moneyName()} delivery` : `no ${moneyName()} lane delivered yet`].join(", "),
+        dl.credits ? est(dc, "credits") : null),
       fig("Foreman itself", d.foremanKnown ? spendAmount(fm) : "not known yet",
         d.foremanKnown ? `${share}% of Copilot spend, ${plural(num(fm.calls) || 0, "model call")}` : "Foreman has not reported its own session yet, so its calls count as other sessions"));
     const unit = str(obj(d.currency)?.code) === "USD" || !str(obj(d.currency)?.code) ? "dollars" : str(d.currency.code);

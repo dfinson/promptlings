@@ -150,6 +150,15 @@ export function summarize(exported, context, now = Date.now()) {
       if (doneAt === null || doneAt < start || !unit) continue;
       deliveries[unit] += 1;
     }
+    // What those deliveries cost: credits only from credits lanes, money only from money lanes, so each figure
+    // divides the same lanes it counts.
+    const deliveryCost = { credits: 0, money: 0, creditsEstimated: false, moneyEstimated: false };
+    for (const entry of p.by.lane.values()) {
+      const unit = entry.lane ? unitOf(laneMeta.get(entry.lane)?.harness) : null;
+      if (!unit) continue;
+      deliveryCost[unit] += entry[unit];
+      if (entry[`${unit}Estimated`]) deliveryCost[`${unit}Estimated`] = true;
+    }
     const by = {};
     for (const [name, map] of Object.entries(p.by)) {
       by[name] = [...map.values()].map((entry) => {
@@ -166,7 +175,7 @@ export function summarize(exported, context, now = Date.now()) {
     }
     out[key] = {
       from: p.from, to: p.to, lanes: p.lanes, foreman: p.foreman, other: p.other, all: p.all,
-      daily: Object.values(p.daily), deliveries, by,
+      daily: Object.values(p.daily), deliveries, deliveryCost, by,
     };
   }
 
