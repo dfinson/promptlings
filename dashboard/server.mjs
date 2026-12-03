@@ -412,7 +412,9 @@ function footerOf(lanes) {
 function agendaOf(lanes = lanesView()) {
   const requests = store.meta("requests") ?? [];
   const startable = lanes.filter((lane) => lane.queued && !lane.connected && !lane.turnSeen && !lane.endedAt && lane.dependsOn.every((dep) => dep.merged)).map((lane) => ({ lane: lane.id, title: lane.title }));
-  const resume = lanes.filter((lane) => lane.decisions.some((decision) => decision.delivery.word === "Not delivered yet") && !lane.connected).map((lane) => ({ lane: lane.id, title: lane.title, harness: lane.harness, sessionId: lane.sessionId, worktree: lane.worktree, reason: lane.stopReason }));
+  // A lane is resumed when its session stopped, or brought forward when it ended its own turn without calling wait while its terminal stayed open.
+  const resume = lanes.filter((lane) => lane.decisions.some((decision) => decision.delivery.word === "Not delivered yet") && (!lane.connected || lane.decisions.some((decision) => decision.delivery.running)))
+    .map((lane) => ({ lane: lane.id, title: lane.title, harness: lane.harness, sessionId: lane.sessionId, worktree: lane.worktree, reason: lane.stopReason, running: lane.connected }));
   const attention = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "recovering").map((lane) => ({ lane: lane.id, title: lane.title, word: lane.attention.word }));
   const agenda = { requests, moves: pendingMoves(lanes), startable, resume, attention };
   const signature = JSON.stringify([requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);

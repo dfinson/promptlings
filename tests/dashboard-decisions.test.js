@@ -123,6 +123,21 @@ test("a decision for a lane whose terminal closed reads Not delivered yet with t
   assert.equal(store.take("core"), null);
 });
 
+test("a decision for a running lane whose own turn ended without calling wait reads Not delivered yet, and reaches it at its next wait", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.setWaiting("core", true);
+  store.setWaiting("core", false);
+  // A turn end from before the last wait says nothing about the lane now.
+  store.observe("core", { mainTurnEndedAt: new Date(now - 5000).toISOString() });
+  assert.equal(store.delivery(approve(store).decision).word, "Authorized");
+  store.observe("core", { mainTurnEndedAt: new Date(now + 500).toISOString() });
+  const made = approve(store);
+  assert.deepEqual(store.delivery(made.decision), { word: "Not delivered yet", reason: "its session ended its turn without calling wait", running: true });
+  store.setWaiting("core", true);
+  assert.equal(store.delivery(made.decision).word, "Authorized");
+  assert.equal(store.take("core").id, made.decision.id);
+});
+
 test("a person typing into the session is shown as taken over", (t) => {
   const { store } = laneWaitingForApproval(t);
   store.setWaiting("core", true);

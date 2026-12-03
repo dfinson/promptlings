@@ -234,6 +234,13 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 const json = (value, fallback) => { try { return value == null ? fallback : JSON.parse(value); } catch { return fallback; } };
 const HANDABLE = ["authorized", "dispatched"];
+
+function laterThan(value, reference) {
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return false;
+  const base = Date.parse(reference);
+  return !Number.isFinite(base) || time > base;
+}
 const FEED_KEEP = 5000;
 
 export function openStore(file, { clock = () => Date.now(), onChange = () => {} } = {}) {
@@ -243,7 +250,9 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   // Stores made before decisions named the paired phone gain the column.
   if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "device")) db.exec("ALTER TABLE decisions ADD COLUMN device TEXT");
   if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "escalation")) db.exec("ALTER TABLE decisions ADD COLUMN escalation INTEGER");
-  if (!db.prepare("PRAGMA table_info(lanes)").all().some((column) => column.name === "alive_at")) db.exec("ALTER TABLE lanes ADD COLUMN alive_at TEXT");
+  for (const column of ["alive_at", "waited_at", "main_turn_ended_at"]) {
+    if (!db.prepare("PRAGMA table_info(lanes)").all().some((existing) => existing.name === column)) db.exec(`ALTER TABLE lanes ADD COLUMN ${column} TEXT`);
+  }
   const iso = () => new Date(clock()).toISOString();
   const q = (sql) => db.prepare(sql);
   const tx = (fn) => (...args) => {
@@ -264,7 +273,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     startedAt: row.started_at, endedAt: row.ended_at, connectedAt: row.connected_at, disconnectedAt: row.disconnected_at, stopReason: row.stop_reason,
     connected: Boolean(row.connected_at) && (!row.disconnected_at || row.disconnected_at < row.connected_at),
     lastSeq: row.last_seq, lastEventAt: row.last_event_at, aliveAt: row.alive_at ?? null, waiting: Boolean(row.waiting), turnSeen: Boolean(row.turn_seen), turnEndedAt: row.turn_ended_at,
-    lastMessage: row.last_message, phase: row.phase, attempt: row.attempt, revision: row.revision, completedAt: row.completed_at,
+    mainTurnEndedAt: row.main_turn_ended_at ?? null, lastMessage: row.last_message, phase: row.phase, attempt: row.attempt, revision: row.revision, completedAt: row.completed_at,
     dependsOn: json(row.depends_on, []), workItems: json(row.work_items, []), recovery: json(row.recovery, null), openRequest: json(row.open_request, null),
     lastAskAt: row.last_ask_at, data: json(row.data, {}),
   });
@@ -463,8 +472,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const at = iso();
     if (waiting) {
       if (!laneOut(lane).connected) q("UPDATE lanes SET connected_at = ?, disconnected_at = NULL WHERE id = ?").run(at, laneId);
-      q("UPDATE lanes SET waiting = 1, alive_at = ?, stop_reason = NULL, turn_ended_at = NULL WHERE id = ?").run(at, laneId);
-    } else q("UPDATE lanes SET waiting = 0, alive_at = ?, stop_reason = COALESCE(?, stop_reason) WHERE id = ?").run(at, reason, laneId);
+      q("UPDATE lanes SET waiting = 1, alive_at = ?, waited_at = ?, main_turn_ended_at = NULL, stop_reason = NULL, turn_ended_at = NULL WHERE id = ?").run(at, at, laneId);
+    } else q("UPDATE lanes SET waiting = 0, alive_at = ?, waited_at = ?, main_turn_ended_at = NULL, stop_reason = COALESCE(?, stop_reason) WHERE id = ?").run(at, at, reason, laneId);
     const out = laneOut(laneRow(laneId));
     feed("lane", laneId, out);
     return out;
@@ -484,7 +493,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   // What the collector observed in the session's history. A turn the history shows open again clears an earlier turn end, and a permission
   // prompt waiting for an answer is kept until the history shows it answered.
-  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage, permission, subagents, activeAt } = {}) => {
+  const observe = tx((laneId, { turnSeen, turnEndedAt, mainTurnEndedAt, lastMessage, permission, subagents, activeAt } = {}) => {
     let lane = laneRow(laneId);
     if (!lane) return null;
     // Work in the session history keeps the lane alive without a feed entry, so a busy subagent does not flood the feed.
@@ -500,14 +509,17 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const nextEnded = turnEndedAt === undefined ? lane.turn_ended_at : ended ?? (turnEndedAt === null ? null : lane.turn_ended_at);
     const data = json(lane.data, {});
     const nextPermission = permission === undefined ? data.permission ?? null : permission;
-    const changed = (turnSeen && !lane.turn_seen) || (nextEnded ?? null) !== (lane.turn_ended_at ?? null)
+    // The lane's own turn end counts only after its last wait: one from before then says nothing about the lane now.
+    const nextMain = mainTurnEndedAt === undefined ? lane.main_turn_ended_at ?? null
+      : mainTurnEndedAt && laterThan(mainTurnEndedAt, lane.waited_at) ? new Date(Date.parse(mainTurnEndedAt)).toISOString() : null;
+    const changed = (turnSeen && !lane.turn_seen) || (nextEnded ?? null) !== (lane.turn_ended_at ?? null) || nextMain !== (lane.main_turn_ended_at ?? null)
       || JSON.stringify(nextPermission ?? null) !== JSON.stringify(data.permission ?? null) || added.length > 0;
     if (!changed) return laneOut(lane);
     if (nextPermission) data.permission = nextPermission;
     else delete data.permission;
     if (added.length) data.subagents = [...kept, ...added].slice(-20);
-    q("UPDATE lanes SET turn_seen = MAX(turn_seen, ?), turn_ended_at = ?, last_message = COALESCE(?, last_message), data = ? WHERE id = ?")
-      .run(turnSeen ? 1 : 0, nextEnded ?? null, lastMessage ?? null, JSON.stringify(data), laneId);
+    q("UPDATE lanes SET turn_seen = MAX(turn_seen, ?), turn_ended_at = ?, main_turn_ended_at = ?, last_message = COALESCE(?, last_message), data = ? WHERE id = ?")
+      .run(turnSeen ? 1 : 0, nextEnded ?? null, nextMain, lastMessage ?? null, JSON.stringify(data), laneId);
     const out = laneOut(laneRow(laneId));
     feed("lane", laneId, out);
     return out;
@@ -586,6 +598,10 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   const delivery = (d, laneValue = lane(d.lane)) => {
     if (HANDABLE.includes(d.state) && laneValue && (!laneValue.connected || (laneValue.stopReason === "session taken over" && !laneValue.waiting))) {
       return { word: "Not delivered yet", reason: laneValue.stopReason ?? "terminal closed" };
+    }
+    // The terminal is open but the lane's own turn ended without calling wait (a resumed subagent may still keep the session busy): nothing takes it.
+    if (HANDABLE.includes(d.state) && laneValue && !laneValue.waiting && laneValue.mainTurnEndedAt) {
+      return { word: "Not delivered yet", reason: "its session ended its turn without calling wait", running: true };
     }
     if (d.state === "uncertain") return { word: "Uncertain", reason: laneValue?.stopReason ?? "the lane went away before confirming" };
     return { word: d.state[0].toUpperCase() + d.state.slice(1) };

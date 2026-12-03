@@ -205,6 +205,26 @@ test("a background subagent resumed after it completed keeps the lane's turn ope
   assert.equal(copilotFacts(early).turnEndedAt, null);
 });
 
+test("the lane's own turn end is reported while a resumed subagent keeps the session busy, and its next turn clears it", () => {
+  const child = (type, at, data = {}) => ev(type, at, { parentToolCallId: "X", ...data }, { agentId: "a1" });
+  const ended = [
+    ev("assistant.turn_start", 60_000),
+    ev("subagent.started", 59_000, { toolCallId: "X", agentName: "spec-master" }),
+    child("hook.end", 58_000, { hookType: "agentStop" }),
+    ev("subagent.completed", 57_500, { toolCallId: "X" }),
+    ev("assistant.message", 57_000, { content: "Relaying", toolRequests: [{ toolCallId: "w1", name: "write_agent" }] }),
+    ev("assistant.turn_end", 56_000),
+    ev("assistant.turn_start", 55_900),
+    child("assistant.turn_start", 55_000),
+    ev("assistant.message", 54_000, { content: "Spec Master confirmed." }),
+    ev("assistant.turn_end", 53_000),
+    child("tool.execution_start", 52_000, { toolName: "powershell" }),
+  ];
+  const facts = copilotFacts(ended);
+  assert.deepEqual([facts.turnEndedAt, facts.mainTurnEndedAt], [null, ago(53_000)]);
+  assert.equal(copilotFacts([...ended, ev("assistant.turn_start", 10_000)]).mainTurnEndedAt, null);
+});
+
 test("a final message that is only raw JSON replies is not taken as the lane's last words", () => {
   const facts = copilotFacts([
     ev("assistant.turn_start", 60_000),

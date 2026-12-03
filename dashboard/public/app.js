@@ -2256,7 +2256,9 @@
         h("span", { "aria-hidden": "true" }, done ? "\u2713 " : "\u25cb "), label, h("span", { class: "visually-hidden" }, done ? ", done" : ", not yet"));
     }))];
     if (word === "Not delivered yet") out.push(h("div", { class: "alert alert-warning py-2 mb-1", role: "status" },
-      h("strong", null, "Not delivered yet. "), `This lane's session is not running: ${str(obj(d.delivery)?.reason) || "its terminal was closed"}. Your decision is recorded and will not be sent twice. Foreman resumes the lane at its next check, or Open in session resumes it now.`));
+      h("strong", null, "Not delivered yet. "), obj(d.delivery)?.running
+        ? "This lane's session ended its turn without calling wait, so nothing in it reads your decision. Your decision is recorded and will not be sent twice. Foreman brings the session forward and asks it to wait at its next check, or Open in session does it now."
+        : `This lane's session is not running: ${str(obj(d.delivery)?.reason) || "its terminal was closed"}. Your decision is recorded and will not be sent twice. Foreman resumes the lane at its next check, or Open in session resumes it now.`));
     else if (word === "Uncertain") out.push(h("div", { class: "alert alert-warning py-2 mb-1", role: "status" },
       h("strong", null, "Uncertain. "), `${str(obj(d.delivery)?.reason) || "The lane went away before confirming"}. It is never sent again on its own; Open in session to check the lane.`));
     return out;

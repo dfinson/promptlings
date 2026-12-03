@@ -179,6 +179,8 @@ export function copilotFacts(events) {
   const agents = new Map();
   const permissions = new Map();
   let activeAt = null;
+  // When the lane's own agent last ended its turn, even while a subagent keeps the session busy: a decision cannot reach it until it waits again.
+  let mainEndedAt = null;
   const ends = (event) => { open = false; endedAt = event.timestamp ?? endedAt; };
   for (const event of events) {
     const data = event.data ?? {};
@@ -211,19 +213,22 @@ export function copilotFacts(events) {
       }
       continue;
     }
-    if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; }
+    if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; mainEndedAt = null; }
     else if (event.type === "assistant.message") {
       const content = String(data.content ?? "").trim();
       if (content && !jsonOnly(content)) lastMessage = content.slice(0, 600);
       askedForTool = Array.isArray(data.toolRequests) && data.toolRequests.length > 0;
-    } else if (event.type === "assistant.turn_end") { if ((open || turnSeen) && !askedForTool && !subagents.size && !permissions.size) ends(event); }
-    else if (event.type === "session.idle" || event.type === "abort") {
+    } else if (event.type === "assistant.turn_end") {
+      if (!askedForTool && !permissions.size) mainEndedAt = event.timestamp ?? mainEndedAt;
+      if ((open || turnSeen) && !askedForTool && !subagents.size && !permissions.size) ends(event);
+    } else if (event.type === "session.idle" || event.type === "abort") {
       if (event.type === "abort") permissions.clear();
+      mainEndedAt = event.timestamp ?? mainEndedAt;
       if ((open || turnSeen) && !subagents.size) ends(event);
     }
   }
   const permission = permissions.size ? [...permissions.values()].at(-1) : null;
-  return { turnSeen, turnEndedAt: open || permission ? null : endedAt, lastMessage, permission, subagents: started, activeAt };
+  return { turnSeen, turnEndedAt: open || permission ? null : endedAt, mainTurnEndedAt: permission ? null : mainEndedAt, lastMessage, permission, subagents: started, activeAt };
 }
 
 const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();
@@ -254,7 +259,7 @@ function claudeFacts(events) {
       open = false; endedAt = event.timestamp ?? endedAt;
     }
   }
-  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, subagents, activeAt };
+  return { turnSeen, turnEndedAt: open ? null : endedAt, mainTurnEndedAt: open ? null : endedAt, lastMessage, subagents, activeAt };
 }
 
 const claudeFiles = new Map();

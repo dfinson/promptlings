@@ -140,7 +140,9 @@ conversation stays where the user can also answer. The report kinds are
   passed`. A report that answers "Report refused. Add: ..." is missing fields:
   add them and report again in the same turn.
 - **Waiting.** Then call `wait` instead of ending your turn, and call it again
-  each time it returns `waitAgain`. A cancelled wait means the user typed into
+  each time it returns `waitAgain`. This holds after every step, including
+  after you resume or message a background subagent: a decision reaches you
+  only through `wait`. A cancelled wait means the user typed into
   this session; their message takes over as usual. Apply a returned decision
   only when its `revision` and `attempt` match the work it binds; otherwise do
   not apply it, and report a fresh decision for the current revision. After
