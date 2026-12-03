@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
-import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -124,6 +124,14 @@ const collector = createCollector({
     if (pendingBroadcast) return;
     pendingBroadcast = setTimeout(() => { pendingBroadcast = null; broadcast("state"); }, 250);
   },
+  // Lanes not yet merged name their branch and pull request, so the code host reader looks those up even when Foreman's status file does not list them.
+  extraRefs: (key) => {
+    const lanes = store.lanes().filter((lane) => lane.repo === key && !lane.data?.merged);
+    return {
+      branches: lanes.map((lane) => lane.data?.branch).filter((branch) => typeof branch === "string" && branch),
+      numbers: lanes.map((lane) => prOf(lane.data?.pr)?.number).filter(Boolean),
+    };
+  },
 });
 
 function readStatus(name) {
@@ -228,26 +236,47 @@ let lastObserved = 0;
 
 function watchLanes() {
   const now = Date.now();
-  for (const lane of store.lanes()) {
+  const lanes = store.lanes();
+  for (const lane of lanes) {
     if (lane.endedAt || !lane.connected) continue;
     const beat = beats.get(lane.id) ?? Date.parse(startedAt);
     if (now - beat > BEAT_LOST_MS && !lane.waiting) store.connection(lane.id, false, "terminal closed");
   }
-  if (now - lastObserved < 5000) return;
-  lastObserved = now;
-  for (const lane of store.lanes()) {
-    if (lane.endedAt || !lane.sessionId) continue;
-    const facts = collector.sessionFacts(lane);
-    if (!facts) continue;
-    if (facts.gone) store.vanish(lane.id, "session history gone");
-    else store.observe(lane.id, facts);
+  // A lane's pull request merging on the code host marks it merged and verified, which also makes the lanes that wait on it startable.
+  for (const lane of lanes) {
+    if (!lane.repo || (lane.data?.merged && lane.data?.verified)) continue;
+    const view = collector.get(lane.repo);
+    if (!view) continue;
+    const pr = mergedPr(lane.data, [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])]);
+    if (pr) store.markMerged(lane.id, pr);
   }
-  // Attention that changes only with time (Not reporting, Stalled) still reaches open pages.
-  const signature = JSON.stringify(store.lanes().map((lane) => [lane.id, classify(laneFacts(lane, new Map()), now).word]));
+  syncActive();
+  if (now - lastObserved >= 1000) {
+    lastObserved = now;
+    for (const lane of store.lanes()) {
+      if (lane.endedAt || !lane.sessionId) continue;
+      const facts = collector.sessionFacts(lane);
+      if (!facts) continue;
+      if (facts.gone) store.vanish(lane.id, "session history gone");
+      else store.observe(lane.id, facts);
+    }
+  }
+  // Attention that changes only with time (Not reporting, Stalled) still reaches open pages, and so does Foreman going on or off line.
+  const current = store.lanes();
+  const byId = new Map(current.map((lane) => [lane.id, lane]));
+  const signature = JSON.stringify([foremanOnline(now), current.map((lane) => {
+    const facts = laneFacts(lane, byId);
+    return [lane.id, classify(facts, now).word, laneStage(facts), facts.phase, facts.doing, lane.data?.permission ?? null];
+  })]);
   if (signature !== watchLanes.signature) {
     if (watchLanes.signature !== undefined) broadcast("state");
     watchLanes.signature = signature;
   }
+}
+
+// The collector reads while a page is open, Foreman is waiting or a lane is still running, so merges and checks keep arriving.
+function syncActive() {
+  collector.setActive(clients.size > 0 || foremanWaits > 0 || store.lanes().some((lane) => !lane.endedAt || (lane.data?.pr && !lane.data?.merged)));
 }
 
 const idOf = (value) => String(value && typeof value === "object" ? value.id ?? "" : value ?? "");
@@ -813,6 +842,7 @@ async function foremanRoute(pathName, body, request, response) {
   if (pathName === "beat") { send(response, 200, { ok: true }); return; }
   if (pathName === "wait") {
     foremanWaits += 1;
+    syncActive();
     const since = typeof body.since === "string" ? body.since : null;
     try {
       const agenda = await waitFor(response, waitLimit(body.timeoutMs), () => { const value = agendaOf(); return value.signature !== since ? value : undefined; });
@@ -820,6 +850,7 @@ async function foremanRoute(pathName, body, request, response) {
       if (agenda !== undefined) send(response, 200, agenda ?? { ...agendaOf(), unchanged: true });
     } finally {
       foremanWaits -= 1;
+      syncActive();
     }
     return;
   }
@@ -939,10 +970,10 @@ async function pageRoute(path, request, response, target) {
       for (const change of store.since(last)) response.write(`id: ${change.id}\nevent: ${change.type}\ndata: ${JSON.stringify({ lane: change.lane ?? null, body: change.body ?? {}, replay: true })}\n\n`);
     }
     clients.add(response);
-    collector.setActive(true);
+    syncActive();
     request.on("close", () => {
       clients.delete(response);
-      if (!clients.size) collector.setActive(false);
+      syncActive();
     });
     return;
   }

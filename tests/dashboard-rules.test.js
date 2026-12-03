@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { detectHarness, launchCommand, classify, laneStage, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
+import { detectHarness, launchCommand, classify, laneStage, mergedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
 import { copilotFacts } from "../dashboard/collector.mjs";
 
 const MIN = 60 * 1000;
@@ -178,6 +178,20 @@ test("a lane that depends on an unmerged lane is Queued naming it, and moves onc
   const waiting = classify(lane({ queued: true, connectedAt: null, startedAt: ago(10 * MIN), dependsOn: [{ id: "core", title: "Core", merged: false }] }), now);
   assert.deepEqual([waiting.word, waiting.inbox], ["Queued", false], "a lane not started yet is never Not reporting");
   assert.equal(classify(lane({ phase: "Done" }), now).word, "Done");
+});
+
+test("a lane's merge is read from the code host by its pull request number, link or branch, and an open pull request is not a merge", () => {
+  const prs = [
+    { number: 6, url: "https://github.com/o/r/pull/6", head: "foreman-core", state: "merged", mergedAt: "2026-11-20T10:00:00Z" },
+    { number: 8, url: "https://github.com/o/r/pull/8", head: "foreman-phone", state: "open" },
+  ];
+  assert.equal(mergedPr({ pr: { number: 6 } }, prs)?.number, 6);
+  assert.equal(mergedPr({ pr: 6 }, prs)?.number, 6);
+  assert.equal(mergedPr({ prUrl: "https://github.com/o/r/pull/6" }, prs)?.number, 6);
+  assert.equal(mergedPr({ branch: "foreman-core" }, prs)?.number, 6);
+  assert.equal(mergedPr({ pr: 8, branch: "foreman-phone" }, prs), null);
+  assert.equal(mergedPr({}, prs), null);
+  assert.equal(mergedPr({ pr: 6 }, []), null);
 });
 
 // ---------- the tracker ----------

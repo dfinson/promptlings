@@ -102,6 +102,20 @@ test("the doing sentence a lane reports is kept on the lane", (t) => {
   assert.equal(store.lane("core").data.doing, "Wiring the collector", "a report without doing keeps the last sentence");
 });
 
+test("the pull request and branch a lane reports are kept on the lane, so its merge can be read from the code host", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "core" });
+  store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", branch: "foreman-core", parent: "#12" });
+  assert.deepEqual([store.lane("core").data.branch, store.lane("core").data.parent], ["foreman-core", "#12"]);
+  store.report({ lane: "core", seq: 2, kind: "phase", phase: "PR open", pr: { number: 6, url: "https://github.com/o/r/pull/6" } });
+  assert.deepEqual([store.lane("core").data.pr, store.lane("core").data.branch], [{ number: 6, url: "https://github.com/o/r/pull/6" }, "foreman-core"]);
+  store.report({ lane: "core", seq: 3, kind: "phase", phase: "PR open", pr: 7 });
+  assert.deepEqual(store.lane("core").data.pr, { number: 7, url: null });
+  store.markMerged("core", { number: 7, url: "https://github.com/o/r/pull/7", mergedAt: "2026-11-20T10:00:00Z" });
+  const merged = store.lane("core").data;
+  assert.deepEqual([merged.merged, merged.verified, merged.mergedPr.number, merged.branch], [true, true, 7, "foreman-core"]);
+});
+
 test("a turn end the collector saw is cleared once the session's turn is open again, and a permission prompt is kept", (t) => {
   const store = temporary(t).open("f.db");
   store.registerLane({ id: "core" });

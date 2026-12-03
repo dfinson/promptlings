@@ -570,7 +570,8 @@ function derive({ config, me, raw, file, lanes }) {
 
 // ---------- the collector ----------
 
-export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
+// extraRefs(key) names the branches and pull request numbers of the lanes the store knows, so their pull requests are read too.
+export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs = () => ({}) } = {}) {
   const repos = new Map();
   let active = false;
   let timer = null;
@@ -692,11 +693,13 @@ export function createCollector({ log = () => {}, onUpdate = () => {} } = {}) {
       const me = await meFor(repo);
       await repoInfo(repo);
       const lanes = Object.values(repo.lanes ?? {});
+      let extra = {};
+      try { extra = extraRefs(repo.key) ?? {}; } catch {}
       const result = await clientsFor(repo).github.openChangeRequests({
         me,
         team: teamLogins(repo, me),
-        branches: unique(lanes.flatMap((lane) => [lane.branch, lane.session?.branch])),
-        numbers: unique(lanes.flatMap((lane) => lane.changeRequests)).map(Number),
+        branches: unique([...lanes.flatMap((lane) => [lane.branch, lane.session?.branch]), ...(extra.branches ?? [])]),
+        numbers: unique([...lanes.flatMap((lane) => lane.changeRequests), ...(extra.numbers ?? [])]).map(Number).filter((number) => Number.isInteger(number) && number > 0),
         required: requiredFor(repo),
         main: mainFor(repo),
       });

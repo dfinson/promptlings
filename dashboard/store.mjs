@@ -126,6 +126,28 @@ export function classify(lane, now = Date.now()) {
 
 export const STAGES = ["Doing", "Testing", "Accepting"];
 
+// A reported pull request as { number, url }: a number, a link or an object with either.
+export function prOf(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const url = typeof value === "object" ? (typeof value.url === "string" ? value.url : null) : typeof value === "string" && /^https?:/.test(value) ? value : null;
+  const raw = typeof value === "object" ? value.number : url ? url.match(/\/pull\/(\d+)/)?.[1] ?? url.match(/pullrequest\/(\d+)/i)?.[1] : value;
+  const number = Number(String(raw ?? "").replace(/^#/, ""));
+  return Number.isInteger(number) && number > 0 ? { number, url } : url ? { number: null, url } : null;
+}
+
+// The merged pull request that delivered a lane, matched by number, link or branch; open and closed ones do not count.
+export function mergedPr(data, prs) {
+  const pr = prOf(data?.pr) ?? prOf(data?.prUrl);
+  const branch = typeof data?.branch === "string" ? data.branch.trim() : "";
+  for (const candidate of prs ?? []) {
+    if (!candidate || candidate.state !== "merged") continue;
+    if (pr?.number && Number(candidate.number) === pr.number) return candidate;
+    if (pr?.url && candidate.url === pr.url) return candidate;
+    if (branch && candidate.head === branch) return candidate;
+  }
+  return null;
+}
+
 export function laneStage(lane) {
   if (lane.merged && lane.verified) return "Accepting";
   if (lane.testing || lane.phase === "Spar" || lane.phase === "PR open" || lane.phase === "Done") return "Testing";
@@ -266,6 +288,12 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const data = { ...json(lane.data, {}) };
     let dataChanged = false;
     if (text(report.doing)) Object.assign(data, { doing: report.doing.trim().slice(0, 300), doingAt: at }), (dataChanged = true);
+    // The branch and pull request let the server read the lane's merge from the code host.
+    if (text(report.branch)) Object.assign(data, { branch: report.branch.trim() }), (dataChanged = true);
+    const pr = prOf(report.pr);
+    if (pr) Object.assign(data, { pr }), (dataChanged = true);
+    // The parent work item groups the lane under it, whichever tracker holds it.
+    if (text(report.parent)) Object.assign(data, { parent: report.parent.trim().slice(0, 200) }), (dataChanged = true);
     if (report.kind === "phase") {
       const attempt = Number.isInteger(report.attempt) ? report.attempt : lane.attempt;
       set.phase = report.phase;
@@ -426,6 +454,19 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     return out;
   });
 
+  // The code host shows the lane's pull request merged: the lane is merged and verified from then on.
+  const markMerged = tx((laneId, pr) => {
+    const lane = laneRow(laneId);
+    if (!lane || !pr) return null;
+    const data = json(lane.data, {});
+    if (data.merged && data.verified) return laneOut(lane);
+    Object.assign(data, { merged: true, verified: true, mergedPr: { number: pr.number ?? null, url: pr.url ?? null, mergedAt: pr.mergedAt ?? null } });
+    q("UPDATE lanes SET data = ? WHERE id = ?").run(JSON.stringify(data), laneId);
+    const out = laneOut(laneRow(laneId));
+    feed("lane", laneId, out);
+    return out;
+  });
+
   // The lane vanished before confirming: what it was handed is uncertain and is never sent again on its own.
   const vanish = tx((laneId, reason = "session gone") => {
     if (!laneRow(laneId)) return null;
@@ -502,7 +543,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   });
 
   return {
-    db, registerLane, report, decide, take, received, setWaiting, connection, observe, vanish, restarted, recordMove,
+    db, registerLane, report, decide, take, received, setWaiting, connection, observe, markMerged, vanish, restarted, recordMove,
     lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil,
     feed: (type, laneId, body) => feed(type, laneId, body),
     close: () => db.close(),
