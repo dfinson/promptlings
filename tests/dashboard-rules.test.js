@@ -406,6 +406,17 @@ test("Foreman's move to Accepting is refused until every lane on the item is mer
   assert.equal((await lane("report", { lane: "foreman", kind: "move", item: "8", from: "Todo", to: "Testing", forLane: "multiply" }))[0], 200, "earlier stages are still recorded");
 });
 
+test("an ended lane left unmerged does not hold back an item whose open lane is merged and verified, as the agenda already assumes", { timeout: 30000 }, async (t) => {
+  const { lane } = await startDashboard(t);
+  const merged = { merged: true, verified: true, mergedPr: { number: 14, url: null, mergedAt: null } };
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "first-try", title: "First try", harness: "copilot-cli", sessionId, workItems: ["8"] } }))[0], 200);
+  assert.equal((await lane("report", { lane: "first-try", seq: 1, kind: "ended", reason: "superseded" }))[0], 200);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "second-try", title: "Second try", harness: "copilot-cli", sessionId, workItems: ["8"], data: merged } }))[0], 200);
+  assert.deepEqual(itemMove({ state: "Testing", lanes: [{ endedAt: "2026-11-20T10:00:00Z" }, merged], mapping: { Doing: "Doing", Testing: "Testing", Accepting: "Accepting", Done: "Done" } }), { stage: "Accepting", to: "Accepting" }, "the agenda proposes Accepting");
+  const [status, body] = await lane("report", { lane: "foreman", kind: "move", item: "8", from: "Testing", to: "Accepting", forLane: "second-try" });
+  assert.equal(status, 200, `the move the agenda proposed is accepted: ${body.error ?? ""}`);
+});
+
 test("a spooled report whose number another sender took is sent after it, and the reports kept after it follow in order", { timeout: 30000 }, async (t) => {
   const { lane, spend, home } = await startDashboard(t);
   assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);

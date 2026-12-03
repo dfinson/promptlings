@@ -842,7 +842,10 @@ function acceptingRefusal(body) {
   const accepting = /accept/i.test(body.to) || linked.some((lane) => acceptingState(lane) === body.to);
   if (!accepting) return null;
   if (!linked.length) return `Item ${item} has no lane in Foreman's record, so nothing shows it merged and verified. Move it to Accepting only after its lane's pull request merged.`;
-  const open = linked.filter((lane) => laneStage(laneFacts(lane, byId)) !== "Accepting");
+  // As in the agenda's own proposal: when a lane on the item is still open, a lane that already ended does not count.
+  const current = linked.filter((lane) => !lane.endedAt);
+  const counted = current.length ? current : linked;
+  const open = counted.filter((lane) => laneStage(laneFacts(lane, byId)) !== "Accepting");
   return open.length ? `Item ${item} cannot move to Accepting until its pull requests are merged and verified. Not merged yet: ${open.map((lane) => lane.title || lane.id).join(", ")}.` : null;
 }
 
