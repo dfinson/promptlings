@@ -17,7 +17,6 @@ export const REVIEW_METHODS = Object.freeze([
   'test-analysis',
   'evidence-verification',
 ]);
-export const ENSEMBLE_WORKERS = Object.freeze(['the-nitcracker', 'pr-walkthrough', 'sparring-partner']);
 const FORBIDDEN_SUBAGENTS = Object.freeze(['rubber-duck']);
 const EM_DASH = '\u2014';
 
@@ -195,9 +194,6 @@ function hasSkill(timeline, name, scope) {
   return timeline.skillLoads.some((s) => s.name === name && s.scope === scope);
 }
 
-function subagentsNamed(timeline, name) {
-  return [...timeline.subagents.values()].filter((s) => s.name === name);
-}
 
 function forbiddenCheck(timeline) {
   const used = new Set([
@@ -209,9 +205,6 @@ function forbiddenCheck(timeline) {
 
 function topAgentCheck(timeline, expected) {
   const selected = timeline.selectedAgents.filter(Boolean);
-  if (expected === null) {
-    return check('top-agent', selected.length === 0, selected.length ? `unexpected --agent ${selected.join(', ')}` : 'default agent');
-  }
   return check('top-agent', selected.includes(expected), selected.length ? `selected ${selected.join(', ')}` : 'no subagent.selected event (session log missing?)');
 }
 
@@ -252,29 +245,6 @@ export function sparringChecks(timeline) {
   ];
 }
 
-export function ensembleChecks(timeline) {
-  const workers = ENSEMBLE_WORKERS.map((name) => ({ name, runs: subagentsNamed(timeline, name) }));
-  const missingStart = workers.filter((w) => !w.runs.some((r) => r.started !== null)).map((w) => w.name);
-  const missingDone = workers.filter((w) => !w.runs.some((r) => r.completed !== null)).map((w) => w.name);
-  const firsts = workers.map((w) => w.runs.find((r) => r.started !== null)).filter(Boolean);
-  const lastStart = Math.max(...firsts.map((r) => r.started));
-  const completions = firsts.map((r) => r.completed).filter((c) => c !== null);
-  const parallel = firsts.length === workers.length && completions.every((c) => c > lastStart);
-  const sparring = workers[2].runs.find((r) => r.started !== null);
-  const sparringScope = sparring?.id ?? null;
-  const sparringSkills = ['intent-alignment', ...REVIEW_METHODS];
-  const missingSparring = sparringScope ? sparringSkills.filter((n) => !hasSkill(timeline, n, sparringScope)) : sparringSkills;
-  return [
-    topAgentCheck(timeline, null),
-    skillsCheck('ensemble-skill', timeline, ['review-ensemble'], null),
-    check('workers-started', missingStart.length === 0, missingStart.length ? `not started: ${missingStart.join(', ')}` : 'all three workers started'),
-    check('workers-completed', missingDone.length === 0, missingDone.length ? `not completed: ${missingDone.join(', ')}` : 'all three workers completed'),
-    check('workers-parallel', parallel, parallel ? 'every worker started before any completed' : 'a worker completed before the last worker started'),
-    check('sparring-methods', missingSparring.length === 0, missingSparring.length ? `sparring worker missing ${missingSparring.join(', ')}` : 'sparring worker loaded intent-alignment and the four methods'),
-    forbiddenCheck(timeline),
-  ];
-}
-
 export function commonChecks(trialRecord, text, expect = {}) {
   const mentions = expect.mentions ?? [];
   const missing = mentions.filter((m) => !text.includes(m));
@@ -290,7 +260,6 @@ export function armKind(arm) {
   const agent = normalizeAgentName(arm?.agent ?? null);
   if (agent === 'the-nitcracker') return 'nitcracker';
   if (agent === 'sparring-partner') return 'sparring-partner';
-  if (agent === null) return 'ensemble';
   throw new Error(`review-activation has no checks for agent ${arm.agent}`);
 }
 
@@ -301,9 +270,7 @@ export function evaluateTrial({ trialRecord, arm, task, events, outputText }) {
   const kind = armKind(arm);
   const specific = kind === 'nitcracker'
     ? nitcrackerChecks(timeline, text, expect)
-    : kind === 'sparring-partner'
-      ? sparringChecks(timeline)
-      : ensembleChecks(timeline);
+    : sparringChecks(timeline);
   const checks = [...commonChecks(trialRecord, text, expect), ...specific];
   const passed = checks.filter((c) => c.pass).length;
   return {

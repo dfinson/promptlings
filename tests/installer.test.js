@@ -725,7 +725,7 @@ test("CLI lists agents and prints a dry-run plan", () => {
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), [...discoverAgents().keys()].sort());
   const plan = promptlings("publish", "--review", "--dry-run");
   assert.equal(plan.status, 0, plan.stderr);
-  assert.match(plan.stdout, /Agents: the-nitcracker, pr-walkthrough, sparring-partner/);
+  assert.match(plan.stdout, /Agents: the-nitcracker, sparring-partner\r?\n/);
   assert.match(plan.stdout, /Dry run\. Nothing was downloaded or written\./);
   assert.doesNotMatch(plan.stdout, /Basic Memory:/);
   const invalid = promptlings("--bogus");
@@ -749,14 +749,16 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
   assert.deepEqual(readdirSync(join(home, "rulesync", "rules")).sort(),
     ["promptlings-code-review-routing.md", "promptlings-pr-description-writing.md"]);
   assert.ok(existsSync(join(home, ".claude", "agents", "sparring-partner.md")));
-  assert.ok(existsSync(join(home, ".claude", "skills", "review-ensemble", "SKILL.md")));
+  assert.ok(existsSync(join(home, ".claude", "agents", "the-nitcracker.md")));
+  assert.ok(!existsSync(join(home, ".claude", "agents", "pr-walkthrough.md")));
+  assert.ok(!existsSync(join(home, ".claude", "skills", "review-ensemble")));
   const alignment = join(home, ".claude", "skills", "intent-alignment", "SKILL.md");
   const instructionBody = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n")
     .replace(/^---\n[\s\S]*?\n---\n/, "").trimStart();
   assert.match(readFileSync(alignment, "utf8"), /^name: intent-alignment\r?$/m);
   assert.equal(instructionBody(alignment), instructionBody(join(packageRoot, "skills", "intent-alignment", "SKILL.md")));
-  assert.equal(instructionBody(join(home, ".claude", "skills", "review-ensemble", "SKILL.md")),
-    instructionBody(join(packageRoot, "skills", "review-ensemble", "SKILL.md")));
+  assert.equal(instructionBody(join(home, ".claude", "agents", "the-nitcracker.md")),
+    instructionBody(join(packageRoot, "agents", "code-review", "the-nitcracker.agent.md")));
   assert.equal(instructionBody(join(home, ".claude", "agents", "sparring-partner.md")),
     instructionBody(join(packageRoot, "agents", "reasoning", "sparring-partner.agent.md")));
   assert.ok(existsSync(join(home, ".claude", "agents", "experiment-director.md")));

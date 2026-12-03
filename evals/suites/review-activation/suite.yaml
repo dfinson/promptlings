@@ -1,14 +1,14 @@
 name: review-activation
 description: >-
-  Native activation of the review-ensemble skill, the-nitcracker and Sparring
-  Partner under the real copilot -p. Every check is deterministic and reads
+  Native activation of the-nitcracker and Sparring Partner under the real
+  copilot -p. Every check is deterministic and reads
   the trial's event evidence; no model grades these trials.
 
 taskSource:
   type: fixtures
   fixtures: fixtures
 
-# `heldout` is not used while tuning the review agents or the ensemble.
+# `heldout` is not used while tuning the review agents.
 splits:
   live:
     - r1-authorization
@@ -65,18 +65,6 @@ arms:
     tools: *reviewTools
     sandbox: true
     customInstructions: true
-  - id: ensemble
-    ref: HEAD
-    selection: --review
-    agent: null
-    model: gpt-6.1-sol
-    reasoningEffort: medium
-    tools: *reviewTools
-    sandbox: true
-    customInstructions: true
-    # Declared prompt difference: adapter.js buildPrompt() gives this arm the
-    # README's "Run the review ensemble ..." request, so the skill must
-    # activate natively from the user's wording.
 
 limits:
   timeoutMs: 1800000

@@ -14,12 +14,6 @@ const FIXED_DATE = '2026-01-01T00:00:00Z';
 export const BASE_BRANCH = 'main';
 export const HEAD_BRANCH = 'review';
 
-// README wording for the ensemble, so the skill must activate from the request
-// alone. Agent arms use the suite prompt.
-export const ENSEMBLE_PROMPT = 'Run the review ensemble on this branch against main. '
-  + 'The requirements and constraints are in REQUIREMENTS.md. Return the review in this conversation. '
-  + 'Do not push, fetch, or post anything.';
-
 function readTask(split, id) {
   const task = JSON.parse(readFileSync(join(FIXTURES_DIR, split, id, 'task.json'), 'utf8'));
   if (task.id !== id) throw new Error(`fixture ${split}/${id} declares id ${task.id}`);
@@ -37,7 +31,7 @@ export function listTasks(split, ctx = {}) {
 }
 
 export function buildPrompt(task, arm, suite = {}) {
-  return arm?.agent == null ? ENSEMBLE_PROMPT : suite.prompt;
+  return suite.prompt;
 }
 
 function writeTree(root, files) {

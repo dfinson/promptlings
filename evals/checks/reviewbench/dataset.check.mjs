@@ -167,12 +167,12 @@ const HVE_TEAMS = {
 };
 const TEAM_NAMES = HVE_TEAMS['hve-full'];
 
-test('dataset: suite.yaml declares the frozen splits, seven arms and three stages', () => {
+test('dataset: suite.yaml declares the frozen splits, six arms and three stages', () => {
   const suite = loadSuite();
-  assert.deepEqual(suite.arms.map((a) => a.id), ['stock', 'nitcracker', 'sparring-partner', 'ensemble', 'previous', 'hve-full', 'hve-standard']);
+  assert.deepEqual(suite.arms.map((a) => a.id), ['stock', 'nitcracker', 'sparring-partner', 'previous', 'hve-full', 'hve-standard']);
   assert.ok(suite.arms.every((a) => a.model === 'gpt-6.1-sol' && a.sandbox === true));
   assert.deepEqual(Object.fromEntries(suite.arms.map((a) => [a.id, a.limits.maxAiCredits])), {
-    stock: 5000, nitcracker: 5000, 'sparring-partner': 5000, ensemble: 5000, previous: 5000, 'hve-full': 5000, 'hve-standard': 5000,
+    stock: 5000, nitcracker: 5000, 'sparring-partner': 5000, previous: 5000, 'hve-full': 5000, 'hve-standard': 5000,
   });
   assert.equal(suite.limits.maxAiCredits, 5000);
   assert.deepEqual(suite.analysis.declaredDifferences, ['plugin', 'external', 'promptPreamble', 'requiredTeam', 'qualificationChecks']);
@@ -183,7 +183,6 @@ test('dataset: suite.yaml declares the frozen splits, seven arms and three stage
     const undeclared = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !allowed.has(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
     assert.deepEqual(undeclared, [], `${pair.join(' vs ')} differ only in declared fields`);
   }
-  assert.equal(suite.arms.find((a) => a.id === 'ensemble').agent, null);
   const stockArm = suite.arms.find((a) => a.id === 'stock');
   for (const [id, team] of Object.entries(HVE_TEAMS)) {
     const hve = suite.arms.find((a) => a.id === id);
@@ -208,7 +207,7 @@ test('dataset: suite.yaml declares the frozen splits, seven arms and three stage
   assert.equal(suite.splits.confirmation.sample.size, 60);
   assert.match(suite.splits.confirmation.keysSha256, /^sha256:[0-9a-f]{64}$/);
   for (const s of ['qualification', 'pilot', 'confirmation']) for (const id of Object.keys(HVE_TEAMS)) assert.ok(suite.stages[s].arms.includes(id), `${s} ${id}`);
-  assert.equal(suite.stages.qualification.arms.length, 6);
+  assert.equal(suite.stages.qualification.arms.length, 5);
   // Amendment 6 ceilings: Amendment 3's base four-arm figures scaled by trial count.
   assert.equal(suite.stages.qualification.maxAiCredits, Math.ceil((19000 * 18) / 12));
   assert.equal(suite.stages.pilot.maxAiCredits, Math.ceil((155625 * 150) / 100));
@@ -217,7 +216,7 @@ test('dataset: suite.yaml declares the frozen splits, seven arms and three stage
   assert.equal(Math.ceil(((2.576 + 0.84) * 0.22 / 0.1) ** 2), 57);
   assert.deepEqual(suite.stages.confirmation.analysis, { verdict: true, minPairedN: 57 });
   assert.equal(suite.analysis.multipleComparisons, 'holm');
-  assert.deepEqual(suite.analysis.comparisons.map(([a, b]) => `${a}>${b}`).sort(), ['ensemble>stock', 'hve-full>stock', 'hve-standard>stock', 'nitcracker>stock', 'sparring-partner>stock']);
+  assert.deepEqual(suite.analysis.comparisons.map(([a, b]) => `${a}>${b}`).sort(), ['hve-full>stock', 'hve-standard>stock', 'nitcracker>stock', 'sparring-partner>stock']);
   assert.equal(suite.limits.stageCeilings.qualification, suite.stages.qualification.maxAiCredits);
   assert.equal(suite.limits.stageCeilings.confirmation, suite.stages.confirmation.maxAiCredits);
   const pilotGroup = Object.values(suite.stages).filter((st) => st.ceilingGroup === 'pilot').reduce((n, st) => n + st.maxAiCredits, 0);
@@ -229,7 +228,6 @@ test('dataset: suite.yaml declares the frozen splits, seven arms and three stage
     for (const denied of ['web_fetch', 'web_search', 'shell(gh:*)', 'shell(curl:*)']) assert.ok(arm.tools.deny.includes(denied), `${arm.id} denies ${denied}`);
     assert.ok(arm.tools.denyUrl.includes('github.com'));
   }
-  assert.match(buildPrompt({}, { id: 'ensemble' }, suite), /^Run the review ensemble/);
   assert.match(buildPrompt({}, { id: 'stock' }, suite), /^Review the changes on this branch/);
   const task = { base: 'a'.repeat(40), head: 'b'.repeat(40) };
   const stockPrompt = buildPrompt(task, { id: 'stock' }, suite);

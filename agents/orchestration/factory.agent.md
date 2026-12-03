@@ -259,12 +259,10 @@ grants no product or approval writes and promises no measured savings.
    authority or selects candidates as architecture. Each receiving owner applies
    the same freshness and consequential-claim checks before using its evidence.
 4. **Spar until green.** Review each lane's change, or the single change,
-   with Sparring Partner, or `review-ensemble` for work the user marked
-   risky. Launch the reviewer as the `sparring-partner` agent itself, not a
+   with Sparring Partner, including work the user marked risky. Launch the reviewer as the `sparring-partner` agent itself, not a
    default agent told to review. Spar lanes as they become ready rather than
    waiting for all of them. Its review map lists the end-to-end journeys,
-   runs every required one and runs the optional ones its gate allows. Apply the same disposition rules to an
-   ensemble's synthesized findings. Repair required corrections, rerun the
+   runs every required one and runs the optional ones its gate allows. Repair required corrections, rerun the
    affected checks and journeys, and review again. Journeys that span lanes
    run against the stack or disposable checkout `spec-delivery` names for
    combined testing. Green means all of these hold for the same revision of

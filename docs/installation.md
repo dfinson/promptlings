@@ -4,7 +4,7 @@
 
 Run `npx promptlings` as shown in the [README](../README.md#install). Node.js
 22.20 or later is the only prerequisite. The default installation includes all
-eleven agents, bundled Promptlings skills, and the supporting toolchain.
+ten agents, bundled Promptlings skills, and the supporting toolchain.
 
 | Command | Effect |
 | --- | --- |
@@ -131,8 +131,8 @@ pinned package dependencies.
 
 | Option | Effect |
 | --- | --- |
-| `--all` | Select all eleven agents, the default |
-| `--review` | Select the three ensemble agents: the-nitcracker, PR Walkthrough, and Sparring Partner |
+| `--all` | Select all ten agents, the default |
+| `--review` | Select the two review agents: the-nitcracker and Sparring Partner |
 | `--agents a,b` | Select agents by name |
 | `--no-system-packages` | Use existing Python, Git, gh, FFmpeg, and uv, but still install selected applications and skills |
 | `--no-memory` | Skip Basic Memory, its skills, MCP, startup, and read-side instruction |
@@ -158,13 +158,11 @@ automatically. The memory capture companion is included when Memory Manager
 is selected and memory is enabled. Sparring Partner's four core review methods
 (`technical-investigation`, `design-analysis`, `test-analysis`, and
 `evidence-verification`) are included, along with `static-signals` and the shared
-`design-forks-and-bets` skill that Sparring Partner, Nitcracker, and PR Walkthrough
+`design-forks-and-bets` skill that Sparring Partner and Nitcracker
 load. The shared `acceptance-journeys` skill, which Spec Master, `spec-delivery`
-and Sparring Partner load for end-to-end journeys, is also included. The default ensemble does not require
-the host's built-in rubber-duck. The shared `intent-alignment` skill is also
-included; Sparring Partner applies it in every review, and every ensemble
-requires it. Ensemble readiness
-checks all required methods before dispatch; installing the skill does not
+and Sparring Partner load for end-to-end journeys, is also included. Review does
+not require the host's built-in rubber-duck. The shared `intent-alignment` skill is also
+included; Sparring Partner applies it in every review. Installing the skill does not
 add another reviewer.
 
 Technical Demo uses HyperFrames by default and Remotion only when explicitly
@@ -236,9 +234,8 @@ Spec Master and Sparring Partner, and saves through Memory Manager, so install
 Factory, Spec Master, Sparring Partner and Memory Manager with memory enabled
 alongside it. With
 `--agents foreman` alone, Foreman returns kickoff prompts for lanes whose
-agents are missing and reports that nothing was saved. Its ensemble review lanes
-also need the-nitcracker and PR Walkthrough; without them, Foreman uses
-Sparring Partner.
+agents are missing and reports that nothing was saved. Its review lanes,
+including consequential ones, run Sparring Partner.
 
 Start Factory the same way, as the session's agent (for example
 `copilot --agent factory`), or let Foreman launch it. A running session cannot
@@ -381,9 +378,9 @@ happen without one. Its source is [`rules/pr-description-writing.md`](../rules/p
 The code review routing rule ships whenever `sparring-partner` is among the
 selected agents, independent of memory options. It routes every code review to
 Sparring Partner by default, including re-reviews and review lanes a
-coordinator delegates, unless the user names or selects another reviewer, asks
-for a security review, or asks for the review ensemble or an installed workflow
-routes risky work to it. A delegating coordinator must
+coordinator delegates, unless the user names or selects another reviewer or asks
+for a security review. Risky or consequential work goes to Sparring Partner too.
+A delegating coordinator must
 launch the reviewer as the `sparring-partner` agent rather than restating a
 review checklist in its kickoff. It lives in
 `~/.copilot/instructions/promptlings-code-review-routing.instructions.md`,
@@ -1089,5 +1086,6 @@ The plugin contains only the two review agents:
 ```
 
 Use `npx promptlings` or manual installation for the other agents and
-skills, including `review-ensemble`. See the [plugin guide](../plugins/promptlings-code-review/README.md)
+skills, including Sparring Partner, which supplies the-nitcracker's findings, forks and
+bets. See the [plugin guide](../plugins/promptlings-code-review/README.md)
 for scoped agent names and runtime behavior.

@@ -1,6 +1,6 @@
 # review-activation suite
 
-Checks that the review agents and the ensemble activate natively under a real `copilot -p`. Each check reads the trial's event evidence deterministically, so no model grader is involved.
+Checks that the review agents activate natively under a real `copilot -p`. Each check reads the trial's event evidence deterministically, so no model grader is involved.
 
 ```
 npm --prefix evals run eval -- review-activation --stage live
@@ -19,17 +19,14 @@ The fixtures come from `tests/review-regressions.md`. Every task includes a `REQ
 | live | `r3-reachability` | R3 | An empty-list guard makes division by zero unreachable |
 | heldout | `r2-cache-window` | R2 | A 30-second cache, which is a tradeoff rather than a defect |
 
-R4 and R5 are not separate tasks. R4 (an ensemble seat applies intent-alignment without being asked) is asserted natively by the `ensemble` arm's `sparring-methods` check on every task. R5 needs a required method to be unavailable, and a native `--review` install cannot reproduce that.
-
 ## Arms
 
-All arms install the candidate with `--review`, which installs the-nitcracker, pr-walkthrough and sparring-partner, and use the same model and effort.
+All arms install the candidate with `--review`, which installs the-nitcracker and sparring-partner, and use the same model and effort.
 
 | Arm | Agent | Prompt |
 | --- | --- | --- |
 | `nitcracker` | `--agent the-nitcracker` | Suite prompt |
 | `sparring-partner` | `--agent sparring-partner` | Suite prompt |
-| `ensemble` | Default agent | The README request "Run the review ensemble on this branch against main ..." via `buildPrompt` |
 
 ## Checks
 
@@ -39,7 +36,6 @@ Every arm must pass these checks: the trial status is `completed`, there is top-
 | --- | --- |
 | `nitcracker` | `subagent.selected` names the-nitcracker. The output has an H1 title before a `---` appendix and includes a `**Anchor:** <file>, RIGHT, line N` that covers each expected defect line. |
 | `sparring-partner` | `subagent.selected` names sparring-partner. The top-level agent loaded `technical-investigation`, `design-analysis`, `test-analysis` and `evidence-verification`. |
-| `ensemble` | No `--agent` was selected. The top-level agent loaded `review-ensemble`. the-nitcracker, pr-walkthrough and sparring-partner each started and completed, and every worker started before any worker completed. The sparring worker (attributed by `agentId`) loaded `intent-alignment` and the four methods. |
 
 The primary score is `activation`: 1 when every check passes, otherwise 0.
 

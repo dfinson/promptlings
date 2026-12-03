@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "promptlings-code-review",
   "displayName": "Promptlings Code Review",
-  "description": "Two pull request review agents and the design-forks-and-bets skill they share. the-nitcracker flags defects inline and writes a narrative walkthrough; pr-walkthrough writes orientation only. Both split output into defects, design forks, and implicit bets, and render judgment on defects alone.",
-  "version": "0.1.2",
+  "description": "The-nitcracker, a pull request review writer, and the design-forks-and-bets skill it loads. It presents a Sparring Partner review of the same revision as one writeup: a narrative of the change, ready-to-post comments, and appendices for design forks and implicit bets. Sparring Partner is installed separately; without it, the writeup states that no review ran.",
+  "version": "0.2.0",
   "author": {
     "name": "dfinson",
     "url": "https://github.com/dfinson"
