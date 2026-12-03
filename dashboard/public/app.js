@@ -727,8 +727,7 @@
     else if (!entries().length && !storeLanes().length) { pre.textContent = greeting(); head.textContent = "No Foreman briefings yet"; }
     else if (e && e.status !== "ok" && !STORE_PAGES.has(S.page)) { pre.textContent = `${greeting()} \u00b7 ${nameOf(e)}`; head.textContent = e.status === "newer" ? "Needs a newer dashboard" : "Status file could not be read"; }
     else {
-      const decisions = inboxItems().length;
-      const moving = storeLanes().filter((l) => l.attention?.category === "moving").length;
+      const { need: decisions, moving } = laneCounts();
       pre.textContent = `${greeting()} \u00b7 ${!S.view || S.view === "all" ? "All repositories" : nameOf(e)}`;
       head.textContent = `${decisions ? `${plural(decisions, "decision needs", "decisions need")} you` : "No decisions need you"}, ${plural(moving, "lane", "lanes")} moving on their own`;
     }
@@ -795,21 +794,40 @@
     b.setAttribute("aria-label", `Switch to the ${next} theme`);
   }
 
-  function renderKpis() {
-    const box = $("kpis");
-    const repos = S.locked || !S.data ? [] : S.view === "all" ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(S.view) ? [S.view] : [];
-    box.hidden = !repos.length;
-    if (!repos.length) { box.replaceChildren(); return; }
-    let review = 0, blocked = 0, ready = 0, busy = 0, need = 0, act = 0, red = false;
+  const fileRepos = () => S.locked || !S.data ? [] : S.view === "all" || !S.view ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(S.view) ? [S.view] : [];
+  // Lanes that need you and lanes moving, counted once for the headline, the tiles and the Inbox alike.
+  // The lane store counts first; a status-file lane counts only when the store does not hold it.
+  function laneCounts(repos = fileRepos()) {
+    const held = new Set(arr(S.data?.lanes).map((l) => l.id));
+    const items = inboxItems();
+    let need = items.length, red = items.some((i) => i.escalated);
+    let moving = storeLanes().filter((l) => l.attention?.category === "moving").length;
     for (const repo of repos) {
       const f = fileOf(repo);
-      const g = Object.fromEntries(focusGroups(repo, f).map((x) => [x.key, x.rows.length]));
-      review += g.reviews || 0; blocked += g.blocked || 0; ready += g.ready || 0; busy += g.busy || 0; need += g.lanes || 0; act += g.items || 0;
-      if (needs(f).some((i) => RED.has(i.kind))) red = true;
+      if (!f) continue;
+      const own = needs(f).filter((i) => !held.has(i.lane));
+      need += own.length;
+      if (own.some((i) => RED.has(i.kind))) red = true;
+      moving += arr(f.lanes).filter((l) => !held.has(l.id) && l.state !== "done" && low(activityOf(repo, l)?.state) === "busy").length;
     }
+    return { need, moving, red };
+  }
+
+  function renderKpis() {
+    const box = $("kpis");
+    const repos = fileRepos();
+    box.hidden = !repos.length;
+    if (!repos.length) { box.replaceChildren(); return; }
+    let review = 0, blocked = 0, ready = 0, act = 0;
+    for (const repo of repos) {
+      const g = Object.fromEntries(focusGroups(repo, fileOf(repo)).map((x) => [x.key, x.rows.length]));
+      review += g.reviews || 0; blocked += g.blocked || 0; ready += g.ready || 0; act += g.items || 0;
+    }
+    const { need, moving: busy, red } = laneCounts(repos);
+    // The accessible name is the visible label and number, so speech input can say what it sees.
     const tile = (label, n, color, page) => h("div", { class: "col" }, h("button", {
       type: "button", class: "card kpi h-100 w-100 text-start", "data-key": `kpi:${label}`, disabled: S.view === "all",
-      "aria-label": `${label}: ${n}${S.view === "all" ? "" : ". Show"}`, onclick: () => selectPage(page),
+      title: S.view === "all" ? null : `Show ${label.toLowerCase()}`, onclick: () => selectPage(page),
     }, h("div", { class: "card-body" },
       h("div", { class: "kpi-label" }, label), h("div", { class: `kpi-value ${n ? `c-${color}` : "zero"}` }, String(n)))));
     box.replaceChildren(

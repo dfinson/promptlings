@@ -266,6 +266,9 @@ test("a wait with nothing to hand over returns empty before its limit so the lan
   assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);
   assert.equal((await lane("report", { lane: "core", seq: 1, kind: "decision", category: "authorization", needs: "Needs approval", question: "Approve?", why: "Needed.", recommendation: "Approve", reasoning: "Resolved.", alternatives: [{ option: "Revise", consequence: "Another round." }], links: ["http://127.0.0.1/"], attempt: 1, dependencies: [], binds: { kind: "spec-approval", revision: "r7", attempt: 1 } }))[0], 200);
 
+  const update = await fetch(`${base}/api/update-template`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-key": key }, body: JSON.stringify({ template: null }) }).then((r) => r.json());
+  assert.deepEqual(update.update.values.waiting, ["Core: Needs your authorization"], "the daily update names the Inbox group that holds the lane");
+
   const started = Date.now();
   assert.deepEqual(await lane("wait", { lane: "core", timeoutMs: 1000 }), [200, { decision: null, waitAgain: true }]);
   assert.ok(Date.now() - started >= 900, "the empty wait held until its limit");

@@ -340,6 +340,9 @@ function reviewRequestFor(lane) {
   return text ? { colleague, text } : null;
 }
 
+// The daily update names a waiting lane by the Inbox group that holds it, so both read the same.
+const INBOX_WORDS = { authorization: "Needs your authorization", judgment: "Needs your judgment", outside: "Needs action outside the session" };
+
 // The daily update: your saved template filled from what lanes reported and what the tracker plans.
 function updateOf(lanes, now = new Date()) {
   const day = now.toISOString().slice(0, 10);
@@ -353,7 +356,7 @@ function updateOf(lanes, now = new Date()) {
     name ||= String(view.me ?? "");
     for (const item of view.workItems ?? []) if (item.mine === true && item.inSprint !== false && item.column === "todo") planned.push(`${item.id} ${item.title ?? ""}`.trim());
   }
-  const waiting = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "dependency").map((lane) => `${lane.title}: ${lane.attention.word}`);
+  const waiting = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "dependency").map((lane) => `${lane.title}: ${INBOX_WORDS[lane.attention.category] ?? lane.attention.word}`);
   const values = { done, planned, waiting, name: store.meta("update-name") ?? name, date: day };
   const saved = store.meta("update-template");
   const template = typeof saved === "string" && saved.trim() ? saved : DEFAULT_UPDATE;
