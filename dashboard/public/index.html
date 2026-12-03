@@ -25,7 +25,6 @@
         <div id="scope-box" class="side-scope" hidden>
           <label class="side-label" for="scope">Repository</label>
           <select id="scope" class="form-select form-select-sm" data-key="scope"></select>
-          <div id="scope-needs" class="small mt-1" role="status"></div>
         </div>
         <nav id="nav" class="side-nav" aria-label="Pages"></nav>
         <div id="side-foot" class="side-foot small"></div>
@@ -34,7 +33,7 @@
   </aside>
   <div class="page-wrapper">
     <div class="page-header">
-      <div class="container-xl">
+      <div class="container-fluid">
         <div class="row g-3 align-items-end">
           <div class="col">
             <div id="pretitle" class="page-pretitle"></div>
@@ -42,7 +41,7 @@
           </div>
           <div class="col-12 col-md-auto ms-md-auto d-flex flex-wrap align-items-center gap-3">
             <div id="freshness" class="small text-secondary text-md-end"></div>
-            <button type="button" class="btn d-print-none" id="refresh-all" data-key="req:refresh" hidden>Refresh now</button>
+            <button type="button" class="btn d-print-none" id="refresh-all" data-key="req:refresh" hidden>Refresh</button>
             <button type="button" class="btn d-print-none" id="theme" data-key="theme"></button>
           </div>
         </div>
@@ -50,12 +49,10 @@
       </div>
     </div>
     <div class="page-body">
-      <div class="container-xl">
+      <div class="container-fluid">
         <div id="banners"></div>
-        <div id="kpis" class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3" role="group" aria-label="Summary"></div>
         <div id="sources" class="card mb-3" role="region" aria-label="Sources" hidden></div>
         <main id="main" class="row row-cards" aria-labelledby="headline" tabindex="-1"></main>
-        <p id="legend" class="small text-secondary d-flex flex-wrap gap-3 mt-4 mb-0"></p>
       </div>
     </div>
   </div>

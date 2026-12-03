@@ -46,7 +46,8 @@ npx promptlings
 ```
 
 The installer selects all agents and the supporting toolchain by default,
-including Basic Memory, browser automation, and video tools.
+including Basic Memory, browser automation, video tools, and CodeBurn for the
+Foreman dashboard's Spend view.
 It prints a plan and asks for approval before installing.
 
 For just the two review agents and bundled Promptlings skills:

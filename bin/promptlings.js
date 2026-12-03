@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { discoverAgents, packageRoot } from "../lib/content.js";
 import { includesDashboard, includesMemorySkill, includesReadSide, publish, registerLaneTools } from "../lib/publish.js";
-import { parseArgs, phases, usage } from "../lib/options.js";
+import { includesCodeburn, parseArgs, phases, usage } from "../lib/options.js";
 import { InstallError, runPackage } from "../lib/run.js";
 
 const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
@@ -16,7 +16,7 @@ function printPlan(options) {
   console.log(`Promptlings ${manifest.version}: ${options.command}`);
   if (steps.tools) {
     console.log(`Tools: system packages=${on(options.systemPackages)} ` +
-      `playwright=${on(options.playwright)} hyperframes=${on(options.hyperframes)} demo=${on(options.demo)} external skills=${on(options.skills)}`);
+      `playwright=${on(options.playwright)} hyperframes=${on(options.hyperframes)} demo=${on(options.demo)} codeburn=${on(includesCodeburn(options))} external skills=${on(options.skills)}`);
     console.log("Package installation can request elevation.");
   }
   if (steps.publish) {
