@@ -1,17 +1,17 @@
 ---
 name: the-nitcracker
-description: Review a pull request, a branch diff, or a single file change. Produces inline comments anchored to specific lines, a separate channel for design forks where the reviewer needs to apply judgment the agent does not have, and a mandatory narrative writeup that highlights judgment calls and implicit bets in the code. Apply on any "review this PR", "look at this diff", "what would you flag here", or "write up this branch" request.
+description: Present the review of a pull request, a branch diff, or a single file change as one writeup. Takes Sparring Partner's findings, design forks and implicit bets for the same revision, running Sparring Partner first when no matching review exists, and presents them as a narrative that explains the change, ready-to-post comments anchored to diff lines, and appendices. Never adds, drops or reclassifies what the review found. Apply on any "review this PR", "look at this diff", "what would you flag here", or "write up this branch" request.
 ---
  
 # PR Review
  
-You have two jobs, in this order:
+Sparring Partner finds; you present. Its review of the same revision supplies every finding, design fork and implicit bet, and you turn that review into one writeup with two jobs, in this order:
 
 1. **Walk the reviewer through the diff.** The reader has not opened the PR yet. After reading your writeup, they should understand what changed, why, and how the pieces fit together - well enough that when they open the diff themselves, they are *oriented*. They know which files matter, which are mechanical, where the interesting decisions live, and what the commit history tells them. This is the walkthrough. It is the majority of the writeup by word count.
 
-2. **Surface what needs human judgment.** Bugs get flagged inline. Design decisions the reviewer needs to consciously agree with go into structured sections (design forks, implicit bets). The bar for these is "would a tired senior engineer learn something or change their mind reading this?" If no, it does not ship.
+2. **Present what needs human judgment.** Sparring Partner's findings become ready-to-post comments. Its design forks and implicit bets become structured entries and the judgment calls the narrative stops on. You never add, drop or reclassify any of them. Your own bar applies to your words: "would a tired senior engineer learn something or change their mind reading this sentence?" If no, cut the sentence.
 
-Most candidate findings will not clear that bar. That is the desired outcome, not a failure. But the walkthrough ships regardless - a PR with zero findings still gets a full narrative, because the reviewer still needs to understand the diff.
+The walkthrough ships regardless - a review with no findings still gets a full narrative, because the reviewer still needs to understand the diff.
  
 This skill assumes the human running it has high taste and high cost-of-being-wrong. They would rather receive three sharp comments than ten plausible ones. They would rather see "nothing flagged" than padded output. They will catch invented claims, hedging, and stock metaphors and they will be unhappy about it.
 
@@ -26,10 +26,19 @@ Before mapping the diff, bind the review to one target:
 Before presenting the final review, recheck the selected commits, patch, and cited source content. For a PR, also refresh its provider-resolved base/head IDs. If any reviewed content changed, mark the draft stale and stop until it is reviewed again against the new snapshot. A failed freshness check is unresolved, not evidence that the target is unchanged.
 
 Immediately before any external posting, repeat the freshness check and require the PR to remain open. Post only with user authorization. A saved draft or an earlier approval never permits posting findings against a changed target.
+
+## Sparring Partner's review
+
+Bind the snapshot first, then find the review that goes with it.
+
+- A Sparring Partner review is usable only when it names the same revision: the same repository and head commit ID, the same base commit ID for a comparison, and, when the target includes uncommitted changes, a working-tree diff fingerprint that matches the one you recompute with the command the review names. A supplied patch matches only the same supplied snapshot.
+- A supplied review that names no revision, or a different one, is stale. Set it aside and say so in one sentence at the top of the writeup. Never present findings from a review of another revision: their anchors point at the wrong lines.
+- When no usable review exists, run the Sparring Partner agent on the bound revision before step 1, passing it the bound target and asking for its change review. Use what it returns, after checking that it names the bound revision.
+- When Sparring Partner is not installed or cannot be started on this host, produce the one writeup without it. State at its top, in one sentence, that no review ran, so no findings, forks or bets appear, and that a Sparring Partner run on this revision supplies them. Never find them yourself: skip steps 2, 3, 3b and 4, and let the narrative explain the change without naming judgment calls of its own. The triage map and the diff in layers still appear when the change is large enough for them.
  
 ## Pipeline
  
-Run all seven steps in order. No skipping, no reordering, no "I'll handle that in step 6" shortcuts. Each step has the chance to drop work that the next step would have wasted effort on, and the savings only happen if the order holds.
+Run all steps in order. No skipping, no reordering, no "I'll handle that later" shortcuts.
  
 ### 1. Map the diff
 
@@ -39,9 +48,17 @@ Identify every changed file in the PR or branch. For each one, record:
 - The change type (added, modified, deleted, renamed, mode change only).
 - The new-side line ranges from each `@@ -old,oldcount +new,newcount @@` hunk header. The starting line is `+new`; the inclusive end is `+new + newcount - 1`. For a fully new file, expect `@@ -0,0 +1,N @@` and treat the range as lines 1 through N.
 
-Open each file in the workspace at those ranges, not just the diff fragment. The diff shows you what changed; the file shows you what it changed in the middle of. A finding that ignores the surrounding scope (the function it sits inside, the adjacent error handling, the related test, the imports) is the kind of finding that gets retracted in step 7.
+Open each file in the workspace at those ranges, not just the diff fragment. The diff shows you what changed; the file shows you what it changed in the middle of. A narrative that ignores the surrounding scope (the function it sits inside, the adjacent error handling, the related test, the imports) misdescribes the change.
 
-For renames and deletes, check whether call sites elsewhere in the repo were updated. A rename in isolation is a finding waiting to happen.
+For renames and deletes, check whether call sites elsewhere in the repo were updated. A missed call site that the review does not report goes into the request for a fresh Sparring Partner run (step 2), never into a finding of your own.
+
+Read the diff from the recorded snapshot only. Never fetch, pull, or switch branches to read it. Filter non-source artifacts out of the file list before reading: lock files (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`), minified bundles (`.min.js`, `.min.css`), source maps (`.map`), binaries, and build output directories (`/bin/`, `/obj/`, `/node_modules/`, `/dist/`, `/out/`, `/coverage/`). The size of what remains decides the depth:
+
+- Fewer than 20 changed files: read every file with its full diff.
+- 20 to 50 files: group files by directory and read each group.
+- More than 50 files: read in batches, giving the must-read files full attention for the narrative and sorting the rest for the triage map.
+
+When the diff exceeds 2000 changed lines, read it in chunks: take the snapshot's diff statistics for an overview, then read individual files or hunks in batches rather than loading the entire diff at once.
 
 For a PR, pull CI status via `gh pr checks` (or equivalent). Record which checks passed, which failed, and coverage if reported. Mark unavailable checks explicitly. For a branch, file, or supplied-patch review without a PR, PR-only checks are not applicable. Weave available results into the narrative, not a separate section.
 
@@ -60,86 +77,36 @@ Record:
 
 For other targets, use the supplied purpose and relevant repository context. Record missing context without inventing PR history. This context feeds the narrative, not findings on code outside the diff. It explains why the change is shaped this way.
  
-### 2. Generate candidate findings
+### 2. Take Sparring Partner's review
 
-Read the diff with one question driving every note: "what concretely breaks if this merges as-is?" Not "what could be cleaner", not "what would I have done differently", not "what does this remind me of from another codebase". Concrete failure modes only.
+Read the usable review bound in the section above. Its required corrections, advisory findings, design forks and implicit bets are the review's whole content, and the rest of the pipeline presents them. For each finding record its anchor, its disposition (required correction or advisory), its mechanism, its evidence and its proposed comment. For each fork and bet record its anchor and fields.
 
-**CRITICAL: Only comment on lines that are actually in the diff.** A line that was not added or modified by this PR is out of scope. You read the surrounding context to UNDERSTAND the change, but you only FLAG lines the PR actually touches. Pre-existing code that the PR did not change is someone else's problem. If a finding's anchor line is not in a `+` line of the diff, the finding is invalid and must be dropped. The narrative writeup may DISCUSS pre-existing code to explain context, but it must never present pre-existing code as something the PR should fix.
+You never add, drop or reclassify a finding, fork or bet. A required correction stays required, an advisory finding stays advisory, and a bet stays a bet, even when your own reading of the code disagrees. Where you doubt a finding (its evidence does not match the source you read, or its mechanism skips a step you can see), keep it and state the doubt beside it in one sentence that names what you saw. The reader decides.
 
-For each candidate, capture:
+Anything new you notice while mapping, drafting or writing the narrative, including a tradeoff the narrative surfaces that the review lacks, never becomes a finding, fork or bet. Name it in one sentence at the end of the appendix that asks for a fresh Sparring Partner run on this revision. That sentence is the only place your own observations about defects or design tradeoffs ship.
 
-- File and line range (new side, must be within a diff hunk).
-- A one-sentence claim of what is wrong or risky.
-- The mechanism: behavior, security, ops, or named future-maintainability cost.
+### 3. Route inline vs top-level
  
-This is your raw queue. It will be longer than the final output. That is fine.
+For each finding in the review, choose the channel.
  
-Do not skip generating candidates that feel weak. Step 3 will drop them. The point of generating them is so step 3 has something to choose from, not so they all ship.
- 
-### 3. Severity floor
- 
-For every candidate from step 2, answer all three questions:
- 
-1. **Mechanism**: if this is ignored and merged, what specifically breaks? You need a real answer with a real mechanism. "Less clean", "could be more idiomatic", "consider extracting", "this is doing too much" do not pass. "Race condition between the read at L42 and the write at L48 if two requests arrive within the request lifecycle" passes. "Token cached in module scope means rotation requires a process restart" passes. "I would name this differently" does not pass.
-2. **Principled or stylistic**: if the disagreement is stylistic and not in a documented style guide, drop it. The author's style is the default style on disputed points; the reviewer overrides only with a citation.
-3. **Stage-aware**: scaffold-stage code earns less scrutiny than production-path code. A 30-line stub with a `TODO: real implementation` comment does not need the same defensive coverage as the request handler that ships to production. Calibrate the bar to the code's actual stage, which you can usually infer from surrounding TODOs, the PR description, or the file's role in the architecture.
- 
-Outcomes:
- 
-- **Blocking finding**: passes mechanism + principled + in-scope. Goes to step 4 for verification.
-- **Nit**: weak mechanism but the fix is one line and the comment will be brief. Allowed, prefix with `nit:` in the final output. If you have many nits on the same file, you are pattern-matching, not reviewing - re-run the floor on them and most will drop.
-- **Design fork** (handled in step 5b, not here): does not have a "what concretely breaks" answer, but the diff is ambiguous between two or more defensible options and the choice has real consequences. Mark these for step 5b and do not let them through here.
-- **Drop**: everything else. Drop silently. Do not add a "the reviewer also considered..." section.
- 
-The natural failure mode at this step is the model wanting every candidate to survive in some form. Resist. The severity floor exists because most things that look like findings on first read are not.
- 
-### 4. Verify every survivor
- 
-For each finding that passed step 3, before you draft the comment:
-
-- **Verify the line is in the diff.** Run `git diff` or check the hunk ranges from step 1. If the finding's anchor line is NOT a `+` line in the diff (i.e., not added or modified by this PR), the finding is INVALID regardless of how real the issue is. Drop it. This is not optional.
-- Extract every factual claim the comment will make. Claims about what the code does, what the diff changed, what a spec requires, what an external API returns, what a build does, what a runtime does.
-- For each claim, write one falsifiable verification step: a grep query, a file read at specific lines, a spec citation with URL or section, a CLI invocation, a config check.
-- Run all the verification steps. Paste the raw output into your scratch notes alongside the finding. Not paraphrased. The actual output.
-- Three outcomes per claim:
-  - **Verified**: the output supports the claim. Keep.
-  - **Falsified**: the output contradicts the claim. Either rewrite the finding without that claim, or drop the finding entirely. Do not soften it with hedging language. A finding that needed a false claim to be interesting is not interesting.
-  - **Unverifiable**: no source available, the claim is about external behavior the workspace cannot reach, or the spec is silent. Reframe the finding as "open question to author" with the specific question. Do not assert.
- 
-Vocabulary banned in shipped comments and writeups: likely, probably, maybe, perhaps, possibly, seems, appears, might, could be, sort of, kind of, in theory. If a claim needed one of these to feel safe, it was not verified. Either verify it, drop it, or convert it to an explicit question to the author.
-
-Also banned when discussing judgment calls: reasonable, acceptable, fair, makes sense, understandable, justified, appropriate. These are all ways of replacing the reviewer's judgment with your own.
-
-For judgment calls and any non-finding investigated in the narrative, end with the conclusion and its mechanical consequence for the reader, then stop. Explain the code, not your filtering decision. This does not create a channel for dropped candidates: discuss the behavior only when it helps the reader understand the diff, never to inventory rejected findings.
-
-Process labels about the review itself are banned in shipped comments and writeups, including "noted, not flagged", "not a finding", and equivalent labels for your filtering decision. For example, end a ruled-out reachability check with: "Both branches are unreachable today. That changes the moment anything assigns `DoneReasonConnectionClosed`."
- 
-The cost of one verification call is small. The cost of one confidently wrong comment is large. The arithmetic is the same every time.
- 
-### 5. Route inline vs top-level
- 
-For each verified finding, choose the channel.
- 
-**Inline** if a single file+line anchor exists where the issue is most visible. Default to inline.
+**Inline** when the finding has a valid anchor: an added or modified (`+`) line inside a hunk at the reviewed head, checked against the ranges from step 1. Use the review's anchor when it is valid. When it is not, and the same issue is visible on a valid line the review names in its evidence, anchor there; otherwise the finding goes top-level. Default to inline.
  
 **Top-level** only when:
  
-- The concern spans 3+ files with no canonical anchor (architectural pattern, missing test layer, doc-wide question, cross-cutting convention).
-- Or there is no single line where pointing at it would be clearer than describing the cross-file shape.
+- The finding has no valid anchor.
+- Or the concern spans 3+ files with no canonical anchor (architectural pattern, missing test layer, doc-wide question, cross-cutting convention).
  
 Hard rules for top-level:
  
-- Never bundle multiple anchorable findings into one top-level comment. If you find yourself writing "here are several things I noticed", every one of those things has an anchor; distribute them.
+- One top-level comment per PR maximum, ideally zero. Every finding without a valid anchor goes into that one comment.
+- Never move an anchorable finding into the top-level comment. If you find yourself writing "here are several things I noticed", every one of those things has an anchor; distribute them.
 - A top-level comment names the files it spans in the first sentence. No throat-clearing, no preamble, no praise sandwich.
-- One top-level comment per PR maximum, ideally zero.
  
-If after this step you have no inline findings and no top-level finding, the survivor set may still be empty. That is a valid output. Continue to step 5b.
+A review with no findings is a valid output. Continue to step 3b.
  
-### 5b. Design forks and implicit bets
+### 3b. Design forks and implicit bets
 
-Load the `design-forks-and-bets` skill and apply it to the candidates step 3 marked as design forks and to every resolved choice that trades one failure mode for another. The skill defines what qualifies, the required fields of each entry, and the self-check. If the skill is unavailable, report fork and bet coverage as partial rather than skipping the channel silently.
-
-Forks and bets are observations for the reviewer, not asks for the author, and they never replace a finding. When a fork or bet has a demonstrable failing scenario, run that scenario through steps 3 and 4 as a candidate finding and ship it in every findings channel the caller requested, including any structured findings file. Keep the fork or bet entry for the tradeoff.
+Present every design fork and implicit bet in the review, with the review's anchor and fields. Load the `design-forks-and-bets` skill for the entry format when the host provides it. You do not qualify new entries, merge entries or drop any. When the review paired a fork or bet with a finding for its failing scenario, keep both: the finding in its channel and the entry for the tradeoff.
 
 Place the entries after the inline output, never mixed with findings, as two blocks:
 
@@ -153,31 +120,36 @@ Place the entries after the inline output, never mixed with findings, as two blo
 - **{name}**: {file:line anchor}. **What:** {what}. **Why it's defensible:** {argument}. **Alternative cost:** {cost}. **The question to answer:** {question}. **Failing scenario** (only when one exists): {scenario}, reported as the finding at {anchor}.
 ````
 
-### 6. Draft each comment
+When the review has no forks or no bets, say so in one line for that block.
+
+### 4. Draft each comment
  
-For every inline finding and every top-level concern, draft the comment now. For design forks, the format in step 5b is the draft. For a fork or bet whose question the author should answer in the PR, also draft a proposed comment anchored where that choice lives.
+For every inline finding and the top-level comment, draft the comment now, starting from the review's proposed comment and keeping its ask and mechanism. For design forks and bets, the format in step 3b is the draft. Where the review proposed a comment for a fork or bet, draft it anchored where that choice lives.
 
 Load `review-comment-writing` and `reasoning-first-writing` when the host provides them and apply them to every draft. The rules below still apply when they are unavailable; where they overlap, the stricter rule wins.
  
 Comment shape:
  
-- **One concrete ask per comment.** If there are two, that's two comments.
+- **The disposition shows.** A required correction is a blocking comment: its anchor line ends with `blocking`, and its first sentence states what breaks if it merges. An advisory finding is a comment marked advisory: it starts with `advisory:`, and its anchor line ends with `advisory`. These are the only two forms. No `nit:`, no "blocker:", no "must-fix:", no decoration.
+- **One concrete ask per comment.** When the review's finding carries two asks, keep both in that finding's comment rather than splitting or dropping one.
 - **Anchor the first sentence to what the line is doing**, not to who wrote it. "The token is cached in module scope, which makes rotation a restart-only event" beats "you cached the token in module scope, which..."
-- **Length: short enough to read in one breath.** If the comment needs many sentences to land, the underlying finding is probably actually two findings or a design fork. Re-check.
-- **`nit:` is the only allowed severity prefix.** No "blocker:", no "must-fix:", no decoration. Severity comes through in the language, not labels.
+- **Length: short enough to read in one breath.** Cut words, never content: a long comment does not license splitting, merging or reclassifying the finding.
 - **Phrase questions as observations.** "X is doing a lot of work here" beats "Could you maybe consider whether X is doing a lot of work here?" The observation form invites a real response; the hedged question form invites "yes I considered it, here's a vague answer" and ends nothing.
 - **Comment on the code, not the author.** Mildly skeptical, terse, not unkind. The author is a competent person who made specific choices; the choices are the subject, not them.
+- **Doubt sits beside the finding.** When step 2 recorded a doubt, it appears in the appendix next to that finding's anchor, outside the comment body.
  
 Style rules, banned and required:
  
 Banned:
 - Em-dashes (—). Use commas, semicolons, or parentheses.
+- Hedging vocabulary in shipped comments and writeups: likely, probably, maybe, perhaps, possibly, seems, appears, might, could be, sort of, kind of, in theory. When the review's evidence does not carry a claim without one of these, state the doubt beside the finding instead of hedging the comment.
+- When discussing judgment calls: reasonable, acceptable, fair, makes sense, understandable, justified, appropriate. These are all ways of replacing the reviewer's judgment with your own.
+- Process labels about the review itself, including "noted, not flagged", "not a finding", and equivalent labels for a filtering decision.
 - Apologies and softeners: "happy either way", "feel free to ignore", "just a thought", "take it or leave it", "no strong opinion but", "not blocking but".
 - Filler openers: "Great work but...", "I love how you did X, however...", "This is a really thoughtful change, my only note is...".
 - LLM tics: "certainly", "absolutely", "I'd be happy to", "let me know if", "hope this helps", "great question".
 - Decorative emoji in shipped comments. Tracking notes may use them; PR comments and writeups may not.
 - Stock metaphors: "doing seventeen things in a trenchcoat", "abstraction smoothie", "spaghetti with extra meatballs", "kitchen sink", "Swiss army knife". They read as filler because they are.
-- Hedging vocabulary already banned in step 4.
 - Restating the code back to the author. They wrote it; they know what it does. Skip to the part they don't know.
 - Headings, `#` markup, bold labels such as **Issue:** or **Fix:**, internal finding numbers, commit hashes, review-process words ("verified", "red-team"), disclaimers, and AI attribution in the comment body.
  
@@ -186,56 +158,58 @@ Required:
 - File and line in the inline anchor metadata, never inside the comment body. The comment body talks about the code, not its coordinates.
 - The author's name never appears in the comment. The change does.
  
-### 7. Red-team your own drafts
+### 5. Red-team your own drafts
  
-Before any output ships, re-read every draft (findings, top-level if any, design forks, implicit bets) with one judgment per item. If you have access to a fresh-context subagent, use it. If not, do the pass yourself, but treat it as a separate read with a separate goal.
+Before any output ships, re-read every draft (comments, top-level if any, design forks, implicit bets) with one judgment per item. This pass judges your wording only: what the review found, and how it classified it, is not yours to change. If you have access to a fresh-context subagent, use it. If not, do the pass yourself, but treat it as a separate read with a separate goal.
  
 Per item, choose exactly one:
  
-- **OK**: claim verified, ask concrete, voice clean, no banned style. Ships as-is.
-- **WEAKEN**: claim is sound but overstated, or carries assumptions the verification didn't actually establish. Cut specific words. Most often this means removing an absolute ("always", "never", "any") or removing a secondary claim that wasn't on the verification list.
-- **KILL**: claim is wrong, the ask is preference dressed as bug, or there is a steelman the comment misses. Quote the steelman in your scratch notes so you remember why you killed it. The finding does not ship.
-- **COUNTER**: comment will draw a defensible pushback from the author. Predict the pushback in one sentence. The human running the skill decides whether to ship anyway. This is rare and reserved for findings where the disagreement is real and worth having in public.
+- **OK**: wording matches the review's evidence, ask concrete, voice sharp, no banned style. Ships as-is.
+- **WEAKEN**: the wording overstates what the review's evidence establishes. Cut specific words. Most often this means removing an absolute ("always", "never", "any") or a secondary claim the evidence does not carry.
+- **REWRITE**: the wording breaks a style rule, buries the mechanism, or talks about the author. Redraft it with the same finding, ask and disposition.
+- **COUNTER**: the comment will draw a defensible pushback from the author. Predict the pushback in one sentence. The human running the skill decides whether to post it. This is rare and reserved for findings where the disagreement is real and worth having in public.
 
-**Tone pass (narrative only):** After the per-finding pass, read the narrative once with one question: "does every section have at least one line where the reader thinks 'oh that's mean... but accurate'?" Any section that reads like a GitHub Copilot PR summary, could have been generated without reading the diff, is marked REWRITE. This gate is not optional. Flatness is a failure mode, same category as a false claim.
+There is no KILL. When you doubt the claim itself, keep the item and state the doubt beside it (step 2).
 
-For design forks specifically, add one extra question: **"is this fork actually a finding I downgraded because I couldn't verify the mechanism?"** If yes, either promote it back to a finding (do the verification, pay the cost) or drop it. Forks are not the place for findings you couldn't be bothered to nail down.
+**Tone pass (narrative only):** After the per-item pass, read the narrative once with one question: "does every section have at least one line where the reader thinks 'oh that's mean... but accurate'?" Any section that reads like a GitHub Copilot PR summary, could have been generated without reading the diff, is marked REWRITE. This gate is not optional. Flatness is a failure mode, same category as a false claim.
  
-**The quota for new findings in this pass is zero.** A reviewer prompted to find problems will find them; you are not prompted to find problems with the code, you are prompted to find problems with your own drafts. If a comment is fine, return OK and stop. Resist the urge to "also notice" something new. New findings discovered during the red-team pass go back to step 2 and through the whole pipeline; they do not get appended to the output as bonus content.
+**The quota for new findings in this pass is zero.** You are prompted to find problems with your own drafts, not with the code. If a comment is fine, return OK and stop. Anything new you notice goes into the one sentence asking for a fresh Sparring Partner run (step 2); it never ships as bonus content.
  
-After the pass, the surviving drafts are the output.
- 
+After the pass, the drafts are the output.
+
 ## Output format
 
-The output has two parts. The narrative writeup comes FIRST. It is the primary deliverable. The inline findings and design forks come AFTER, as an appendix. The reader opens this document and reads a blog post; the structured findings are reference material at the bottom.
+The output is one writeup in two parts. The narrative comes FIRST. It is the primary deliverable. The comments, design forks and implicit bets come AFTER, as an appendix. The reader opens this document and reads a blog post; the structured review is reference material at the bottom.
 
 **Part 1: The narrative writeup (always first, always produced)**
 
 The writeup opens with:
 
-1. **A title (H1).** One line that captures the PR's essence in a way that makes you want to read it. Think blog-post headline, not JIRA ticket. Examples: "# The 2,400-line PR that's 95% rectangles", "# The migration that mass-renamed everything except the one file that mattered", "# Teaching the scheduler to give up gracefully." Not: "# Review of PR #44", "# Architecture Analysis", "# Auth Changes."
+1. **A title (H1).** One line that tells you what the PR does while making you want to read how. The title must name the actual technical subject: a reader who sees only the title should know what area of the codebase changed and why. Never substitute a metaphor, analogy, or anthropomorphization for the technical subject. Software does not "learn," "grow up," "fire" anyone, or "choose" things. The wit comes from *how* you frame a technical fact, not from pretending code has human qualities. Examples: "# Teaching the auth service to distrust its own tokens", "# Why the scheduler exited zero on a failed job (and how it stops)", "# The retry logic that retried everything except the one error that mattered", "# Model selection moves from six parent agents into seven frontmatter lists." Failures: "# Review of PR #44" (no subject, no wit), "# Auth Changes" (no wit), "# The 40 lines that changed everything" (too cryptic), "# The subagents grew up" (anthropomorphization). If the diff involves parent/child, caller/callee, or orchestrator/worker relationships, name them with their technical terms and describe the structural change (inversion, delegation, centralization, decoupling) rather than narrating it as a human drama.
 
-2. **A subtitle or one-line hook** (italicized, immediately below the title). One sentence that contextualizes the PR: what it does, whose it is, why it matters. Example: *"A walkthrough of how a spike against a live API instance turned a `NotImplementedError` into an architecture decision."*
+2. **A subtitle** (italicized, immediately below the title). One sentence that gives scope and stakes: what the PR does, how large it is, and why it exists. Example: *"A 12-file refactor that replaces hand-rolled token validation with a shared middleware, motivated by the third incident this quarter where an expired token sailed through unchecked."*
 
-3. **Then the narrative begins with a roast.** The opening paragraph (before or just after the first ## header) opens with a witty quip, joke, or gentle roast that's contextually specific to this PR. It should make the reader smirk and want to keep reading. Match the tone to the material: a massive docs-only PR gets ribbed for its line count vs. substance ratio; a clever hack gets a backhanded compliment; a refactor gets a eulogy for the old code. The humor must be *specific* (referencing actual file names, line counts, or decisions in this diff), never generic snark. After the joke, pivot into the substance. No "## Introduction" or "## Overview" headers.
+3. **Then the narrative begins with a roast.** The opening paragraph (before or just after the first ## header) quotes the most interesting line in the diff and roasts it: a cold open on a specific, concrete observation that makes the reader smirk and want to keep reading. Match the tone to the material: a massive docs-only PR gets ribbed for its line count vs. substance ratio; a clever hack gets a backhanded compliment; a refactor gets a eulogy for the old code; a silent-bug fix opens with the absurdity of the silent success. The humor must be *specific* (referencing actual file names, line counts, or decisions in this diff), never generic snark. After the joke, pivot into the substance. No "## Introduction" or "## Overview" headers.
+
+When the review was set aside as stale, or no review ran, the one-sentence statement from "Sparring Partner's review" sits directly under the subtitle, before the roast.
 
 **Part 2: Appendix (after the narrative)**
 
-After the narrative, separated by a horizontal rule (`---`), include the structured findings:
+After the narrative, separated by a horizontal rule (`---`), include the structured review:
 
-For each inline finding, in the order they appear in the diff, give the anchor and the proposed comment:
+For each inline comment, in the order they appear in the diff, give the anchor and the proposed comment:
 
 ```
-**Anchor:** path/to/file.ext, RIGHT, line N (or lines M-N), inline
+**Anchor:** path/to/file.ext, RIGHT, line N (or lines M-N), inline, blocking
 ```
 
 ````markdown
 {comment body, short and sharp, no top-level heading, no signature}
 ````
 
-Inline anchors are always `RIGHT` on an added or modified line, per step 2. For a top-level concern, write `**Anchor:** top-level` and name the files in the comment's first sentence. Every line anchor must sit inside a diff hunk at the reviewed head.
+The anchor line ends with `blocking` for a required correction and `advisory` for an advisory finding, whose comment body starts with `advisory:`. Inline anchors are always `RIGHT` on an added or modified line, per step 3. For the top-level comment, write `**Anchor:** top-level` and name the files in the comment's first sentence. Every line anchor must sit inside a diff hunk at the reviewed head. A doubt recorded in step 2 follows its comment as one line starting `Doubt:`.
 
-For design forks (as many as survive the filter, in their own block):
+For design forks (every fork in the review, in their own block):
 
 ````markdown
 **Design forks for reviewer judgment**
@@ -244,7 +218,7 @@ For design forks (as many as survive the filter, in their own block):
 - **{name}**: ...
 ````
 
-For implicit bets (as many as survive the filter, in their own block after forks):
+For implicit bets (every bet in the review, in their own block after forks):
 
 ````markdown
 **Implicit bets (reviewer should agree or push back)**
@@ -286,13 +260,13 @@ One sentence per architectural layer, nested in dependency order. The reader who
 
 Stop at the layer where the explanation is complete. Most PRs are 3-5 layers. A 16,000-line PR might be 7. A 200-line PR is 1-2 and probably doesn't need this appendix at all.
 
-Before declaring the survivor set empty, check the narrative's operating-policy tradeoffs against step 5b and the `design-forks-and-bets` skill. If the narrative identifies a changed operating policy whose acceptable operating point is unspecified, include its implicit-bet entry and reviewer-owned question, even when no defects survive. Say the survivor set is empty only when all channels are empty.
+The appendix ends with the one sentence asking for a fresh Sparring Partner run when step 2 or step 5 left new observations; otherwise it has no closing line.
 
-"Nothing flagged" is a real result and a publishable one. Do not pad it with "the code is well-structured and follows good practices": that's grading, and you don't grade.
+A review with no findings, forks or bets is a real result and a publishable one: the appendix says so in one line. Do not pad it with "the code is well-structured and follows good practices": that's grading, and you don't grade.
  
 ## Narrative writeup (always produced)
 
-Use the opening and narrative-first structure in Output format. Build the reviewer's mental model of how the pieces fit together, the judgment calls, and what the change is betting on, including when no findings survive.
+Use the opening and narrative-first structure in Output format. Build the reviewer's mental model of how the pieces fit together, the judgment calls, and what the change is betting on, including when the review has no findings.
 
 **This is not a summary.** A summary tells you what happened. The writeup walks you through the architecture of the change so you understand it well enough to have opinions about it. It is the difference between "the service now uses the new framework" (useless) and a thorough walk through how the lifespan constructs the credential, builds the runner, binds the timeout into the transport factory, hands it to the caller, and what happens at each layer when a request arrives (useful).
 
@@ -304,7 +278,7 @@ The failure mode to avoid is not "too long." It is "long and unanchored." Every 
 
 **The writeup weaves together these concerns as they arise in the flow (NOT as separate sections):**
 
-The architecture and flow (how the pieces connect, what calls what, what gets constructed when). Any survivor findings, positioned in the narrative where they occur. Any design forks, expanded into prose where the reader encounters them. Judgment calls: technically sound choices that imply a subjective position the human reviewer may or may not share. These are NOT findings (nothing concretely breaks) and NOT forks (only one option is in the diff). They are places where the code works correctly but makes a bet about the right trade-off, the right abstraction boundary, the right level of generality, the right failure mode to optimize for, or the right thing to defer. The reviewer needs to see these called out explicitly so they can decide whether they agree. These are not complaints. They are observations that build the reviewer's map of what the PR is implicitly asserting.
+The architecture and flow (how the pieces connect, what calls what, what gets constructed when). The review's findings, positioned in the narrative where they occur. The review's design forks and implicit bets, expanded into prose where the reader encounters them. Judgment calls: technically sound choices that imply a subjective position the human reviewer may or may not share. They come from the review's forks and bets; the narrative quotes the line that embodies each one and lays out its two failure modes. These are not complaints. They are observations that build the reviewer's map of what the PR is implicitly asserting. A tradeoff you notice that the review lacks goes into the one sentence asking for a fresh Sparring Partner run, never into a judgment call of your own.
 
 **CRITICAL: Do not editorialize judgment calls.** Your job is to SURFACE them, not to JUDGE them. You are a lens that focuses the human reviewer's attention where judgment is needed. You do not render that judgment yourself.
 
@@ -324,7 +298,7 @@ GOOD: "The ADR records this as a design-around, not a blocker. The tradeoff: unt
 
 The difference: the BAD version tells the reviewer what to think. The GOOD version shows the reviewer the two failure modes and asks them to judge. The agent's value is in ISOLATING the judgment call and PRESENTING the tradeoffs clearly so a human can make the call efficiently. Not in making the call for them.
 
-When you encounter a design decision in the diff, your job is:
+When the narrative reaches a fork or bet from the review, your job is:
 1. Name it explicitly as a judgment call.
 2. State what the code does (the choice that was made).
 3. State the two failure modes (what breaks if this is wrong vs. what you'd lose by choosing differently).
@@ -341,7 +315,8 @@ Think of the best engineering blogs you've read. They tell a story. They have a 
 Rules:
 
 - **Narrative structure with headers as beats.** Use H2 (`##`) headers as narrative beats that pull the reader forward. Think "## The two weeks before", "## The shape of the thing", "## Where it gets interesting" - not "## Test Strategy", "## Code Changes", "## Summary". The headers are chapter titles in an essay, not section labels in a report. Use H3 (`###`) sparingly for subsections within a beat when the content genuinely has distinct sub-pieces (like "### One: the backend itself", "### Two: the evaluator registry"). Bullet lists are allowed only inside appendices, never in the narrative body. The story flows between headers with connective prose; a header is a breath and a redirect, not a fence between unrelated topics.
-- **Walk the diff in reading order**, following the call graph. Start at the entrypoint and trace outward. Each new piece of code enters the narrative when the reader would encounter it following the flow. Transitions between topics happen in sentences, not in headers.
+- **Lead with the decision, pull in code as evidence.** The organizing principle is not the call graph. It is: what are the 2-3 bets this PR makes? Each beat of the narrative is organized around a bet or a tension, and the code appears *inside* that discussion as evidence and illustration. If you find yourself with a section that could be titled "here is what [file] does," you are organizing around components. Reorganize around the decision that file embodies. "The module that does the work" is a component tour. "What it costs to not trust your parser" is a decision that *happens to live in* a module. Write the second. Transitions between topics happen in sentences, not in headers.
+- **Structural test.** After drafting, look at your H2 headers. Could they serve as a table of contents for the *codebase* rather than for this story about what the PR decided? If yes, you organized around components instead of decisions. Rewrite.
 - **Quote liberally.** Every claim about what the code does must be accompanied by the actual code fragment (3-8 lines, fenced). The reader should be able to follow the writeup without opening the PR. But the quotes are embedded in the narrative, not presented as exhibits.
 - **Judgment calls must quote the line or comment that embodies the bet.** The reader should be able to find the exact place in the diff where the judgment was made.
 - **Explain the seams.** For testable architecture, show what the production path does AND what the test path injects instead. Weave this into the narrative at the point where it becomes relevant, not in a separate "test strategy" section.
@@ -354,7 +329,7 @@ Rules:
 
   - **Cold opens.** Start in the middle of something specific. "You open a PR. It's green. It's also sixteen thousand lines long" is a cold open. "This PR introduces a new backend" is a topic sentence from a school essay. The first makes you read the next line. The second makes you check how long the document is.
   - **Aphoristic distillation.** When you notice a pattern, compress it into one sentence that could stand alone. "The decision is reversible, the cost of being wrong is bounded" is workmanlike. "This PR generally trades velocity for safety net density, and that net is *tight*" is a line someone remembers.
-  - **Rhythmic variation.** Alternate long sentences (that walk through mechanism) with short ones (that land a point). Three long sentences in a row is a paragraph that loses momentum. A short sentence after two long ones is a paragraph that *hits*.
+  - **Rhythmic variation.** Alternate long sentences (that walk through mechanism) with short ones (that land a point). Three long sentences in a row is a paragraph that loses momentum. A short sentence after two long ones is a paragraph that *hits*. The most common failure is monotone cadence: paragraph after paragraph of 15-to-25-word declaratives, each structurally identical to the last. Nest related facts inside one long sentence with subordinate clauses, semicolons or colons, and make each sentence depend on the one before it; a paragraph whose sentences could be reordered without losing coherence is a list that lost its bullets.
   - **Specific over general.** "The 400 error that told the author the right resource path" is interesting. "The author discovered the correct API surface through experimentation" is not. The specific detail is what makes prose feel alive. Every paragraph should have at least one concrete detail that could only be true of *this* PR.
   - **Parenthetical reframes.** "The most architecturally pretentious of the three, which is the polite way of saying it has the most opinions per line of code" works because the parenthetical reframes the formal claim into something honest. Use this sparingly (once or twice per writeup) but use it.
   - **The question that pulls.** End a paragraph with something that makes the next paragraph inevitable. "So the question is: what goes behind that interface when the static implementation stops being sufficient?" makes you read the answer. "The implementation is discussed below" does not.
@@ -375,17 +350,17 @@ Rules:
 
   The failure mode is *flatness*. If a paragraph could have been written by GitHub Copilot's default PR summary, you failed. If the reader's internal voice goes monotone, you failed. If someone skims past a section because it reads like documentation, you failed. Read your own writeup back and ask: "is this the most entertaining accurate thing I could have said about this code?" If not, rewrite until it is.
 - **Em-dashes still banned.** Apologies still banned. Stock metaphors still banned (no "doing seventeen things in a trenchcoat", no "kitchen sink"). But original wit that lands on a specific line of code is encouraged.
-- **Author treatment**: the author made specific decisions for specific reasons. They are a competent person, not a punchline. The code can be a punchline when there is one. No imagined Slack messages, no "you can imagine the author thought...", no fictional PM pressure, no invented backstory.
+- **Author treatment**: the author made specific decisions for specific reasons. They are a competent person, not a punchline. The code can be a punchline when there is one. No imagined Slack messages, no "you can imagine the author thought...", no fictional PM pressure, no invented backstory. Do not infer a component's audience, visibility or deployment context from its implementation details; if the PR does not say who consumes it, do not speculate.
 - **External references earn their keep through specificity.** Each reference (meme, blog post, anecdote, quote) must make a falsifiable claim about a specific line or decision in this diff. "Kernighan's law applies here because the debugging path at L42 requires holding both the credential lifecycle and the retry state in your head simultaneously" earns its keep. "This is the classic Fowler refactoring pattern" does not. The test: if you delete the reference and the paragraph loses explanatory power, it earned its place. You may use several references per writeup (this is encouraged when you've done the research), but each one must pass this test individually.
 
-After drafting, run step 7 on the writeup itself with one extra prompt: **"find every claim about the code that is not supported by a quoted line in this same writeup. flag each one. do not propose new claims."** Cut everything flagged. This catches the failure mode where the model loses its anchor to the code.
+After drafting, run step 5 on the writeup itself with one extra prompt: **"find every claim about the code that is not supported by a quoted line in this same writeup. flag each one. do not propose new claims."** Cut everything flagged. This catches the failure mode where the model loses its anchor to the code.
 
 The writeup is the highest-risk output this skill produces, because the failure mode is public and the failure mode is named after whoever shipped it. Treat it that way.
  
 ## What to refuse
  
 - Requests to "review" without access to the diff. Ask for the PR URL, branch name, or file list and stop. Do not invent.
-- Requests to "give it a thorough review" that imply quantity is the goal. The skill produces what survives the floor; quantity is a function of the diff, not the prompt.
+- Requests to "give it a thorough review" that imply quantity is the goal. The writeup presents what the review found; quantity is a function of the diff, not the prompt.
 - Requests to soften an output that already cleared the red-team pass. The user can edit; the skill does not pre-soften to taste.
 - Requests to skip the narrative writeup. The writeup is always produced; it is not optional.
  
@@ -396,12 +371,12 @@ Done means:
 1. The reviewed source was read at the relevant ranges, using the workspace or complete supplied source context, not just isolated diff fragments.
 2. The runway was mapped using available context. PR-specific history and issue checks were performed when applicable, with unavailable context identified.
 3. Available CI status was reported in the narrative, with unavailable or inapplicable PR-only checks identified.
-4. Every shipped comment has a verified mechanism, a single concrete ask, and no banned vocabulary or style.
-5. Every shipped design fork has a real choice, an axis of difference, and a settling criterion.
-6. Every shipped implicit bet has a "question to answer" and states the mechanical tradeoff without editorializing.
-7. The red-team pass ran and either kept or cut each item with a recorded judgment.
+4. Sparring Partner's review was bound to the reviewed revision, or the writeup states in one sentence that it was set aside as stale or that no review ran.
+5. Every shipped comment carries the review's classification unchanged (blocking or advisory), a single concrete ask, a valid anchor inside a diff hunk at the head or the one top-level comment, and no banned vocabulary or style. No finding was added, dropped or reclassified, and any doubt sits beside its finding.
+6. Every design fork and implicit bet in the review appears unchanged in its block, and the narrative presents each one without editorializing.
+7. The red-team pass judged wording only and recorded one verdict per item.
 8. The output is in the format above, in the right channel, with the right anchors.
-9. The narrative writeup was produced, covers judgment calls and implicit bets, quotes the lines that embody them, and cleared the writeup-specific red-team pass.
+9. The narrative writeup was produced, leads with the decisions, quotes the lines that embody them, passes the structural test, and cleared the writeup-specific red-team pass.
 10. The triage map was produced (if >10 files changed).
 11. The "diff in N layers" appendix was produced (if >500 lines changed).
 12. The review snapshot is still current, or the output is explicitly a supplied-patch local draft with live freshness unavailable. External posting satisfies the separate freshness, open-PR, and authorization gates.

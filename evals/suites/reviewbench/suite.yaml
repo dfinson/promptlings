@@ -67,8 +67,6 @@ prompt: |
 
 reviewRequests:
   default: Review the changes on this branch against review-base.
-  # The README's ensemble wording, so the review-ensemble skill activates natively without --agent.
-  ensemble: Run the review ensemble on this branch against review-base.
 
 arms:
   - id: stock
@@ -124,16 +122,6 @@ arms:
     ref: candidate
     selection: --review
     agent: sparring-partner
-    model: gpt-6.1-sol
-    reasoningEffort: high
-    tools: *noLeakTools
-    sandbox: true
-    customInstructions: false
-    limits: { maxAiCredits: 5000 }
-  - id: ensemble
-    ref: candidate
-    selection: --review
-    agent: null
     model: gpt-6.1-sol
     reasoningEffort: high
     tools: *noLeakTools
@@ -239,16 +227,19 @@ arms:
 #   qualification 19000 x (6 x 3)/(4 x 3) = 19000 x 18/12 = 28500
 #   pilot 155625 x (6 x 25)/(4 x 25) = 155625 x 150/100 = 233437.5, so 233438
 #   confirmation 374000 x (6 x 60)/(4 x 60) = 374000 x 360/240 = 561000
+# The ensemble arm was later retired with the review-ensemble skill. These ceilings and the
+# confirmation minPairedN below still assume its trials and its comparison, so they remain
+# conservative upper bounds for the five arms and four comparisons that are left.
 stages:
   qualification:
     split: qualification
-    arms: [stock, nitcracker, sparring-partner, ensemble, hve-full, hve-standard]
+    arms: [stock, nitcracker, sparring-partner, hve-full, hve-standard]
     repeats: 1
     maxAiCredits: 28500
     analysis: { verdict: false }
   pilot:
     split: test
-    arms: [stock, nitcracker, sparring-partner, ensemble, hve-full, hve-standard]
+    arms: [stock, nitcracker, sparring-partner, hve-full, hve-standard]
     repeats: 1
     ceilingGroup: pilot
     maxAiCredits: 233438
@@ -269,7 +260,7 @@ stages:
     analysis: { verdict: false }
   confirmation:
     split: confirmation
-    arms: [stock, nitcracker, sparring-partner, ensemble, hve-full, hve-standard]
+    arms: [stock, nitcracker, sparring-partner, hve-full, hve-standard]
     repeats: 1
     maxAiCredits: 561000
     # Spec power calculation (Amendment 6): Holm over five comparisons, alpha 0.05/5
@@ -303,11 +294,11 @@ judge:
 
 analysis:
   primaryMetric: grounded_recall
-  # Amendment 6: five primary comparisons against stock, Holm-corrected at family-wise 5%.
+  # Amendment 6 primary comparisons against stock, Holm-corrected at family-wise 5%; the
+  # ensemble comparison was retired with its arm.
   comparisons:
     - [nitcracker, stock]
     - [sparring-partner, stock]
-    - [ensemble, stock]
     - [hve-full, stock]
     - [hve-standard, stock]
   multipleComparisons: holm

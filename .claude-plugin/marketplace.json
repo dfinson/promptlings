@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "promptlings",
-  "description": "Promptlings marketplace for Claude Code. Currently distributes the code review agents; the other promptlings stay install-by-hand.",
+  "description": "Promptlings marketplace for Claude Code. Currently distributes the code review agent; the other promptlings stay install-by-hand.",
   "owner": {
     "name": "dfinson",
     "url": "https://github.com/dfinson"
@@ -10,7 +10,7 @@
     {
       "name": "promptlings-code-review",
       "source": "./plugins/promptlings-code-review",
-      "description": "Two pull request review agents and the design-forks-and-bets skill they share. the-nitcracker flags defects inline and writes a narrative walkthrough; pr-walkthrough writes orientation only. Both split output into defects, design forks, and implicit bets, and render judgment on defects alone.",
+      "description": "The-nitcracker, a pull request review writer, and the design-forks-and-bets skill it loads. It presents a Sparring Partner review of the same revision as one writeup: a narrative of the change, ready-to-post comments, and appendices for design forks and implicit bets. Sparring Partner is installed separately; without it, the writeup states that no review ran.",
       "category": "development",
       "homepage": "https://github.com/dfinson/promptlings/tree/main/plugins/promptlings-code-review"
     }

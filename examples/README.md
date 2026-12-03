@@ -37,7 +37,7 @@ the checked-out source tree at the commits above.
 
 | File | Agent | What it is |
 | --- | --- | --- |
-| [`ollama-17485-walkthrough.md`](ollama-17485-walkthrough.md) | [PR Walkthrough](../agents/code-review/pr-walkthrough.agent.md) | Orientation before you open the diff. Architecture, what calls what, and where judgment is required. It does not hunt for bugs. |
+| [`ollama-17485-walkthrough.md`](ollama-17485-walkthrough.md) | PR Walkthrough (retired; its writing rules now live in the-nitcracker) | Orientation before you open the diff. Architecture, what calls what, and where judgment is required. It does not hunt for bugs. |
 | [`ollama-17485-review.md`](ollama-17485-review.md) | [the-nitcracker](../agents/code-review/the-nitcracker.agent.md) | A full review. Narrative first, then inline findings, design forks, and implicit bets as an appendix. |
 
 ## Reproducing this

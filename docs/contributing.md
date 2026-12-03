@@ -67,15 +67,15 @@ routing and judgment checks from native delegation or E2E acceptance.
 
 ## Design provenance
 
-The reasoning and inspection prompts and review-ensemble procedure are original
+The reasoning and inspection prompts are original
 Promptlings text. Design influences include [HVE Core](https://github.com/microsoft/hve-core)
 and the existing Promptlings review agents. HVE's report-specific workflows and
 framework-specific contracts are not imported.
 
 The instruction-maintenance criteria adapt the
 [HVE Builder requirements](https://github.com/microsoft/hve-core/blob/c0726875613fed25bcd7d6d42cc720b96bfe1dda/.github/skills/hve-core/hve-builder/references/requirements-catalog.md)
-without adding an HVE dependency. The review ensemble uses the three Promptlings
-agents: the-nitcracker, PR Walkthrough, and Sparring Partner. Sparring Partner
+without adding an HVE dependency. Code review uses two Promptlings agents:
+Sparring Partner finds and the-nitcracker presents. Sparring Partner
 consolidates the built-in rubber-duck role with plan critique and conversational
 challenge, without copying the built-in agent's unavailable source prompt.
 

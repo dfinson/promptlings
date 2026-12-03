@@ -226,7 +226,7 @@ never an unverified line in a completion report. Load intent-alignment to compar
 integrated behavior and evidence with the approved baseline and intended
 outcome, including proportional scope and the selected mechanism. Keep unresolved intent and unverified behavior explicit without
 inventing additional acceptance criteria. Use sparring-partner for integrated
-review and review-ensemble for human-marked risky work when available.
+review, including human-marked risky work, when available.
 Missing review and human judgments remain
 unverified. A stopped test did not execute its later assertions.
 

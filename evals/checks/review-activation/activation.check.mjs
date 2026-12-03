@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildPrompt, collect, ENSEMBLE_PROMPT, listTasks, materialize } from '../../suites/review-activation/adapter.js';
+import { buildPrompt, collect, listTasks, materialize } from '../../suites/review-activation/adapter.js';
 import { evaluateTrial, extractTimeline, loadTrialEvents } from '../../suites/review-activation/checks.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -20,7 +20,6 @@ const SUITE = {
   arms: [
     { id: 'nitcracker', agent: 'the-nitcracker' },
     { id: 'sparring-partner', agent: 'sparring-partner' },
-    { id: 'ensemble', agent: null },
   ],
 };
 const ARM = Object.fromEntries(SUITE.arms.map((a) => [a.id, a]));
@@ -47,10 +46,9 @@ describe('review-activation suite', () => {
     assert.throws(() => listTasks('missing'), /no split missing/);
   });
 
-  test('activation prompt: ensemble arm uses the README request, agent arms the suite prompt', () => {
-    assert.equal(buildPrompt(R1, ARM.ensemble, SUITE), ENSEMBLE_PROMPT);
-    assert.match(ENSEMBLE_PROMPT, /^Run the review ensemble/);
+  test('activation prompt: every arm uses the suite prompt', () => {
     assert.equal(buildPrompt(R1, ARM.nitcracker, SUITE), SUITE.prompt);
+    assert.equal(buildPrompt(R1, ARM['sparring-partner'], SUITE), SUITE.prompt);
   });
 
   test('activation materialize: builds a deterministic main..review repository', () => {
@@ -66,7 +64,7 @@ describe('review-activation suite', () => {
   });
 
   test('activation collect: each arm passes on its recorded transcript, session log found by sessionId', () => {
-    for (const armId of ['nitcracker', 'sparring-partner', 'ensemble']) {
+    for (const armId of ['nitcracker', 'sparring-partner']) {
       const record = trial(armId, { arm: armId });
       const result = collect(record, R1, { suite: SUITE });
       assert.deepEqual(failed(result), [], armId);
@@ -116,43 +114,22 @@ describe('review-activation suite', () => {
 
   test('activation rubber-duck: dispatching the built-in reviewer fails every arm', () => {
     const duck = (events) => [...events, { type: 'tool.execution_start', data: { toolCallId: 'duck', toolName: 'task', arguments: { agent_type: 'rubber-duck' } }, id: 'duck-1' }];
-    for (const armId of ['nitcracker', 'sparring-partner', 'ensemble']) {
+    for (const armId of ['nitcracker', 'sparring-partner']) {
       assert.deepEqual(failed(score(armId, armId, duck)), ['no-rubber-duck'], armId);
     }
   });
 
-  test('activation ensemble: sequential workers fail the parallel check', () => {
-    const sequential = (events) => events.map((e) => (e.id === 'e-sc-the-nitcracker' ? { ...e, timestamp: '2026-11-11T10:00:04.500Z' } : e));
-    const { events } = loadTrialEvents(trial('ensemble'));
-    const result = evaluateTrial({ trialRecord: { status: 'completed' }, arm: ARM.ensemble, task: R1, events: sequential(events).sort((a, b) => Date.parse(a.timestamp ?? 0) - Date.parse(b.timestamp ?? 0)), outputText: '' });
-    assert.deepEqual(failed(result), ['workers-parallel']);
-  });
-
-  test('activation ensemble: methods loaded by the top agent instead of the sparring worker fail', () => {
-    const hoist = (events) => events.map((e) => (e.type === 'skill.invoked_ref' ? { ...e, agentId: undefined } : e));
-    assert.deepEqual(failed(score('ensemble', 'ensemble', hoist)), ['sparring-methods']);
-  });
-
-  test('activation ensemble: a missing worker or skill load fails', () => {
-    const noWalkthrough = (events) => events.filter((e) => e.agentId !== 'e-task-pr-walkthrough');
-    assert.deepEqual(failed(score('ensemble', 'ensemble', noWalkthrough)), ['workers-started', 'workers-completed', 'workers-parallel']);
-    const noSkill = (events) => events.filter((e) => e.id !== 'e-inv' && e.data?.toolCallId !== 'e-call-skill');
-    assert.deepEqual(failed(score('ensemble', 'ensemble', noSkill)), ['ensemble-skill']);
-    const selected = (events) => [{ type: 'subagent.selected', data: { agentName: 'sparring-partner' }, id: 'x' }, ...events];
-    assert.deepEqual(failed(score('ensemble', 'ensemble', selected)), ['top-agent']);
-  });
-
   test('activation status: a non-completed trial never scores', () => {
-    const record = trial('ensemble', { status: 'capped', reason: 'maxAiCredits' });
-    const result = score('ensemble', 'ensemble', undefined, R1, record);
+    const record = trial('nitcracker', { status: 'capped', reason: 'maxAiCredits' });
+    const result = score('nitcracker', 'nitcracker', undefined, R1, record);
     assert.deepEqual(failed(result), ['trial-completed']);
     assert.equal(result.metrics.activation, 0);
   });
 
-  test('activation timeline: final text is the last top-level message, not a worker message', () => {
-    const { events } = loadTrialEvents(trial('ensemble'));
+  test('activation timeline: final text is the last top-level message, deduplicated across sources', () => {
+    const { events } = loadTrialEvents(trial('nitcracker'));
     const timeline = extractTimeline(events);
-    assert.match(timeline.finalText, /^Verified finding/);
-    assert.equal(events.filter((e) => e.id === 'e-fin').length, 1);
+    assert.match(timeline.finalText, /^# One word/);
+    assert.equal(events.filter((e) => e.id === 'n-4').length, 1);
   });
 });

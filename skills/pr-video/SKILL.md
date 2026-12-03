@@ -13,7 +13,7 @@ This skill supplies the change-specific discovery and story practice. The `techn
 
 - Gather the PR title and description, linked issues, commits and the full diff, for example with `gh pr view` and `gh pr diff`, or `git diff base...head` for a branch. For a bare diff, use its commit messages and the surrounding code.
 - Inspect the consequential changed paths and their callers before choosing the story. Read exact supporting ranges and surrounding contracts for each claim, expanding when dependencies require it. Reuse verified unchanged sources. Descriptions are indexes, not evidence.
-- When the PR Walkthrough agent is available, treat its orientation as one input alongside the diff, the PR description and observed behavior. The video's story, order and emphasis remain the director's decisions.
+- When the-nitcracker's writeup of the change is available, treat it as one input alongside the diff, the PR description and observed behavior. The video's story, order and emphasis remain the director's decisions.
 - Establish who watches and what they need to decide: approve, adopt, integrate or learn.
 - Write the change's intent in one sentence and confirm it with the author or user when the PR does not state it.
 - Rank changed files by consequence: entry points, public contracts, schemas, configuration and data shape first; internal implementation next; mechanical edits last.

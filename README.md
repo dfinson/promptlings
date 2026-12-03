@@ -23,8 +23,7 @@ assistant, including GitHub Copilot CLI and Claude Code.
 
 | Agent | What it does |
 | --- | --- |
-| [the-nitcracker](agents/code-review/the-nitcracker.agent.md) | Reviews a PR with inline findings and a narrative explaining the change, its design choices, and its assumptions. |
-| [PR Walkthrough](agents/code-review/pr-walkthrough.agent.md) | Maps a PR's architecture and important decisions before you review the diff. Read-only, with output in conversation. |
+| [the-nitcracker](agents/code-review/the-nitcracker.agent.md) | Presents Sparring Partner's review of a PR as one writeup: a narrative explaining the change, ready-to-post comments anchored to diff lines, and its design forks and implicit bets. |
 | [Sparring Partner](agents/reasoning/sparring-partner.agent.md) | Reviews PRs and changes for correctness, design consequences, and regression protection. Also checks intent and scope alignment or works through designs, debugging hypotheses, plans, and testing questions with you. |
 | [Memory Manager](agents/context/memory-manager.agent.md) | Saves session context to Basic Memory and retrieves earlier decisions and unfinished work. |
 | [Technical Demo](agents/media/technical-demo.agent.md) | Produces technical videos, including explainers and recorded demonstrations, from story and script approval through production and final review. |
@@ -50,7 +49,7 @@ The installer selects all agents and the supporting toolchain by default,
 including Basic Memory, browser automation, and video tools.
 It prints a plan and asks for approval before installing.
 
-For just the three ensemble agents and bundled Promptlings skills:
+For just the two review agents and bundled Promptlings skills:
 
 ```bash
 npx promptlings publish --review --no-readside
@@ -356,20 +355,23 @@ and `pr-description-writing` shapes the pull request. Factory never writes or
 edits the specification itself; every revision goes to Spec Master. You approve
 the specification before implementation starts, and it stops before merge.
 
-### Review ensemble
+### Code review
 
-To combine the reviewers, ask your current coding agent:
+Sparring Partner finds and the-nitcracker presents. Ask for a review:
 
 ```text
-Run the review ensemble on this branch against origin/main.
+Review this branch against origin/main.
 ```
 
-The [review-ensemble](skills/review-ensemble/SKILL.md) skill runs the-nitcracker,
-PR Walkthrough, and Sparring Partner independently in parallel.
-Your current agent investigates their findings and brings the results together.
-Each verified finding comes back with a proposed comment anchored to its diff
-line and written with `review-comment-writing`, ready for you to post or edit.
-The host must support parallel subagents and provide all three identities.
+Sparring Partner reviews the change and returns its findings, design forks and
+implicit bets, naming the revision it reviewed. To get that review as one
+writeup, ask the-nitcracker. It uses a Sparring Partner review only when the
+review names the same revision, runs Sparring Partner first when no matching
+review exists, and never adds, drops or reclassifies a finding, fork or bet.
+Its writeup explains the change, turns each finding into a ready-to-post
+comment anchored to an added diff line (blocking for a required correction,
+advisory otherwise), and lists the forks and bets. Without Sparring Partner it
+still explains the change and states that no review ran.
 
 Sparring Partner is the portable successor to the built-in rubber-duck role.
 For PR and change reviews it loads `technical-investigation`, `design-analysis`,
@@ -381,16 +383,15 @@ PR description, changelog, and documentation claims against the code, and
 When it can run workspace tools, it uses `static-signals` to direct investigation.
 The full `intent-alignment` method establishes the evidenced outcome and source
 authority before judging implementation conformance. These methods form one
-adaptive review, not separate reports. The invoking agent independently
-verifies the alignment claims and synthesizes the ensemble's results.
+adaptive review, not separate reports.
 
 Sparring Partner first orients itself and keeps a small review map in session
 scratch outside the source tree, or in conversation when scratch writes are
 unavailable. The map connects changed components and contracts, explains focus
 priorities, routes questions to the required methods, and tracks coverage and
 candidate decisions. Investigation follows evidenced risk, with a final pass
-over coverage gaps and dismissed candidates. The substantive review still
-returns in conversation, and each ensemble first pass builds its own view.
+over coverage gaps and dismissed candidates. The substantive review returns in
+conversation.
 
 The map also lists the end-to-end journeys the change needs, in the
 `acceptance-journeys` record form with the tool for each (Playwright, a shell,
@@ -401,24 +402,18 @@ passed, failed, incomplete or blocked; a change is not ready until each one
 passes. Optional journeys the reviewer adds go through a gate: an explicit
 instruction wins, then a preference recorded in Basic Memory, and with no
 record it asks you once and records the answer. Only optional journeys can be
-reported as not run, and only a passed journey counts as verified. In an
-ensemble the journeys run once, not once per worker.
+reported as not run, and only a passed journey counts as verified.
 
-You can also select Sparring Partner directly for a standalone PR, branch diff,
-or local change review. When Sparring Partner is installed, a global rule makes
-it the default reviewer for every code review, including review lanes a
+When Sparring Partner is installed, a global rule makes it the default reviewer
+for every code review, including risky or consequential work and review lanes a
 coordinator delegates; the coordinator must launch it as the agent rather than
 restate a review checklist. For other reasoning questions it selects only the
-relevant methods. The historical ensemble with built-in rubber-duck remains
-available when explicitly requested, rather than as an automatic fallback.
-Every ensemble composition needs an assigned alignment
-reviewer and access to the method; otherwise it stops before dispatch.
-Alignment does not add a fourth default reviewer or grant approval authority.
+relevant methods.
 
 Review returns analysis. To have verified issues repaired too, ask for that:
 
 ```text
-Run the review ensemble on my staged and unstaged changes, fix the verified in-scope issues, and verify the repairs.
+Review my staged and unstaged changes, fix the verified in-scope issues, and verify the repairs.
 ```
 
 Review does not authorize posting comments, approving, or merging.
@@ -426,7 +421,8 @@ Review does not authorize posting comments, approving, or merging.
 ## Example output
 
 The [examples](examples/) contain a review and a walkthrough of the same real
-pull request. They disagree about whether a code path is reachable. Read them
+pull request; the walkthrough is output of the retired PR Walkthrough agent, whose
+writing rules now live in the-nitcracker. They disagree about whether a code path is reachable. Read them
 side by side to see what the agents produce and why findings still need checking.
 The examples include reproduction instructions and disclose a wording edit.
 
