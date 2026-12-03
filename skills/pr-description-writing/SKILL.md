@@ -59,6 +59,16 @@ retains the observable contract. A figure that merely decorates or repeats the
 text should be removed. A trivial change can remain brief.
 
 Make a video only when the user's instructions or the PR template ask for one. Otherwise do not record one, whatever the kind of change. When a video is requested, record the head build covering only the changed flow, from the starting state to the visible result, with `cue-synced-demo` or the host's browser automation. Use `pr-video` instead only when the request asks for a narrated explanation of the code.
+
+A requested video is a small technical demo, so it gets a voiceover the way a technical demo does, however it was recorded:
+
+- **When to narrate.** A video that shows more than one short step carries a short voiceover. A clip of one short step, about 15 seconds or less, may stay silent when on-screen highlights mark what changed. Any video stays silent when the user or the PR template asks for no audio. In a before and after pair, each narrated video describes what it shows.
+- **Words and mix.** Write the voiceover with `reasoning-first-narration`, then bind it to the recorded events, mux it onto the silent capture and master it as `cue-synced-demo` describes. Do not wait for the user to approve the words: for a PR video, this narration counts as the approved narration `cue-synced-demo` expects.
+- **Voice.** The first narrated PR video in a project asks the user which voice to use, offering the recorded default, and keeps the answer in the project's memory or production notes. This replaces `tts-setup`'s rule that a recorded default applies without asking; a default recorded elsewhere is only the offer. Later videos in that project use the confirmed voice without asking, unless it is unavailable or the audio would cost far more than usual, in which case ask before proceeding. Set up and voice the chosen speech with `tts-setup`.
+- **Audio check.** Before attaching a video that needs a voiceover, confirm with `ffprobe` that it has an audio stream and with a loudness or silence measurement that the stream carries audible speech. Otherwise stop, say why and do not attach it.
+- **The user watches first.** The user watches and listens to the finished video before it is attached.
+- **No one present.** When no one can confirm the voice or watch the video, open the PR without it and report the script and any preview as waiting for the user. Running unattended, autopilot or a coordinator's permission is never approval.
+
 Capture rules:
 
 - Use real captures to demonstrate observed behavior. Never substitute mockups, generated images or edited screenshots for execution evidence. Authored, source-backed explanatory figures are allowed to explain implementation, relationships or sequences, without impersonating a real capture.
