@@ -2391,10 +2391,13 @@
   function connect() {
     if (S.locked) return;
     events = new EventSource(`/events?key=${encodeURIComponent(pageKey)}`);
-    events.addEventListener("hello", () => { setOffline(false); loadState(); });
+    heardAt = Date.now();
+    const heard = () => { heardAt = Date.now(); };
+    events.addEventListener("ping", heard);
+    events.addEventListener("hello", () => { heard(); setOffline(false); loadState(); });
     // Bursts of lane reports arrive together; one read of the state follows them.
     // Store changes arrive as their own event types; each, like a state push, leads to one read of the state.
-    const refresh = () => { clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 150); };
+    const refresh = () => { heard(); clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 150); };
     for (const type of ["state", "lane", "event", "decision", "move", "restart"]) events.addEventListener(type, refresh);
     events.onerror = () => {
       if (!events) return;
@@ -2403,6 +2406,19 @@
       if (events.readyState === EventSource.CLOSED) { events.close(); events = null; loadState(); setTimeout(connect, 5000); }
     };
   }
+  // The server pings every 15 seconds. A stream that stays silent past two pings has stalled without an error
+  // (a sleeping laptop, a changed network), so the page reconnects and reads the state again.
+  let heardAt = 0;
+  function reconnect() {
+    if (S.locked || !pageKey) return;
+    if (events) { events.close(); events = null; }
+    loadState();
+    connect();
+  }
+  setInterval(() => { if (events && Date.now() - heardAt > 40000) reconnect(); }, 5000);
+  window.addEventListener("online", reconnect);
+  window.addEventListener("offline", () => setOffline(true));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !S.locked && pageKey) loadState(); });
   function setOffline(value) {
     if (S.offline === value) return;
     S.offline = value;

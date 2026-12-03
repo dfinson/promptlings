@@ -846,8 +846,11 @@ async function foremanRoute(pathName, body, request, response) {
     const since = typeof body.since === "string" ? body.since : null;
     try {
       const agenda = await waitFor(response, waitLimit(body.timeoutMs), () => { const value = agendaOf(); return value.signature !== since ? value : undefined; });
-      foremanSeenAt = Date.now();
-      if (agenda !== undefined) send(response, 200, agenda ?? { ...agendaOf(), unchanged: true });
+      // A wait whose caller left is not a sign of life: Foreman stopped or was interrupted.
+      if (agenda !== undefined) {
+        foremanSeenAt = Date.now();
+        send(response, 200, agenda ?? { ...agendaOf(), unchanged: true });
+      }
     } finally {
       foremanWaits -= 1;
       syncActive();
@@ -1068,7 +1071,8 @@ server.listen(port, "127.0.0.1", () => {
   scan();
   setInterval(scan, 1000);
   setInterval(() => {
-    for (const response of clients) response.write(": keep-alive\n\n");
+    // A named event, unlike a comment, reaches the page, which reconnects when these stop arriving.
+    for (const response of clients) response.write("event: ping\ndata: {}\n\n");
   }, 15000);
   log(`Foreman dashboard ${version} listening at ${url}, reading ${statusDir}`);
   startPhone();
