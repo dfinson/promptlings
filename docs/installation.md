@@ -287,8 +287,9 @@ The installer copies:
   for the sources they read.
 - The lane tools, `lane-tools.mjs` in the same folder, a local stdio MCP
   server that the installer registers as `foreman-lane-tools` through add-mcp
-  in every detected harness that supports stdio servers, the same way it
-  registers the memory server. Lanes use it to report phases, decisions they
+  in Copilot CLI and Claude Code when they are detected, the harnesses Foreman
+  starts lanes in (the Copilot app reads Copilot CLI's MCP settings). Other
+  harnesses, such as VS Code or Claude Desktop, are left untouched. Lanes use it to report phases, decisions they
   need and completion, and to wait for your decisions; Foreman uses it to read
   lane state and wait for the page's requests. Each wait returns within 40
   seconds, below the harnesses' default tool time limits, and the caller waits
