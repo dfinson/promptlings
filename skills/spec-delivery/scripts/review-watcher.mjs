@@ -5,14 +5,16 @@
 // Only one watcher runs per store.
 //
 // The first wait opens the review (review.json). The review closes only when an approval of the frozen
-// revision is recorded, or the coordinator writes closed.json quoting the user's chat request; the next
-// wait opens it again. While it is open the page shows watching when a wait runs and replying otherwise.
-// There is no command that stops, pauses or closes a review.
+// revision is recorded, or the coordinator writes closed.json quoting the user's chat request. A wait on a
+// closed review exits at once with reason "closed" and leaves it closed; only --reopen, passed when the
+// user asks to reopen it, opens it again. While it is open the page shows watching when a wait runs and
+// replying otherwise. There is no command that stops, pauses or closes a review.
 //
-// Every command, and a running wait every 5 seconds, restarts a page server that does not answer, from the
-// server-recipe.json the page server writes when it starts.
+// While the review is open, status, pending, mark and a running wait every 5 seconds restart a page server
+// that does not answer, from the server-recipe.json the page server writes when it starts. Nothing restarts
+// it once the review has closed.
 //
-//   node review-watcher.mjs <store> [--channels all|share]     wait, print new records as JSON, exit 0
+//   node review-watcher.mjs <store> [--channels all|share] [--reopen]  wait, print new records as JSON, exit 0
 //   node review-watcher.mjs <store> pending [--deferred]       print unhandled (or deferred) records now, never wait
 //   node review-watcher.mjs <store> mark <id...> [--deferred]  record IDs (and your reply IDs) as handled or deferred
 //   node review-watcher.mjs <store> status                     report the review, the watcher, the page server and the page's presence state
@@ -58,6 +60,7 @@ const store = args.shift();
 if (!store || store.startsWith('-')) fail('pass the feedback store path first.');
 const root = path.resolve(store);
 const commands = new Set(['pending', 'mark', 'status', 'probe']);
+if (args[0] && !args[0].startsWith('-') && !commands.has(args[0])) fail(`unknown command ${args[0]}.`);
 const command = commands.has(args[0]) ? args.shift() : 'wait';
 const flag = (name) => {
 	const at = args.indexOf(name);
@@ -67,6 +70,9 @@ const flag = (name) => {
 };
 const channelOption = flag('--channels') ?? 'all';
 if (!['all', 'share'].includes(channelOption)) fail('--channels takes all or share.');
+// Opens a closed review again; passed only when the user asks in chat to reopen it.
+const reopen = args.includes('--reopen');
+if (reopen) args.splice(args.indexOf('--reopen'), 1);
 const watched = channelOption === 'share' ? ['share', 'approvals'] : CHANNELS;
 // Share mode still reads notes and answers, but only those mentioning Spec Master count as new.
 const shareOnly = channelOption === 'share';
@@ -116,6 +122,8 @@ async function answers(port) {
 	}
 }
 async function ensureServer() {
+	// A closed review keeps the server its coordinator stopped stopped; only an open review restarts it.
+	if (!(await reviewState()).open) return { state: 'review not open, not restarted' };
 	const info = await readJson(path.join(root, SERVER)).catch(() => undefined);
 	const recipe = await readJson(path.join(root, RECIPE)).catch(() => undefined);
 	const port = recipe?.port ?? info?.port;
@@ -376,8 +384,15 @@ async function wait() {
 		report({ reason: 'running', records: [], watcher: existing });
 		process.exit(3);
 	}
-	// The first wait opens the review, and a wait after an approval or a close note opens it again.
-	if (!(await reviewState()).open) await atomicWrite(path.join(root, REVIEW), { opened: new Date().toISOString() });
+	// The first wait opens the review. A wait after an approval or a close note leaves it closed unless the
+	// user asked to reopen it (--reopen).
+	const before = await reviewState();
+	if (before.closedBy && !reopen) {
+		report({ reason: 'closed', closedBy: before.closedBy, records: [] });
+		process.exit(0);
+	}
+	if (!before.open) await atomicWrite(path.join(root, REVIEW), { opened: new Date().toISOString() });
+	noteServer(await ensureServer());
 	let timer;
 	let checking = false;
 	let again = false;
@@ -543,7 +558,7 @@ async function probe() {
 	process.exit(ok ? 0 : 1);
 }
 
-if (command !== 'probe' && command !== 'status') noteServer(await ensureServer());
+if (command === 'pending' || command === 'mark') noteServer(await ensureServer());
 if (command === 'wait') await wait();
 else if (command === 'pending') {
 	await prepare();

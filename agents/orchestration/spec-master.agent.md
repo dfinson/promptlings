@@ -227,15 +227,16 @@ session, send it to that coordinator with the host's session message tool,
 then go back to waiting. As a background subagent, which receives messages
 only between tool calls, wait in blocking reads of about a minute; when a
 message arrives, reply to any waiting records, then end the turn with only
-the chat answer, leaving the review open. The coordinator relays it and
-messages you to keep holding. Handle every record it prints, reply on that
+the chat answer, leaving the review open. The coordinator relays it and,
+while the review is open, messages you to keep holding. Handle every record it prints, reply on that
 record's own thread with the record's `reply` request (replies nest at any
 depth), `mark` the handled IDs and your note replies' IDs, and arm the watcher
 again before any revision or rebuild, reading its shell between steps. Leave
 the page server running. At the start of every turn, before acting on the
 chat message, run `status`, which restarts a page server that does not
-answer, and, unless it shows the watcher armed, arm it at once, before
-handling anything. Records
+answer only while the review is open. If it shows the review closed, the hold
+is over: answer without arming. Otherwise, unless it shows the watcher armed,
+arm it at once, before handling anything. Records
 already waiting make it exit immediately with them, and the page shows you
 replying; reply to them before the chat, `mark` them, then re-arm and hold.
 This per-turn arm also covers a host that does not wake an idle agent
@@ -243,6 +244,9 @@ on process exit. A record from the page's Approve button is the user's
 approval of exactly the revision hash it names, like approval in chat: reply
 with its `reply` request, `mark` it, and tell your coordinator the revision,
 its full hash and the approval record by the same route as a chat answer.
+That approval, or a wait that exits with `"reason": "closed"`, ends the hold:
+end the turn without arming again, and pass `--reopen` to a wait only when
+the user asks in chat to reopen the review.
 Notes, answers and picks never approve.
 Once a revision is approved, in chat or with the page's Approve button, take
 its review down at once, in that same turn: reply to and `mark` any records

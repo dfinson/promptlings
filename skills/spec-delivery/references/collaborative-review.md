@@ -66,8 +66,10 @@ The review opens with Spec Master's first watcher wait, which writes
 `<store>/review.json`. It closes only when one of these is recorded after it
 opened: a page approval of the frozen revision, or a close note,
 `<store>/closed.json` with `time` and `quote`, that the coordinator writes when
-the user asks in chat to close the review, quoting that request. The next wait
-opens a closed review again. Nothing else ends a review: not a quiet page, the
+the user asks in chat to close the review, quoting that request. A wait on a
+closed review exits at once with `"reason": "closed"` and leaves it closed;
+only a wait with `--reopen`, run when the user asks in chat to reopen it, opens
+it again. Nothing else ends a review: not a quiet page, the
 end of a round, the end of a turn or a lost watcher. While the review is open
 the page's panel says watching while a wait runs with a fresh beat and
 replying at every other moment, with no time limit. It says away only before
@@ -91,9 +93,10 @@ approval record carries the approved revision's full hash, its label, the time
 and the approver, and its `reply` request posts the acknowledgement to the
 closing discussion. `status` reports whether the review is open and what
 closed it, whether the watcher is armed, the page server and the presence
-state the page shows. Every command except `probe`, and a running wait on every
-beat, restarts a page server that does not answer, from its recipe, and
-confirms the page answers. The watcher has no command that stops, pauses or
+state the page shows. While the review is open, `status`, `pending`, `mark`
+and a running wait on every beat restart a page server that does not answer,
+from its recipe, and confirm the page answers; once it has closed, nothing
+restarts the server. The watcher has no command that stops, pauses or
 closes a review, and no instruction here ends one. Any local agent could still
 write a close note; what this contract removes is the command and the
 instruction path.
@@ -130,6 +133,10 @@ brings it back (below).
 5. Arm it again at once, before any revision or rebuild, then revise and
    rebuild while it runs, reading its shell between steps, so a comment that
    arrives mid-rebuild still gets its reply within the minute.
+6. An approval record, once replied to and marked, or a wait that exits with
+   `"reason": "closed"`, ends the hold: report it to the coordinator and end
+   the turn without arming again. After that, run no watcher command other
+   than `status` unless the user asks in chat to reopen the review.
 
 A note, thread reply or answer reply is handled once you have replied with any
 disposition (incorporated, awaiting clarification, declined or answered),
@@ -142,10 +149,12 @@ Batch and shared-round deferral applies to notes and answers, never to share
 requests, which are always acted on when they arrive.
 
 Never leave a reviewer's comment silent while replying in chat instead. At the
-start of every turn while the review is open, before acting on the user's
-message, run `status`, which restarts a page server that does not answer. If
-it reports the server down with no recipe, start the server from the recorded
-settings. Then, unless `status` shows it armed, arm the watcher at once,
+start of every turn, before acting on the user's message, run `status`, which
+restarts a page server that does not answer only while the review is open. If
+it shows the review closed, the hold is over: answer the message without
+arming or starting the server. Otherwise, if it reports the server down with no
+recipe, start the server from the recorded settings. Then, unless `status`
+shows it armed, arm the watcher at once,
 before handling anything. Records that arrived meanwhile make it exit
 immediately with them; handle them as in steps 3 and 4 before the user's
 message, then arm it again and hold the turn as above. This also covers an app
@@ -162,14 +171,15 @@ route gets the answer out its own way:
   example `notify_on_idle: "always"`). It sends each chat answer to its
   coordinator with the host's session message tool (for example
   `send_session_message`), and Factory relays it to the user at once. Spec
-  Master keeps holding.
+  Master keeps holding until the review closes.
 - A background subagent receives a message only between tool calls, so it waits
   on the watcher with blocking reads of about a minute each. When a relayed
   message arrives, it replies to any waiting records first, then ends the turn
   with its chat answer, leaving the review open. Factory relays that answer,
-  which carries only the chat-side reply, and messages the same agent to keep
-  holding. Spec Master starts that turn as above, arming the watcher first, so
-  notes saved during the gap are handed over at once.
+  which carries only the chat-side reply, and, while the review is open,
+  messages the same agent to keep holding. Spec Master starts that turn as
+  above, arming the watcher first, so notes saved during the gap are handed
+  over at once.
 
 The coordinator keeps the review answered while Spec Master is not holding:
 
@@ -179,9 +189,10 @@ The coordinator keeps the review answered while Spec Master is not holding:
 - The child's idle notice, and the host's completion notice for a background
   subagent, start a turn in an idle coordinator whenever Spec Master stops, so
   a note left while Spec Master is stopped gets exactly one reply within five
-  minutes of the note.
+  minutes of the note, except when no notice can reach the coordinator (below).
 - On every such notice, at every turn start and after every app restart or
-  session resume, it runs `status` as above and reads the host's status for
+  session resume, it runs `status` as above. Once the review has closed, it
+  does nothing more for the review. While it is open, it reads the host's status for
   the recorded ID (for example `read_agent` or `get_session`). It decides by
   that status alone, never by the watcher's marker, `armed` or presence. A
   running Spec Master is left alone. An idle or waiting one gets the relay

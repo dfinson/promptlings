@@ -200,7 +200,8 @@ grants no product or approval writes and promises no measured savings.
    sends each answer back as a session message during the hold; relay it to
    the user at once. A background subagent answers by ending its turn with the
    review still open: read the answer as soon as the turn ends, relay it to the
-   user at once, then message the same subagent to keep holding. Carry out that
+   user at once, then, while the review is open, message the same subagent to
+   keep holding; after an approval or a close, send only relays. Carry out that
    reference's coordinator duties while the review is open: how you launch and
    wake Spec Master, the check at every turn start and resume, and closing the
    review only on the user's chat request. Then have
