@@ -244,6 +244,25 @@ test("an applied decision returns the lane to Moving without waiting for another
   assert.equal(after.word, "Moving");
 });
 
+test("a lane's 40 s wait cycles keep the same attention on both sides of each wait, so Foreman's agenda does not change", (t) => {
+  const tmp = temporary(t);
+  const store = tmp.open("foreman.db", { clock });
+  store.registerLane({ id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli" });
+  store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", revision: "r7" });
+  now += 30 * 60 * 1000;
+  const words = [];
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    store.setWaiting("core", true);
+    words.push(classify(store.lane("core"), now).word);
+    now += 40 * 1000;
+    store.setWaiting("core", false);
+    words.push(classify(store.lane("core"), now).word);
+  }
+  assert.deepEqual(words, Array(6).fill("Moving"), "a lane that keeps calling its wait is alive, whatever its last report");
+  now += 21 * 60 * 1000;
+  assert.equal(classify(store.lane("core"), now).word, "Stalled", "a lane silent for 20 minutes after its last wait is still Stalled");
+});
+
 test("a lane's new revision or attempt closes the request it raised for the earlier one", (t) => {
   const { store } = laneWaitingForApproval(t);
   store.report({ lane: "core", seq: 3, kind: "phase", phase: "Specify", revision: "r7", doing: "Still waiting." });

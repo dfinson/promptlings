@@ -104,7 +104,8 @@ export function launchCommand({ harness, title, worktree, sessionId, kickoff, re
 export function classify(lane, now = Date.now()) {
   const at = (value) => (value ? Date.parse(value) : NaN);
   const started = at(lane.startedAt);
-  const lastEvent = at(lane.lastEventAt);
+  // A lane is alive while it reports or calls its wait, so the 40 s wait cycle never reads as Stalled between calls.
+  const lastEvent = Math.max(...[at(lane.lastEventAt), at(lane.aliveAt)].filter(Number.isFinite));
   const open = lane.openRequest;
   if (lane.completedAt || lane.phase === "Done") return { category: "done", word: "Done", inbox: false };
   // The harness is holding the lane at a permission prompt, so the turn did not stop on its own and a first report call may be the one held: someone has to answer the prompt in the tab.
@@ -242,6 +243,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   // Stores made before decisions named the paired phone gain the column.
   if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "device")) db.exec("ALTER TABLE decisions ADD COLUMN device TEXT");
   if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "escalation")) db.exec("ALTER TABLE decisions ADD COLUMN escalation INTEGER");
+  if (!db.prepare("PRAGMA table_info(lanes)").all().some((column) => column.name === "alive_at")) db.exec("ALTER TABLE lanes ADD COLUMN alive_at TEXT");
   const iso = () => new Date(clock()).toISOString();
   const q = (sql) => db.prepare(sql);
   const tx = (fn) => (...args) => {
@@ -261,7 +263,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     id: row.id, repo: row.repo, title: row.title, harness: row.harness, sessionId: row.session_id, worktree: row.worktree, tab: row.tab,
     startedAt: row.started_at, endedAt: row.ended_at, connectedAt: row.connected_at, disconnectedAt: row.disconnected_at, stopReason: row.stop_reason,
     connected: Boolean(row.connected_at) && (!row.disconnected_at || row.disconnected_at < row.connected_at),
-    lastSeq: row.last_seq, lastEventAt: row.last_event_at, waiting: Boolean(row.waiting), turnSeen: Boolean(row.turn_seen), turnEndedAt: row.turn_ended_at,
+    lastSeq: row.last_seq, lastEventAt: row.last_event_at, aliveAt: row.alive_at ?? null, waiting: Boolean(row.waiting), turnSeen: Boolean(row.turn_seen), turnEndedAt: row.turn_ended_at,
     lastMessage: row.last_message, phase: row.phase, attempt: row.attempt, revision: row.revision, completedAt: row.completed_at,
     dependsOn: json(row.depends_on, []), workItems: json(row.work_items, []), recovery: json(row.recovery, null), openRequest: json(row.open_request, null),
     lastAskAt: row.last_ask_at, data: json(row.data, {}),
@@ -461,8 +463,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const at = iso();
     if (waiting) {
       if (!laneOut(lane).connected) q("UPDATE lanes SET connected_at = ?, disconnected_at = NULL WHERE id = ?").run(at, laneId);
-      q("UPDATE lanes SET waiting = 1, stop_reason = NULL, turn_ended_at = NULL WHERE id = ?").run(laneId);
-    } else q("UPDATE lanes SET waiting = 0, stop_reason = COALESCE(?, stop_reason) WHERE id = ?").run(reason, laneId);
+      q("UPDATE lanes SET waiting = 1, alive_at = ?, stop_reason = NULL, turn_ended_at = NULL WHERE id = ?").run(at, laneId);
+    } else q("UPDATE lanes SET waiting = 0, alive_at = ?, stop_reason = COALESCE(?, stop_reason) WHERE id = ?").run(at, reason, laneId);
     const out = laneOut(laneRow(laneId));
     feed("lane", laneId, out);
     return out;
