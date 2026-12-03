@@ -13,6 +13,8 @@ export const NOT_REPORTING_AFTER = 2 * MIN;
 export const STALLED_AFTER = 20 * MIN;
 export const RECOVERY_LIMIT = 3;
 export const WAIT_LIMIT_MS = 45 * 1000;
+// A recovery needs the person when it needs something outside the lane or has used its attempts.
+const needsPerson = (recovery) => Boolean(recovery) && (recovery.needs === "outside" || (recovery.attempts ?? 0) >= RECOVERY_LIMIT);
 
 // ---------- reports ----------
 
@@ -223,6 +225,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   db.exec(SCHEMA);
   // Stores made before decisions named the paired phone gain the column.
   if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "device")) db.exec("ALTER TABLE decisions ADD COLUMN device TEXT");
+  if (!db.prepare("PRAGMA table_info(decisions)").all().some((column) => column.name === "escalation")) db.exec("ALTER TABLE decisions ADD COLUMN escalation INTEGER");
   const iso = () => new Date(clock()).toISOString();
   const q = (sql) => db.prepare(sql);
   const tx = (fn) => (...args) => {
@@ -248,7 +251,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     lastAskAt: row.last_ask_at, data: json(row.data, {}),
   });
   const decisionOut = (row) => row && ({
-    id: row.id, lane: row.lane, kind: row.kind, revision: row.revision, attempt: row.attempt, answer: row.answer, note: row.note, source: row.source,
+    id: row.id, lane: row.lane, kind: row.kind, revision: row.revision, attempt: row.attempt, escalation: row.escalation ?? null, answer: row.answer, note: row.note, source: row.source,
     device: row.device ?? null, state: row.state, createdAt: row.created_at, updatedAt: row.updated_at,
     history: q("SELECT state, at FROM decision_log WHERE decision = ? ORDER BY rowid").all(row.id).map((entry) => ({ ...entry })),
   });
@@ -318,9 +321,12 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       const before = json(lane.recovery, null);
       // Earlier attempts stay listed, so an escalated recovery shows everything that was tried.
       const history = before?.attempts ? [...(before.history ?? []), { attempts: before.attempts, what: before.what ?? null, fix: before.fix ?? null, at: before.at ?? null }].slice(-10) : [];
+      const attempts = Number.isInteger(report.attempts) ? report.attempts : (before?.attempts ?? 0) + 1;
+      const needs = report.needs ?? null;
+      // Each time the recovery comes to need the person counts once and never resets, so a retry binds to its own escalation.
+      if (needsPerson({ attempts, needs }) && !needsPerson(before)) Object.assign(data, { escalations: (data.escalations ?? 0) + 1 }), (dataChanged = true);
       set.recovery = JSON.stringify({
-        attempts: Number.isInteger(report.attempts) ? report.attempts : (before?.attempts ?? 0) + 1,
-        what: report.what ?? before?.what ?? null, fix: report.fix ?? null, needs: report.needs ?? null, at, history,
+        attempts, what: report.what ?? before?.what ?? null, fix: report.fix ?? null, needs, at, history, escalation: data.escalations ?? 0,
       });
     } else if (report.kind === "applied") {
       const decision = q("SELECT * FROM decisions WHERE id = ? AND lane = ?").get(report.decision, lane.id);
@@ -368,28 +374,31 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   });
 
   // A decision is recorded and authorized before anything is sent. A repeat returns the existing record; a superseded revision is refused.
-  const decide = tx(({ lane: laneId, kind, revision, attempt, answer, note = null, source, device = null }) => {
+  const decide = tx(({ lane: laneId, kind, revision, attempt, escalation, answer, note = null, source, device = null }) => {
     if (!["pc", "phone"].includes(source)) return { ok: false, error: "unauthorized", message: "Only the PC page or a paired phone can record a decision." };
     const lane = laneRow(laneId);
     if (!lane) return { ok: false, error: "unknown-lane", message: `No lane named ${laneId}.` };
-    const key = `${laneId}|${kind}|${revision}|${attempt}`;
     const open = json(lane.open_request, null);
-    // A retry answers a recovery that needs the person: it binds to the lane's revision and the recovery attempt it follows.
+    // A retry answers a recovery that needs the person: it binds to the lane's revision, the recovery attempt it follows and the escalation it answers.
     const recovery = json(lane.recovery, null);
+    const epoch = kind === "retry" ? (Number.isInteger(escalation) ? escalation : recovery?.escalation ?? 0) : null;
+    const key = kind === "retry" ? `${laneId}|${kind}|${revision}|${attempt}|e${epoch}` : `${laneId}|${kind}|${revision}|${attempt}`;
+    // The answer already recorded for this request stays the answer, after the lane applied it too, while the lane is still on that revision.
+    const existing = q("SELECT * FROM decisions WHERE key = ?").get(key)
+      ?? (kind === "retry" && epoch === 0 ? q("SELECT * FROM decisions WHERE key = ?").get(`${laneId}|${kind}|${revision}|${attempt}`) : undefined);
+    if (existing && (lane.revision == null || String(lane.revision) === existing.revision)) return { ok: true, repeat: true, decision: decisionOut(existing) };
     const binds = kind === "retry"
-      ? (recovery && (recovery.needs === "outside" || (recovery.attempts ?? 0) >= RECOVERY_LIMIT) ? { kind: "retry", revision: lane.revision ?? "none", attempt: recovery.attempts ?? 0 } : null)
+      ? (needsPerson(recovery) ? { kind: "retry", revision: lane.revision ?? "none", attempt: recovery.attempts ?? 0, escalation: recovery.escalation ?? 0 } : null)
       : open?.binds;
     if (!binds || binds.kind !== kind || String(binds.revision) !== String(revision) || binds.attempt !== attempt
+      || (kind === "retry" && binds.escalation !== epoch)
       || (lane.revision != null && String(lane.revision) !== String(revision))) {
       return { ok: false, error: "stale", message: `Stale: the lane is waiting on ${binds ? `${binds.kind} for revision ${binds.revision}, attempt ${binds.attempt}` : "no decision"}, so nothing was sent.` };
     }
-    // The stale check comes first, so a late answer for a replaced revision is refused rather than returned as a repeat.
-    const existing = q("SELECT * FROM decisions WHERE key = ?").get(key);
-    if (existing) return { ok: true, repeat: true, decision: decisionOut(existing) };
     const id = randomUUID();
     const at = iso();
-    q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, answer, note, source, device, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
-      .run(id, key, laneId, kind, String(revision), attempt, String(answer), note, source, source === "phone" && typeof device === "string" ? device.slice(0, 120) : null, kind === "retry" ? null : open?.seq ?? null, at, at);
+    q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, escalation, answer, note, source, device, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
+      .run(id, key, laneId, kind, String(revision), attempt, epoch, String(answer), note, source, source === "phone" && typeof device === "string" ? device.slice(0, 120) : null, kind === "retry" ? null : open?.seq ?? null, at, at);
     q("INSERT INTO decision_log (decision, state, at) VALUES (?, 'recorded', ?)").run(id, at);
     const row = setDecision(id, "authorized");
     return { ok: true, decision: decisionOut(row) };

@@ -910,7 +910,7 @@ async function pageRoute(path, request, response, target) {
     const { body, error } = await readJson(request);
     if (error) { send(response, 400, { ok: false, error }); return; }
     if (path === "/api/decide") {
-      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, answer: body.answer, note: typeof body.note === "string" ? body.note.slice(0, MAX_TEXT) : null, source: "pc" });
+      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, escalation: body.escalation, answer: body.answer, note: typeof body.note === "string" ? body.note.slice(0, MAX_TEXT) : null, source: "pc" });
       const lane = result.decision ? store.lane(result.decision.lane) : null;
       send(response, result.ok ? 200 : result.error === "stale" ? 409 : result.error === "unknown-lane" ? 404 : 403, result.decision ? { ...result, delivery: store.delivery(result.decision, lane) } : result);
       return;

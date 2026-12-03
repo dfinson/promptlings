@@ -182,6 +182,53 @@ test("a retry answers a recovery that needs the person, binds to its attempt, an
   assert.equal(store.lane("core").recovery.needs, null);
 });
 
+test("repeating an approval the lane already applied or confirmed returns the same record, not stale", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  const made = approve(store);
+  const handed = store.take("core");
+  store.received("core", handed.id);
+  store.report({ lane: "core", seq: 3, kind: "applied", decision: handed.id });
+  const afterApplied = approve(store);
+  assert.equal(afterApplied.ok, true);
+  assert.equal(afterApplied.repeat, true);
+  assert.equal(afterApplied.decision.id, made.decision.id);
+  store.report({ lane: "core", seq: 4, kind: "phase", phase: "Implement" });
+  const afterConfirmed = approve(store);
+  assert.equal(afterConfirmed.repeat, true);
+  assert.equal(afterConfirmed.decision.id, made.decision.id);
+  assert.equal(store.decisions("core").length, 1);
+  assert.equal(store.take("core"), null);
+});
+
+test("a second escalation at the same revision takes a new retry, which reaches the lane", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  store.report({ lane: "core", seq: 3, kind: "phase", phase: "Implement", revision: "r7" });
+  store.report({ lane: "core", seq: 4, kind: "recovery", what: "sign-in expired", needs: "outside" });
+  const escalation = store.lane("core").recovery.escalation;
+  const first = store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 1, escalation, answer: "retry", source: "pc" });
+  assert.equal(first.ok, true);
+  assert.equal(first.decision.escalation, escalation);
+  const handed = store.take("core");
+  store.report({ lane: "core", seq: 5, kind: "applied", decision: handed.id });
+  // A repeat of the applied retry returns it rather than sending a second one.
+  const repeat = store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 0, escalation, answer: "retry", source: "pc" });
+  assert.equal(repeat.ok, false);
+  assert.equal(store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 1, escalation, answer: "retry", source: "pc" }).decision.id, first.decision.id);
+  store.report({ lane: "core", seq: 6, kind: "recovery", what: "sign-in expired again", needs: "outside" });
+  const next = store.lane("core").recovery.escalation;
+  assert.ok(next > escalation);
+  // The page still showing the first escalation gets the first retry back, and nothing new reaches the lane.
+  const old = store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 1, escalation, answer: "retry", source: "pc" });
+  assert.equal(old.repeat, true);
+  assert.equal(old.decision.id, first.decision.id);
+  assert.equal(store.take("core"), null);
+  const second = store.decide({ lane: "core", kind: "retry", revision: "r7", attempt: 1, escalation: next, answer: "retry", source: "pc" });
+  assert.equal(second.ok, true);
+  assert.notEqual(second.decision.id, first.decision.id);
+  assert.equal(second.repeat, undefined);
+  assert.equal(store.take("core").id, second.decision.id);
+});
+
 test("a retry is stale while the lane is still recovering on its own", (t) => {
   const { store } = laneWaitingForApproval(t);
   store.report({ lane: "core", seq: 3, kind: "recovery", what: "flaky test" });

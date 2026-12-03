@@ -1690,9 +1690,11 @@
     if (response && response.status === 401) lock();
     return { status: response ? response.status : 0, json };
   }
-  async function decideNow(item, kind, revision, attempt, answer, note) {
+  async function decideNow(item, kind, revision, attempt, answer, note, escalation) {
     if (S.offline) { toast("The dashboard is offline, so nothing was sent.", "error"); return false; }
-    const { status, json } = await postJson("/api/decide", { lane: item.lane, kind, revision, attempt, answer, note: note || null });
+    const body = { lane: item.lane, kind, revision, attempt, answer, note: note || null };
+    if (escalation != null) body.escalation = escalation;
+    const { status, json } = await postJson("/api/decide", body);
     if (status === 200) {
       const d = obj(json.delivery) || {};
       toast(`${json.repeat ? "Already recorded" : "Recorded"}: ${str(d.word) || "Authorized"}${d.reason ? `, ${str(d.reason)}` : ""}.`, "ok");
@@ -1715,11 +1717,12 @@
   // Lane sentences already end in a period, so text that is joined to more text drops it.
   const endless = (v) => str(v).trim().replace(/[.\s]+$/, "");
   const deliveryWord = (d) => str(obj(d.delivery)?.word) || str(d.state);
-  // What a retry binds to, matching the server: the lane's revision and the recovery attempt it follows.
-  const retryBind = (lane, rec) => ({ kind: "retry", revision: str(lane?.revision) || "none", attempt: num(obj(rec)?.attempts) ?? 0 });
+  // What a retry binds to, matching the server: the lane's revision, the recovery attempt it follows and the escalation it answers.
+  const retryBind = (lane, rec) => ({ kind: "retry", revision: str(lane?.revision) || "none", attempt: num(obj(rec)?.attempts) ?? 0, escalation: num(obj(rec)?.escalation) ?? 0 });
   // The decision already recorded for exactly this request. A second answer would only repeat it, so the controls step aside.
   const answeredFor = (laneId, items, bind) => (bind ? arr(storeLane(laneId)?.decisions || items).filter((d) =>
-    str(d.kind) === str(bind.kind) && str(d.revision) === str(bind.revision) && num(d.attempt) === num(bind.attempt)).slice(-1)[0] || null : null);
+    str(d.kind) === str(bind.kind) && str(d.revision) === str(bind.revision) && num(d.attempt) === num(bind.attempt)
+    && (bind.escalation == null || (num(d.escalation) ?? 0) === bind.escalation)).slice(-1)[0] || null : null);
   const answeredNote = (d) => h("div", { class: "small w-100", role: "status" }, d.state === "uncertain"
     ? `Answered already (${str(d.answer)}). It is uncertain whether the lane got it, so nothing more is sent from here. Open its session to check.`
     : `Answered already: ${str(d.answer)}, ${deliveryWord(d)}. Nothing more to send.`);
@@ -1757,7 +1760,7 @@
       const bind = retryBind(lane, rec);
       // After three tries the lane stopped on a judgment call, so looking at the session comes first and retrying is the alternative.
       const sessionFirst = item.escalated && rec.needs !== "outside";
-      const retry = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", bind.revision, bind.attempt, "retry", null), !sessionFirst);
+      const retry = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", bind.revision, bind.attempt, "retry", null, bind.escalation), !sessionFirst);
       out.push(...(sessionFirst ? [openInSession(item, true), retry] : [retry, openInSession(item)]));
     } else if (b && item.category === "authorization") {
       out.push(btn("Approve", `${key}|approve`, () => decideNow(item, b.kind, b.revision, b.attempt, "approve", null), true));
@@ -1840,10 +1843,11 @@
       const item = [...inboxItems("all"), ...inboxItems("all", true)].find((i) => i.lane === l.id) || { lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId };
       if (a.notReporting || a.stoppedWithoutReason) act = openInSession(item, true);
       else if (a.recovery && !l.openRequest) {
-        const done = answeredFor(l.id, l.decisions, retryBind(l, a.recovery));
+        const rb = retryBind(l, a.recovery);
+        const done = answeredFor(l.id, l.decisions, rb);
         act = done ? h("span", { class: "small", role: "status" }, `Retry ${low(deliveryWord(done))}`)
           : a.escalated && obj(a.recovery)?.needs !== "outside" ? openInSession(item, true)
-          : btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", retryBind(l, a.recovery).revision, retryBind(l, a.recovery).attempt, "retry", null), true);
+          : btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", rb.revision, rb.attempt, "retry", null, rb.escalation), true);
       }
       else act = btn(a.category === "authorization" ? "Review and approve" : "Answer", `${key}|open`, () => openLane(str(l.repo), l.id, `${key}|open`), true);
     } else if (l.reviewRequest && str(l.reviewRequest.text)) act = copyBtn(str(l.reviewRequest.text), "Copy review request", `${key}|copy`);
