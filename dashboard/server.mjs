@@ -292,6 +292,14 @@ function laneFacts(lane, byId) {
   return { ...lane, dependsOn, merged: Boolean(data.merged), verified: Boolean(data.verified), testing: Boolean(data.testing), doing: data.doing ?? null, queued: Boolean(data.queued) };
 }
 
+// Subagents the session history showed starting, and those the lane reported, once each in time order.
+function activityOf(lane, events) {
+  const seen = (lane.data?.subagents ?? []).map((entry) => ({ at: entry.at, who: entry.who ?? null, what: entry.what ?? null }));
+  const reported = events.filter((event) => event.kind === "subagent").map((event) => ({ at: event.at, who: event.report.who ?? event.report.agent ?? null, what: event.report.what ?? event.report.doing ?? null }));
+  const same = (a, b) => a.who === b.who && a.what === b.what;
+  return [...seen, ...reported.filter((entry) => !seen.some((other) => same(other, entry)))].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
 function lanesView(now = Date.now()) {
   const raw = store.lanes();
   const byId = new Map(raw.map((lane) => [lane.id, lane]));
@@ -307,7 +315,7 @@ function lanesView(now = Date.now()) {
       decisions: store.decisions(lane.id).map((decision) => ({ ...decision, delivery: store.delivery(decision, lane) })),
       blocks: raw.filter((other) => (other.dependsOn ?? []).some((dep) => idOf(dep) === lane.id)).map((other) => ({ id: other.id, title: other.title })),
       moves: moves.filter((move) => move.lane === lane.id),
-      activity: events.filter((event) => event.kind === "subagent").map((event) => ({ at: event.at, who: event.report.who ?? event.report.agent ?? null, what: event.report.what ?? event.report.doing ?? null })),
+      activity: activityOf(lane, events),
       recentEvents: events.slice(-30),
       reviewRequest: facts.phase === "PR open" && !facts.merged ? reviewRequestFor(facts) : null,
     };

@@ -155,6 +155,18 @@ test("a turn end while a background subagent is still working is not a stop, and
   assert.equal(done.turnEndedAt, ago(56_000));
 });
 
+test("every subagent the session history shows started is listed with its agent and task", () => {
+  const facts = copilotFacts([
+    ev("tool.execution_start", 60_000, { toolCallId: "c1", toolName: "task", arguments: { description: "Specify multiply", agent_type: "spec-master", name: "multiply-spec" } }),
+    ev("subagent.started", 60_000, { toolCallId: "c1", agentName: "spec-master", agentDisplayName: "spec-master" }),
+    ev("tool.execution_start", 30_000, { toolCallId: "c2", toolName: "task", arguments: { description: "Recover specification authoring stage", agent_type: "spec-master" } }),
+    ev("subagent.started", 30_000, { toolCallId: "c2", agentName: "spec-master" }),
+  ]);
+  assert.deepEqual(facts.subagents, [
+    { id: "c1", at: ago(60_000), who: "spec-master", what: "Specify multiply" },
+    { id: "c2", at: ago(30_000), who: "spec-master", what: "Recover specification authoring stage" },
+  ]);
+});
 test("a final answer with no tool request is a stop, and the next turn clears it", () => {
   const stop = [ev("assistant.turn_start", 60_000), ev("assistant.message", 59_000, { content: "I stopped." }), ev("assistant.turn_end", 58_000)];
   assert.equal(copilotFacts(stop).turnEndedAt, ago(58_000));

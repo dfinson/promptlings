@@ -150,11 +150,21 @@ export function copilotFacts(events) {
   let lastMessage = null;
   let askedForTool = false;
   const subagents = new Set();
+  const tasks = new Map();
+  const started = [];
   const permissions = new Map();
   const ends = (event) => { open = false; endedAt = event.timestamp ?? endedAt; };
   for (const event of events) {
     const data = event.data ?? {};
-    if (event.type === "subagent.started") { if (data.toolCallId) subagents.add(data.toolCallId); continue; }
+    if (event.type === "tool.execution_start" && data.toolName === "task" && data.toolCallId) tasks.set(data.toolCallId, data.arguments ?? {});
+    if (event.type === "subagent.started") {
+      if (data.toolCallId) {
+        subagents.add(data.toolCallId);
+        const task = tasks.get(data.toolCallId) ?? {};
+        started.push({ id: data.toolCallId, at: event.timestamp ?? null, who: data.agentDisplayName || data.agentName || task.agent_type || null, what: task.description || task.name || null });
+      }
+      continue;
+    }
     if (event.type === "subagent.completed" || event.type === "subagent.failed") { subagents.delete(data.toolCallId); continue; }
     if (event.agentId || data.parentToolCallId) continue;
     if (event.type === "permission.requested") {
@@ -173,7 +183,7 @@ export function copilotFacts(events) {
     }
   }
   const permission = permissions.size ? [...permissions.values()].at(-1) : null;
-  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, permission };
+  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, permission, subagents: started };
 }
 
 const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();
@@ -184,7 +194,13 @@ function claudeFacts(events) {
   let open = false;
   let endedAt = null;
   let lastMessage = null;
+  const subagents = [];
   for (const event of events) {
+    if (event.type === "assistant" && Array.isArray(event.message?.content)) {
+      for (const part of event.message.content) {
+        if (part?.type === "tool_use" && ["Task", "Agent"].includes(part.name) && part.id) subagents.push({ id: part.id, at: event.timestamp ?? null, who: part.input?.subagent_type ?? null, what: part.input?.description ?? null });
+      }
+    }
     if (event.type === "user" && !event.isMeta && !(Array.isArray(event.message?.content) && event.message.content.every((part) => part?.type === "tool_result"))) {
       turnSeen = true; open = true; endedAt = null;
     } else if (event.type === "assistant") {
@@ -196,7 +212,7 @@ function claudeFacts(events) {
       open = false; endedAt = event.timestamp ?? endedAt;
     }
   }
-  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage };
+  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, subagents };
 }
 
 const claudeFiles = new Map();

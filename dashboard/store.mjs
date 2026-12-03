@@ -435,18 +435,22 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   // What the collector observed in the session's history. A turn the history shows open again clears an earlier turn end, and a permission
   // prompt waiting for an answer is kept until the history shows it answered.
-  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage, permission } = {}) => {
+  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage, permission, subagents } = {}) => {
     const lane = laneRow(laneId);
     if (!lane) return null;
+    const kept = json(lane.data, {}).subagents ?? [];
+    const known = new Set(kept.map((entry) => entry.id));
+    const added = (Array.isArray(subagents) ? subagents : []).filter((entry) => entry?.id && !known.has(entry.id));
     const ended = turnEndedAt && (!lane.last_event_at || turnEndedAt > lane.last_event_at) ? turnEndedAt : null;
     const nextEnded = turnEndedAt === undefined ? lane.turn_ended_at : ended ?? (turnEndedAt === null ? null : lane.turn_ended_at);
     const data = json(lane.data, {});
     const nextPermission = permission === undefined ? data.permission ?? null : permission;
     const changed = (turnSeen && !lane.turn_seen) || (nextEnded ?? null) !== (lane.turn_ended_at ?? null)
-      || JSON.stringify(nextPermission ?? null) !== JSON.stringify(data.permission ?? null);
+      || JSON.stringify(nextPermission ?? null) !== JSON.stringify(data.permission ?? null) || added.length > 0;
     if (!changed) return laneOut(lane);
     if (nextPermission) data.permission = nextPermission;
     else delete data.permission;
+    if (added.length) data.subagents = [...kept, ...added].slice(-20);
     q("UPDATE lanes SET turn_seen = MAX(turn_seen, ?), turn_ended_at = ?, last_message = COALESCE(?, last_message), data = ? WHERE id = ?")
       .run(turnSeen ? 1 : 0, nextEnded ?? null, lastMessage ?? null, JSON.stringify(data), laneId);
     const out = laneOut(laneRow(laneId));

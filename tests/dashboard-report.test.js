@@ -130,6 +130,16 @@ test("a turn end the collector saw is cleared once the session's turn is open ag
   assert.equal(store.lane("core").data.permission ?? null, null);
 });
 
+test("subagents the history showed are kept once the history tail no longer holds them", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "core" });
+  const first = { id: "c1", at: "2026-11-20T10:00:00.000Z", who: "spec-master", what: "Specify multiply" };
+  const second = { id: "c2", at: "2026-11-20T10:05:00.000Z", who: "spec-master", what: "Recover specification authoring stage" };
+  store.observe("core", { turnSeen: true, subagents: [first] });
+  store.observe("core", { turnSeen: true, subagents: [second] });
+  store.observe("core", { turnSeen: true, subagents: [second] });
+  assert.deepEqual(store.lane("core").data.subagents, [first, second]);
+});
 test("changes are numbered for replay after a reconnect", (t) => {
   const seen = [];
   const store = temporary(t).open("f.db", { onChange: (change) => seen.push(change.id) });
