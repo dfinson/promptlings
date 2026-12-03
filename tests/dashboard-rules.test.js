@@ -90,6 +90,15 @@ test("a lane with no event for 20 minutes is Stalled unless it is waiting for yo
   assert.equal(classify(lane({ lastEventAt: ago(STALLED_AFTER), waiting: true }), now).word, "Moving");
 });
 
+test("a lane whose lane tools disconnected and whose session shows no activity since is Stalled at once, not Moving", () => {
+  const exited = classify(lane({ lastEventAt: ago(3 * MIN), disconnectedAt: ago(MIN), stopReason: "terminal closed" }), now);
+  assert.deepEqual([exited.word, exited.category, exited.inbox, exited.stalled, exited.disconnected], ["Stalled", "recovering", false, true, true]);
+  assert.match(exited.cause, /terminal closed/);
+  assert.equal(classify(lane({ lastEventAt: ago(3 * MIN), disconnectedAt: ago(MIN), aliveAt: ago(30 * 1000) }), now).word, "Moving", "the session is still working");
+  assert.equal(classify(lane({ lastEventAt: ago(3 * MIN), disconnectedAt: ago(MIN), connectedAt: ago(30 * 1000) }), now).word, "Moving", "the lane tools reconnected");
+  assert.equal(classify(lane({ disconnectedAt: ago(MIN), completedAt: ago(2 * MIN) }), now).word, "Done");
+});
+
 test("three failed recoveries escalate to Needs judgment, and a recovery that needs the outside goes to Needs outside action", () => {
   assert.equal(classify(lane({ recovery: { attempts: 2, problem: "tests fail" } }), now).word, "Recovering");
   const escalated = classify(lane({ recovery: { attempts: 3, problem: "tests fail" } }), now);
