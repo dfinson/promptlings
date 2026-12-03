@@ -1642,10 +1642,15 @@
       return safeUrl(it.url) ? link(it.url, words, { class: "chip tone-off" }) : h("span", { class: "chip tone-off" }, words);
     }));
   }
+  const fromWords = (from) => (!str(from) || /^(unassigned|none|null|no status)$/i.test(str(from)) ? "no status" : str(from));
+  const waitsOnWords = (l) => arr(l.dependsOn).filter((d) => !d.merged).map((d) => str(d.title) || d.id).join(", ");
   function moveLines(l) {
-    const done = arr(l.moves).map((m) => h("div", { class: "small text-secondary" }, `${str(m.item)} moved to ${str(m.to)} by ${str(m.by) || "Foreman"} ${when(m.at)}`));
-    const waiting = arr(S.data?.moves).filter((m) => ids(m.lanes).includes(l.id)).map((m) => h("div", { class: "small text-secondary" },
-      `${str(m.item)} moves to ${str(m.to)} ${foremanOn() ? "at Foreman's next check" : "when Foreman is back online"}`));
+    const done = arr(l.moves).map((m) => h("div", { class: "small text-secondary" },
+      `${str(m.item)} moved${m.from !== undefined ? ` from ${fromWords(m.from)}` : ""} to ${str(m.to)} by ${str(m.by) || "Foreman"} ${when(m.at)}`));
+    // A queued lane's move waits on its dependency as well as on Foreman.
+    const waits = waitsOnWords(l);
+    const waiting = arr(S.data?.moves).filter((m) => ids(m.lanes).includes(l.id)).map((m) => h("div", { class: "small text-secondary move-waiting" },
+      `${str(m.item)} moves to ${str(m.to)} ${waits ? `once ${waits} merges and Foreman next checks` : foremanOn() ? "at Foreman's next check" : "when Foreman is back online"}`));
     return [...done, ...waiting];
   }
 
@@ -1787,7 +1792,7 @@
       else if (a.recovery && !l.openRequest) act = btn("I fixed it, retry", `${key}|retry`, () => decideNow(item, "retry", str(l.revision) || "none", num(obj(a.recovery)?.attempts) ?? 0, "retry", null), true);
       else act = btn(a.category === "authorization" ? "Review and approve" : "Answer", `${key}|open`, () => openLane(str(l.repo), l.id, `${key}|open`), true);
     } else if (l.reviewRequest && str(l.reviewRequest.text)) act = copyBtn(str(l.reviewRequest.text), "Copy review request", `${key}|copy`);
-    const doing = str(l.doing) || str(l.lastMessage) || (l.phase ? `In ${str(l.phase)}` : "Starting");
+    const doing = str(l.doing) || str(l.lastMessage) || (a.category === "dependency" ? `Queued by Foreman${deps.length ? "" : ", not started yet"}` : l.phase ? `In ${str(l.phase)}` : "Starting");
     const acts = arr(l.activity);
     const tries = attemptLine(l);
     return h("div", { class: `lane-card${a.notReporting ? " not-reporting" : ""}${laneMark(l) === "observed" ? " observed" : ""}${needsYou(l) ? " needs" : ""}`, "data-lane": l.id },
@@ -1820,7 +1825,8 @@
         return h("li", { class: `seg seg-${tone}` }, h("span", null, p), h("span", { class: "visually-hidden" }, `, ${WORDS[tone]}`));
       })),
       h("div", { class: "small" }, h("strong", null, "Now: "), `${columnOf(l)}, ${low(a.word)}${l.doing || l.lastMessage ? `: ${clip(str(l.doing) || str(l.lastMessage), 120)}` : ""}`),
-      back.map((x) => h("div", { class: "small c-yellow" }, `From ${x.from}: back to ${x.to}${x.attempt ? `, attempt ${x.attempt}` : ""}${x.by ? ` (${x.by})` : ""}`)));
+      back.map((x) => h("div", { class: "small c-yellow" }, `From ${x.from}: back to ${x.to}${x.attempt ? `, attempt ${x.attempt}` : ""}${x.by ? ` (${x.by})` : ""}`)),
+      moveLines(l));
   }
   // Open work items no lane has picked up yet, with the sprint and its toggles.
   function noLaneStrip(scope) {
