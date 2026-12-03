@@ -110,6 +110,8 @@ export function classify(lane, now = Date.now()) {
   }
   if (lane.recovery?.needs === "outside") return { category: "outside", word: "Needs outside action", inbox: true, recovery: lane.recovery };
   if ((lane.recovery?.attempts ?? 0) >= RECOVERY_LIMIT) return { category: "judgment", word: "Needs judgment", inbox: true, recovery: lane.recovery, escalated: true };
+  // The harness is holding the lane at a permission prompt, so the turn did not stop on its own: someone has to answer the prompt in the tab.
+  if (lane.data?.permission && !lane.waiting) return { category: "authorization", word: "Needs approval", inbox: true, permission: lane.data.permission, where: lane.tab || lane.sessionId || lane.id };
   if (lane.turnEndedAt && !lane.waiting && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
     return { category: "judgment", word: "Needs judgment", inbox: true, stoppedWithoutReason: true, lastMessage: lane.lastMessage ?? null };
   }
@@ -260,6 +262,10 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const at = report.at ?? iso();
     q("INSERT INTO events (lane, seq, kind, at, body) VALUES (?, ?, ?, ?, ?)").run(lane.id, report.seq, report.kind, at, JSON.stringify(report));
     const set = { last_seq: report.seq, last_event_at: at };
+    // One sentence of what the lane is doing now, kept until the next report that says.
+    const data = { ...json(lane.data, {}) };
+    let dataChanged = false;
+    if (text(report.doing)) Object.assign(data, { doing: report.doing.trim().slice(0, 300), doingAt: at }), (dataChanged = true);
     if (report.kind === "phase") {
       const attempt = Number.isInteger(report.attempt) ? report.attempt : lane.attempt;
       set.phase = report.phase;
@@ -267,7 +273,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       if (report.revision !== undefined) set.revision = String(report.revision);
       set.recovery = null;
       set.turn_ended_at = null;
-      if (report.testing !== undefined) set.data = JSON.stringify({ ...json(lane.data, {}), testing: Boolean(report.testing) });
+      if (report.testing !== undefined) Object.assign(data, { testing: Boolean(report.testing) }), (dataChanged = true);
       q("INSERT OR IGNORE INTO phases (lane, seq, phase, attempt, by, at) VALUES (?, ?, ?, ?, ?, ?)").run(lane.id, report.seq, report.phase, attempt, report.by ?? null, at);
       for (const row of q("SELECT id FROM decisions WHERE lane = ? AND state = 'applied'").all(lane.id)) setDecision(row.id, "confirmed");
     } else if (report.kind === "decision") {
@@ -282,9 +288,11 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       set.last_ask_at = at;
     } else if (report.kind === "recovery") {
       const before = json(lane.recovery, null);
+      // Earlier attempts stay listed, so an escalated recovery shows everything that was tried.
+      const history = before?.attempts ? [...(before.history ?? []), { attempts: before.attempts, what: before.what ?? null, fix: before.fix ?? null, at: before.at ?? null }].slice(-10) : [];
       set.recovery = JSON.stringify({
         attempts: Number.isInteger(report.attempts) ? report.attempts : (before?.attempts ?? 0) + 1,
-        what: report.what ?? before?.what ?? null, fix: report.fix ?? null, needs: report.needs ?? null, at,
+        what: report.what ?? before?.what ?? null, fix: report.fix ?? null, needs: report.needs ?? null, at, history,
       });
     } else if (report.kind === "applied") {
       const decision = q("SELECT * FROM decisions WHERE id = ? AND lane = ?").get(report.decision, lane.id);
@@ -297,6 +305,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     } else if (report.kind === "ended") {
       set.ended_at = at;
     }
+    if (dataChanged) set.data = JSON.stringify(data);
     const columns = Object.keys(set);
     q(`UPDATE lanes SET ${columns.map((column) => `${column} = ?`).join(", ")} WHERE id = ?`).run(...columns.map((column) => set[column]), lane.id);
     feed("event", lane.id, { seq: report.seq, kind: report.kind, at, report });
@@ -336,8 +345,6 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const lane = laneRow(laneId);
     if (!lane) return { ok: false, error: "unknown-lane", message: `No lane named ${laneId}.` };
     const key = `${laneId}|${kind}|${revision}|${attempt}`;
-    const existing = q("SELECT * FROM decisions WHERE key = ?").get(key);
-    if (existing) return { ok: true, repeat: true, decision: decisionOut(existing) };
     const open = json(lane.open_request, null);
     // A retry answers a recovery that needs the person: it binds to the lane's revision and the recovery attempt it follows.
     const recovery = json(lane.recovery, null);
@@ -348,6 +355,9 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       || (lane.revision != null && String(lane.revision) !== String(revision))) {
       return { ok: false, error: "stale", message: `Stale: the lane is waiting on ${binds ? `${binds.kind} for revision ${binds.revision}, attempt ${binds.attempt}` : "no decision"}, so nothing was sent.` };
     }
+    // The stale check comes first, so a late answer for a replaced revision is refused rather than returned as a repeat.
+    const existing = q("SELECT * FROM decisions WHERE key = ?").get(key);
+    if (existing) return { ok: true, repeat: true, decision: decisionOut(existing) };
     const id = randomUUID();
     const at = iso();
     q("INSERT INTO decisions (id, key, lane, kind, revision, attempt, answer, note, source, device, state, request_seq, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?, ?, ?)")
@@ -395,14 +405,22 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     return out;
   });
 
-  // What the collector observed in the session's history.
-  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage } = {}) => {
+  // What the collector observed in the session's history. A turn the history shows open again clears an earlier turn end, and a permission
+  // prompt waiting for an answer is kept until the history shows it answered.
+  const observe = tx((laneId, { turnSeen, turnEndedAt, lastMessage, permission } = {}) => {
     const lane = laneRow(laneId);
     if (!lane) return null;
-    const changed = (turnSeen && !lane.turn_seen) || (turnEndedAt && turnEndedAt !== lane.turn_ended_at && (!lane.last_event_at || turnEndedAt > lane.last_event_at));
+    const ended = turnEndedAt && (!lane.last_event_at || turnEndedAt > lane.last_event_at) ? turnEndedAt : null;
+    const nextEnded = turnEndedAt === undefined ? lane.turn_ended_at : ended ?? (turnEndedAt === null ? null : lane.turn_ended_at);
+    const data = json(lane.data, {});
+    const nextPermission = permission === undefined ? data.permission ?? null : permission;
+    const changed = (turnSeen && !lane.turn_seen) || (nextEnded ?? null) !== (lane.turn_ended_at ?? null)
+      || JSON.stringify(nextPermission ?? null) !== JSON.stringify(data.permission ?? null);
     if (!changed) return laneOut(lane);
-    q("UPDATE lanes SET turn_seen = MAX(turn_seen, ?), turn_ended_at = COALESCE(?, turn_ended_at), last_message = COALESCE(?, last_message) WHERE id = ?")
-      .run(turnSeen ? 1 : 0, turnEndedAt && (!lane.last_event_at || turnEndedAt > lane.last_event_at) ? turnEndedAt : null, lastMessage ?? null, laneId);
+    if (nextPermission) data.permission = nextPermission;
+    else delete data.permission;
+    q("UPDATE lanes SET turn_seen = MAX(turn_seen, ?), turn_ended_at = ?, last_message = COALESCE(?, last_message), data = ? WHERE id = ?")
+      .run(turnSeen ? 1 : 0, nextEnded ?? null, lastMessage ?? null, JSON.stringify(data), laneId);
     const out = laneOut(laneRow(laneId));
     feed("lane", laneId, out);
     return out;

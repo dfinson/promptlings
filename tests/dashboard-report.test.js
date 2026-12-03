@@ -78,6 +78,44 @@ test("resent and late, out-of-order events each appear once and in order, and no
   assert.deepEqual(store.phases("core").map((entry) => entry.phase), ["Specify", "Review spec", "Implement"]);
 });
 
+test("each recovery attempt stays listed after the next one is reported", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "core" });
+  store.report({ lane: "core", seq: 1, kind: "recovery", attempts: 1, what: "tests fail", fix: "fixed the import" });
+  store.report({ lane: "core", seq: 2, kind: "recovery", attempts: 2, what: "tests fail", fix: "pinned the version" });
+  store.report({ lane: "core", seq: 3, kind: "recovery", attempts: 3, what: "tests fail", fix: "reverted the change" });
+  const recovery = store.lane("core").recovery;
+  assert.equal(recovery.attempts, 3);
+  assert.equal(recovery.fix, "reverted the change");
+  assert.deepEqual(recovery.history.map((entry) => [entry.attempts, entry.fix]), [[1, "fixed the import"], [2, "pinned the version"]]);
+});
+
+test("the doing sentence a lane reports is kept on the lane", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "core", data: { kind: "implementation" } });
+  store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", doing: "Wiring the collector", testing: false });
+  const data = store.lane("core").data;
+  assert.equal(data.doing, "Wiring the collector");
+  assert.equal(data.testing, false);
+  assert.equal(data.kind, "implementation");
+  store.report({ lane: "core", seq: 2, kind: "subagent", agent: "Sparring Partner", what: "review" });
+  assert.equal(store.lane("core").data.doing, "Wiring the collector", "a report without doing keeps the last sentence");
+});
+
+test("a turn end the collector saw is cleared once the session's turn is open again, and a permission prompt is kept", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "core" });
+  store.observe("core", { turnSeen: true, turnEndedAt: "2026-11-20T10:00:00.000Z", lastMessage: "Calling a tool" });
+  assert.equal(store.lane("core").turnEndedAt, "2026-11-20T10:00:00.000Z");
+  store.observe("core", { turnSeen: true, turnEndedAt: null, lastMessage: "Calling a tool" });
+  assert.equal(store.lane("core").turnEndedAt, null);
+  const permission = { at: "2026-11-20T10:01:00.000Z", kind: "read", intention: "Read C:\\Users\\Public" };
+  store.observe("core", { turnSeen: true, turnEndedAt: null, permission });
+  assert.deepEqual(store.lane("core").data.permission, permission);
+  store.observe("core", { turnSeen: true, turnEndedAt: null, permission: null });
+  assert.equal(store.lane("core").data.permission ?? null, null);
+});
+
 test("changes are numbered for replay after a reconnect", (t) => {
   const seen = [];
   const store = temporary(t).open("f.db", { onChange: (change) => seen.push(change.id) });

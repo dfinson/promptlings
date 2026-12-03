@@ -140,21 +140,40 @@ function parseLines(lines) {
   return out;
 }
 
-// Copilot CLI: assistant.turn_start opens a turn; assistant.turn_end, session.idle or abort ends it.
-function copilotFacts(events) {
+// Copilot CLI: assistant.turn_start opens a turn. assistant.turn_end ends one model call, so it is a stop only when that call asked for no tool,
+// no background subagent is still working and no permission prompt is open. session.idle or abort ends the turn unless a subagent still works.
+// Events from inside a subagent carry an agentId or a parentToolCallId and say nothing about the lane's own turn.
+export function copilotFacts(events) {
   let turnSeen = false;
   let open = false;
   let endedAt = null;
   let lastMessage = null;
+  let askedForTool = false;
+  const subagents = new Set();
+  const permissions = new Map();
+  const ends = (event) => { open = false; endedAt = event.timestamp ?? endedAt; };
   for (const event of events) {
-    if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; }
-    else if (event.type === "assistant.turn_end" || event.type === "session.idle" || event.type === "abort") { if (open || turnSeen) { open = false; endedAt = event.timestamp ?? endedAt; } }
+    const data = event.data ?? {};
+    if (event.type === "subagent.started") { if (data.toolCallId) subagents.add(data.toolCallId); continue; }
+    if (event.type === "subagent.completed" || event.type === "subagent.failed") { subagents.delete(data.toolCallId); continue; }
+    if (event.agentId || data.parentToolCallId) continue;
+    if (event.type === "permission.requested") {
+      const request = data.permissionRequest ?? {};
+      permissions.set(data.requestId ?? request.toolCallId ?? String(permissions.size), { at: event.timestamp ?? null, kind: request.kind ?? null, intention: request.intention ?? null });
+    } else if (event.type === "permission.completed") permissions.delete(data.requestId);
+    else if (event.type === "assistant.turn_start") { turnSeen = true; open = true; endedAt = null; askedForTool = false; }
     else if (event.type === "assistant.message") {
-      const content = String(event.data?.content ?? "").trim();
+      const content = String(data.content ?? "").trim();
       if (content) lastMessage = content.slice(0, 600);
+      askedForTool = Array.isArray(data.toolRequests) && data.toolRequests.length > 0;
+    } else if (event.type === "assistant.turn_end") { if ((open || turnSeen) && !askedForTool && !subagents.size && !permissions.size) ends(event); }
+    else if (event.type === "session.idle" || event.type === "abort") {
+      if (event.type === "abort") permissions.clear();
+      if ((open || turnSeen) && !subagents.size) ends(event);
     }
   }
-  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage };
+  const permission = permissions.size ? [...permissions.values()].at(-1) : null;
+  return { turnSeen, turnEndedAt: open ? null : endedAt, lastMessage, permission };
 }
 
 const claudeText = (message) => (Array.isArray(message?.content) ? message.content.filter((part) => part?.type === "text").map((part) => part.text).join("\n") : typeof message?.content === "string" ? message.content : "").trim();

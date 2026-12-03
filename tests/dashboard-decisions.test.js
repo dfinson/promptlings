@@ -79,6 +79,17 @@ test("an approval of a superseded revision or another attempt is rejected as sta
   assert.equal(store.take("core"), null);
 });
 
+test("a second answer for a revision the lane has since replaced is stale, not a repeat of the first answer", (t) => {
+  const { store } = laneWaitingForApproval(t);
+  const revise = approve(store, { answer: "revise" });
+  assert.equal(revise.ok, true);
+  store.report({ ...request(3, "r8"), seq: 3 });
+  const late = approve(store, { answer: "approve" });
+  assert.equal(late.ok, false);
+  assert.equal(late.error, "stale");
+  assert.equal(store.decisions("core").length, 1);
+});
+
 test("only the PC page or a paired phone records a decision, and the source is kept", (t) => {
   const { store } = laneWaitingForApproval(t);
   assert.equal(approve(store, { source: "lane" }).error, "unauthorized");

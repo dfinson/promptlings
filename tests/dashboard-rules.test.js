@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { detectHarness, launchCommand, classify, laneStage, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
+import { copilotFacts } from "../dashboard/collector.mjs";
 
 const MIN = 60 * 1000;
 const now = Date.parse("2026-11-20T10:00:00Z");
@@ -111,6 +112,63 @@ test("a turn that ended without a wait or request reads Stopped without saying w
   assert.deepEqual([stopped.word, stopped.stoppedWithoutReason, stopped.lastMessage], ["Needs judgment", true, "Done for now."]);
   assert.equal(classify(lane({ turnEndedAt: ago(30 * 1000), waiting: true }), now).word, "Moving");
   assert.equal(classify(lane({ turnEndedAt: ago(30 * 1000), lastAskAt: ago(10 * 1000) }), now).word, "Moving");
+});
+
+test("a lane held at a permission prompt reads Needs approval in the Inbox, not Stopped without saying why", () => {
+  const permission = { at: ago(20 * 1000), kind: "shell", intention: "Run the dashboard tests" };
+  const held = classify(lane({ turnEndedAt: ago(30 * 1000), data: { permission } }), now);
+  assert.deepEqual([held.word, held.category, held.inbox, held.stoppedWithoutReason ?? false], ["Needs approval", "authorization", true, false]);
+  assert.deepEqual(held.permission, permission);
+  assert.equal(classify(lane({ data: { permission }, waiting: true }), now).word, "Moving");
+});
+
+// ---------- session history: when a Copilot turn really stopped ----------
+
+const ev = (type, at, data = {}, extra = {}) => ({ type, timestamp: ago(at), data, ...extra });
+
+test("a turn end between model calls, while a tool runs, is not a stop", () => {
+  const facts = copilotFacts([
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Running the tests", toolRequests: [{ toolCallId: "t1", name: "powershell" }] }),
+    ev("assistant.turn_end", 58_000),
+  ]);
+  assert.deepEqual([facts.turnSeen, facts.turnEndedAt, facts.lastMessage], [true, null, "Running the tests"]);
+});
+
+test("a turn end while a background subagent is still working is not a stop, and its own turn ends are ignored", () => {
+  const facts = copilotFacts([
+    ev("assistant.turn_start", 60_000),
+    ev("subagent.started", 59_000, { toolCallId: "s1", agentName: "spec-master" }, { agentId: "a1" }),
+    ev("assistant.message", 58_000, { content: "Waiting for the review" }),
+    ev("assistant.turn_end", 57_000),
+    ev("assistant.message", 56_000, { content: "subagent words" }, { agentId: "a1" }),
+    ev("assistant.turn_end", 55_000, {}, { agentId: "a1" }),
+  ]);
+  assert.deepEqual([facts.turnEndedAt, facts.lastMessage], [null, "Waiting for the review"]);
+  const done = copilotFacts([
+    ev("assistant.turn_start", 60_000),
+    ev("subagent.started", 59_000, { toolCallId: "s1" }, { agentId: "a1" }),
+    ev("subagent.completed", 58_000, { toolCallId: "s1" }, { agentId: "a1" }),
+    ev("assistant.message", 57_000, { content: "All done" }),
+    ev("assistant.turn_end", 56_000),
+  ]);
+  assert.equal(done.turnEndedAt, ago(56_000));
+});
+
+test("a final answer with no tool request is a stop, and the next turn clears it", () => {
+  const stop = [ev("assistant.turn_start", 60_000), ev("assistant.message", 59_000, { content: "I stopped." }), ev("assistant.turn_end", 58_000)];
+  assert.equal(copilotFacts(stop).turnEndedAt, ago(58_000));
+  assert.equal(copilotFacts([...stop, ev("assistant.turn_start", 10_000)]).turnEndedAt, null);
+});
+
+test("a permission prompt still waiting for an answer is reported, and cleared once answered", () => {
+  const asked = [
+    ev("assistant.turn_start", 60_000),
+    ev("assistant.message", 59_000, { content: "Reading the folder", toolRequests: [{ toolCallId: "t1" }] }),
+    ev("permission.requested", 58_000, { requestId: "p1", permissionRequest: { kind: "read", toolCallId: "t1", intention: "Read the user folder", path: "C:\\Users" } }),
+  ];
+  assert.deepEqual(copilotFacts(asked).permission, { at: ago(58_000), kind: "read", intention: "Read the user folder" });
+  assert.equal(copilotFacts([...asked, ev("permission.completed", 50_000, { requestId: "p1", result: { kind: "approved" } })]).permission, null);
 });
 
 test("a lane that depends on an unmerged lane is Queued naming it, and moves once it merges", () => {
