@@ -457,7 +457,7 @@ export function githubClient({ host = "github.com", owner, name }) {
     const wanted = unique([...nodes(data.search).map((node) => node.number), ...numbers.map(Number).filter(Number.isInteger)]);
     const out = [];
     for (const group of chunk(wanted, 20)) {
-      const body = group.map((number) => `i${number}: issue(number: ${number}) { number title url state stateReason updatedAt issueType { name }
+      const body = group.map((number) => `i${number}: issue(number: ${number}) { number title url state stateReason updatedAt issueType { name } parent { number title }
         assignees(first: 3) { nodes { login name } } labels(first: 10) { nodes { name } } milestone { title dueOn } }`).join("\n");
       const reply = await graphql(`query($o:String!,$n:String!){ repository(owner:$o,name:$n){ ${body} } }`, { o: owner, n: name });
       for (const number of group) if (reply.repository?.[`i${number}`]) out.push(reply.repository[`i${number}`]);

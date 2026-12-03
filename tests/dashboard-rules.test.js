@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { detectHarness, launchCommand, classify, laneStage, mergedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
-import { copilotFacts } from "../dashboard/collector.mjs";
+import { copilotFacts, issueToWorkItem } from "../dashboard/collector.mjs";
 
 const MIN = 60 * 1000;
 const now = Date.parse("2026-11-20T10:00:00Z");
@@ -265,4 +265,11 @@ test("a wait with nothing to hand over returns empty before its limit so the lan
   const [status, body] = await again;
   assert.equal(status, 200);
   assert.deepEqual([body.decision.answer, body.decision.state], ["approve", "dispatched"]);
+});
+
+test("a GitHub issue carries its parent so the Board can group lanes by it", () => {
+  const child = issueToWorkItem({ number: 1, title: "Add", url: "u", state: "OPEN", parent: { number: 5, title: "Arithmetic helpers" } }, "me");
+  assert.equal(child.parent, "5");
+  assert.equal(child.parentTitle, "Arithmetic helpers");
+  assert.equal(issueToWorkItem({ number: 2, title: "Top", url: "u", state: "OPEN", parent: null }, "me").parent, undefined);
 });

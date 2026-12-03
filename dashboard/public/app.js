@@ -1585,27 +1585,33 @@
   const startOrder = (a, b) => (parse(a.startedAt) ?? 0) - (parse(b.startedAt) ?? 0) || str(a.id).localeCompare(str(b.id));
   const phaseIndex = (p) => { const i = PHASES.indexOf(str(p)); return i < 0 ? 0 : i; };
   const columnOf = (l) => (PHASES.includes(str(l.phase)) ? str(l.phase) : obj(l.attention)?.category === "done" ? "Done" : "Specify");
-  const TRACKERS = { github: "GitHub", "azure-devops": "Azure DevOps", ado: "Azure DevOps", jira: "Jira" };
+  const TRACKERS = { github: "GitHub", "github-issues": "GitHub issues", "github-projects": "GitHub project", "azure-devops": "Azure DevOps", ado: "Azure DevOps", jira: "Jira" };
   function trackerName(repo) {
     const t = obj(V(repo).config?.tracker) || {};
-    const project = str(t.project);
-    if (!project) return "No project";
+    const project = str(t.title) || str(t.project);
     const kind = TRACKERS[str(t.provider) || str(t.kind)] || "";
+    if (!project) return kind || "No project";
     return kind ? `${kind}, ${project}` : project;
   }
   function laneGroup(l, by) {
     if (by === "repo") return l.repo ? (entry(l.repo) ? nameOf(entry(l.repo)) : l.repo) : "No repository";
     const items = itemsOf(l);
-    if (!items.length) return "No work item";
-    if (by === "project") return l.repo ? trackerName(l.repo) : "No project";
     if (by === "parent") {
+      // The tracker's own parent wins; a lane's reported parent covers trackers the dashboard cannot read.
       for (const it of items) {
         const w = l.repo ? index(l.repo).items.get(idOf(it)) : null;
         const p = str(w?.parent) || str(it.parent);
         if (p) { const t = str(w?.parentTitle) || str(it.parentTitle); return t ? `${p} ${t}` : p; }
       }
-      return "No parent work item";
+      const reported = str(obj(l.data)?.parent).replace(/^#/, "");
+      if (reported) {
+        const w = l.repo ? index(l.repo).items.get(reported) : null;
+        return w && str(w.title) ? `${reported} ${str(w.title)}` : reported;
+      }
+      return items.length ? "No parent work item" : "No work item";
     }
+    if (!items.length) return "No work item";
+    if (by === "project") return l.repo ? trackerName(l.repo) : "No project";
     return "";
   }
   // Where a lane went back: each phase report that lands before the phase it came from.

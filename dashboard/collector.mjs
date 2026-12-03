@@ -268,7 +268,7 @@ function readLanes(file) {
 
 // ---------- tracker shapes for GitHub issues ----------
 
-function issueToWorkItem(issue, me) {
+export function issueToWorkItem(issue, me) {
   const assignee = issue.assignees?.nodes?.[0];
   const closed = issue.state === "CLOSED";
   return {
@@ -284,6 +284,8 @@ function issueToWorkItem(issue, me) {
     mine: Boolean(me && issue.assignees?.nodes?.some((entry) => entry.login.toLowerCase() === me.toLowerCase())),
     iteration: issue.milestone?.title,
     tags: (issue.labels?.nodes ?? []).map((label) => label.name),
+    parent: issue.parent?.number ? String(issue.parent.number) : undefined,
+    parentTitle: issue.parent?.title,
     changedAt: issue.updatedAt,
     links: [],
     read: iso(),
@@ -606,7 +608,7 @@ export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs
     const { codeHost, tracker, deploys, team, origin } = config;
     return {
       codeHost: codeHost ? { provider: codeHost.provider, host: codeHost.host, owner: codeHost.owner, name: codeHost.name, main: codeHost.main, requiredApprovals: codeHost.requiredApprovals } : null,
-      tracker: tracker ? { provider: tracker.provider, org: tracker.org, project: tracker.project, team: tracker.team, areaPath: tracker.areaPath } : null,
+      tracker: tracker ? { provider: tracker.provider, org: tracker.org, project: tracker.project, title: tracker.title, team: tracker.team, areaPath: tracker.areaPath } : null,
       trackerOff: Boolean(config.trackerOff),
       deploys: { environments: (deploys?.environments ?? []).map((environment) => ({ name: environment.name, workflows: environment.workflows, job: environment.job, url: environment.url })) },
       team: { name: team?.name, members: (team?.members ?? []).map((member) => ({ name: member.name, login: member.login, email: member.email })) },
