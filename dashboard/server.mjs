@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
 import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { createSpend } from "./cost.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -132,6 +133,22 @@ const collector = createCollector({
       numbers: lanes.map((lane) => prOf(lane.data?.pr)?.number).filter(Boolean),
     };
   },
+});
+// Spend reads CodeBurn only when asked and keeps no cost store of its own. A delivery counts once the lane's change
+// merged and is verified, so each lane carries those flags and the merge time from its record.
+const spend = createSpend({
+  spendContext: () => {
+    const context = store.spendContext();
+    const records = new Map(store.lanes().map((lane) => [lane.id, lane.data ?? {}]));
+    return {
+      ...context,
+      lanes: context.lanes.map((lane) => {
+        const data = records.get(lane.id) ?? {};
+        return { ...lane, merged: Boolean(data.merged), verified: Boolean(data.verified), mergedAt: data.mergedPr?.mergedAt ?? null };
+      }),
+    };
+  },
+  log,
 });
 
 function readStatus(name) {
@@ -1014,6 +1031,12 @@ async function pageRoute(path, request, response, target) {
   if (path === "/api/phone") {
     const result = await phoneSetup("status", null);
     send(response, result.status, result.body);
+    return;
+  }
+  if (path === "/api/spend") {
+    // CodeBurn runs only when Spend opens or on its Refresh; the card and footer read the last result.
+    if (target.searchParams.get("read") === "1") spend.read();
+    send(response, 200, spend.snapshot());
     return;
   }
   if (path === "/api/lane") {

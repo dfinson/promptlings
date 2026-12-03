@@ -231,6 +231,18 @@ tr.row-me > td:first-child { box-shadow: inset 3px 0 0 var(--fm-blue, var(--tblr
 .lane-activity summary { cursor: pointer; color: var(--tblr-secondary); }
 .cost-slot { font-variant-numeric: tabular-nums; }
 
+/* Spend: four figures, then one per-day chart for each currency, never stacked together. Bar heights are set from script. */
+.spend-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.spend-fig { padding: .6rem .75rem; border: 1px solid var(--tblr-border-color); border-radius: 8px; background: var(--fm-panel-2, var(--tblr-bg-surface-secondary)); }
+.spend-val { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.spend-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-bottom: .75rem; }
+.spend-chart { display: flex; align-items: stretch; gap: 2px; height: 7rem; }
+.spend-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.spend-track { flex: 1 1 auto; display: flex; align-items: flex-end; border-bottom: 1px solid var(--tblr-border-color); }
+.spend-bar { display: block; width: 100%; background: var(--fm-blue, var(--tblr-link-color)); border-radius: 2px 2px 0 0; }
+.spend-bar.est { background: repeating-linear-gradient(45deg, var(--fm-blue, var(--tblr-link-color)) 0 3px, transparent 3px 6px); border: 1px solid var(--fm-blue, var(--tblr-link-color)); border-bottom: 0; }
+.spend-day { display: flex; justify-content: center; font-size: .65rem; line-height: 1.4; color: var(--tblr-secondary); white-space: nowrap; }
+
 /* Lifecycle: one bar per lane through the phases. A glyph and border carry each state, color only reinforces. */
 .life-row { display: flex; flex-direction: column; gap: .25rem; }
 .life-bar { display: flex; flex-wrap: wrap; gap: 2px; margin: .25rem 0; padding: 0; list-style: none; }
@@ -271,6 +283,8 @@ tr.row-me > td:first-child { box-shadow: inset 3px 0 0 var(--fm-blue, var(--tblr
   .phase-board { grid-template-columns: 1fr; }
   .card-src, .card-strip, .sel-bar, .dense-row { padding-left: .6rem; padding-right: .6rem; }
   .spec-frame { height: 60vh; }
+  .spend-figs, .spend-charts { grid-template-columns: 1fr; }
+  .spend-val { font-size: 1.1rem; }
 }
 
 /* Keyboard focus. */
