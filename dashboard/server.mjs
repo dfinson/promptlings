@@ -317,7 +317,7 @@ function lanesView(now = Date.now()) {
       moves: moves.filter((move) => move.lane === lane.id),
       activity: activityOf(lane, events),
       recentEvents: events.slice(-30),
-      reviewRequest: facts.phase === "PR open" && !facts.merged ? reviewRequestFor(facts) : null,
+      reviewRequest: !facts.merged && (facts.phase === "PR open" || ((facts.phase === "Done" || facts.completedAt) && prOf(facts.data?.pr))) ? reviewRequestFor(facts) : null,
     };
   });
 }
@@ -325,18 +325,22 @@ function lanesView(now = Date.now()) {
 // A lane with an open pull request offers a review request to the colleague the lane named, or else a team member who has not reviewed it yet.
 function reviewRequestFor(lane) {
   const data = lane.data ?? {};
-  const pr = data.pr && typeof data.pr === "object" ? data.pr : { number: data.pr, url: data.prUrl };
+  const pr = { ...(prOf(data.pr) ?? prOf(data.prUrl) ?? {}) };
   let colleague = typeof data.reviewer === "string" ? data.reviewer : null;
-  if (!colleague && lane.repo) {
+  if (lane.repo) {
     const view = collector.get(lane.repo) ?? {};
-    const record = (view.changeRequests ?? []).find((cr) => pr.number !== undefined && String(cr.number) === String(pr.number));
-    const me = String(view.me ?? "").toLowerCase();
-    const done = new Set([...(record?.approvers ?? []), ...(record?.changers ?? [])].map((login) => String(login).toLowerCase()));
-    const member = (view.config?.team?.members ?? []).find((m) => m?.login && String(m.login).toLowerCase() !== me && !done.has(String(m.login).toLowerCase()));
-    colleague = member ? member.name || member.login : null;
+    const branch = typeof data.branch === "string" ? data.branch : null;
+    const record = (view.changeRequests ?? []).find((cr) => (pr.number ? String(cr.number) === String(pr.number) : branch && cr.head === branch));
     if (!pr.url && record?.url) pr.url = record.url;
+    if (!pr.number && record?.number) pr.number = record.number;
+    if (!colleague) {
+      const me = String(view.me ?? "").toLowerCase();
+      const done = new Set([...(record?.approvers ?? []), ...(record?.changers ?? [])].map((login) => String(login).toLowerCase()));
+      const member = (view.config?.team?.members ?? []).find((m) => m?.login && String(m.login).toLowerCase() !== me && !done.has(String(m.login).toLowerCase()));
+      colleague = member ? member.name || member.login : null;
+    }
   }
-  const text = reviewRequest({ colleague, title: pr.number !== undefined && pr.number !== null ? `PR #${pr.number}, ${lane.title}` : lane.title, url: pr.url, summary: typeof data.summary === "string" ? data.summary : null });
+  const text = reviewRequest({ colleague, title: pr.number ? `PR #${pr.number}, ${lane.title}` : lane.title, url: pr.url, summary: typeof data.summary === "string" ? data.summary : null });
   return text ? { colleague, text } : null;
 }
 

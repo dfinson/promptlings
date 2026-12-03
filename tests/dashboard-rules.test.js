@@ -334,6 +334,34 @@ test("a wait with nothing to hand over returns empty before its limit so the lan
   assert.deepEqual([body.decision.answer, body.decision.state], ["approve", "dispatched"]);
 });
 
+async function startDashboard(t) {
+  const home = mkdtempSync(join(tmpdir(), "foreman-rules-"));
+  const port = await freePort();
+  const server = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/server.mjs", import.meta.url)), "--port", String(port)], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: "ignore" });
+  t.after(async () => { server.kill(); await sleep(500); rmSync(home, { recursive: true, force: true }); });
+  let info;
+  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = JSON.parse(readFileSync(join(home, ".promptlings", "foreman", "dashboard.json"), "utf8")); } catch {} }
+  assert.ok(info, "the dashboard wrote its info file");
+  const base = `http://127.0.0.1:${port}`;
+  const key = new URL(info.page).hash.slice(5);
+  const lane = (path, body) => fetch(`${base}/lane/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-lane-key": info.laneKey }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.json()]);
+  const page = () => fetch(`${base}/api/state`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
+  const agenda = () => fetch(`${base}/lane/state?lane=foreman`, { headers: { "x-foreman-lane-key": info.laneKey } }).then((r) => r.json()).then((body) => body.agenda);
+  return { lane, page, agenda };
+}
+
+test("a lane that reports completed with its pull request open offers a review request with the pull request link", { timeout: 30000 }, async (t) => {
+  const { lane, page } = await startDashboard(t);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "multiply", title: "Multiply", harness: "copilot-cli", sessionId } }))[0], 200);
+  assert.equal((await lane("report", { lane: "multiply", seq: 1, kind: "phase", phase: "PR open", branch: "factory/multiply", pr: 14, reviewer: "Dana Levi" }))[0], 200);
+  assert.equal((await lane("report", { lane: "multiply", seq: 2, kind: "phase", phase: "Done", pr: "https://github.com/o/r/pull/14" }))[0], 200);
+  assert.equal((await lane("report", { lane: "multiply", seq: 3, kind: "completion" }))[0], 200);
+  const view = (await page()).lanes.find((entry) => entry.id === "multiply");
+  assert.ok(view.reviewRequest, "a finished lane with an unmerged pull request still offers Copy review request");
+  assert.equal(view.reviewRequest.colleague, "Dana Levi");
+  assert.match(view.reviewRequest.text, /^Hi Dana, could you review "PR #14, Multiply"\? https:\/\/github\.com\/o\/r\/pull\/14$/);
+});
+
 test("a GitHub issue carries its parent so the Board can group lanes by it", () => {
   const child = issueToWorkItem({ number: 1, title: "Add", url: "u", state: "OPEN", parent: { number: 5, title: "Arithmetic helpers" } }, "me");
   assert.equal(child.parent, "5");

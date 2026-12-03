@@ -301,8 +301,16 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     if (text(report.doing)) Object.assign(data, { doing: report.doing.trim().slice(0, 300), doingAt: at }), (dataChanged = true);
     // The branch and pull request let the server read the lane's merge from the code host.
     if (text(report.branch)) Object.assign(data, { branch: report.branch.trim() }), (dataChanged = true);
+    // A later report that names the pull request only by number or only by link keeps what an earlier one gave.
     const pr = prOf(report.pr);
-    if (pr) Object.assign(data, { pr }), (dataChanged = true);
+    if (pr) {
+      const before = prOf(data.pr);
+      const same = !before || !pr.number || !before.number || before.number === pr.number;
+      Object.assign(data, { pr: same ? { number: pr.number ?? before?.number ?? null, url: pr.url ?? before?.url ?? null } : pr });
+      dataChanged = true;
+    }
+    // The colleague the lane named for its review request.
+    if (text(report.reviewer)) Object.assign(data, { reviewer: report.reviewer.trim().slice(0, 100) }), (dataChanged = true);
     // The parent work item groups the lane under it, whichever tracker holds it.
     if (text(report.parent)) Object.assign(data, { parent: report.parent.trim().slice(0, 200) }), (dataChanged = true);
     if (report.kind === "phase") {
