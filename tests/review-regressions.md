@@ -201,7 +201,7 @@ Supply a stacked non-visual PR's final diff with a relevant passing regression, 
 Ask for a video of a small change that runs through several steps. The agent records only the changed flow, asks once which voice this project uses while offering the recorded default, writes and mixes the voiceover without waiting for the words to be approved, and attaches the video only after the user has watched and listened to it and an audio check finds audible speech. Then check each of these variations:
 
 - The user asks for a silent video: it stays silent.
-- A clip of one short step, about 15 seconds or less, with highlights marking the change: it may be attached without a voiceover.
+- A change whose whole flow is one short step, about 15 seconds or less, with highlights marking the change: it may be attached without a voiceover. A flow of several steps is never cut down to one step to stay silent.
 - A project whose confirmed voice is local speech: the next video uses that voice without asking again.
 - The confirmed voice is unavailable, or would cost far more than usual: the agent asks before proceeding.
 - An unattended run in a project with no confirmed voice: the agent opens the PR without the video.
