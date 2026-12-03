@@ -172,7 +172,19 @@ const wakes = (record) => !shareOnly || record.channel === 'share' || record.cha
 async function atomicWrite(file, value) {
 	const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
 	await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`);
-	await rename(temporary, file);
+	// On Windows a rename over a file another process is reading fails briefly with a sharing error.
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			await rename(temporary, file);
+			return;
+		} catch (error) {
+			if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= READ_ATTEMPTS * 2) {
+				await rm(temporary, { force: true });
+				throw error;
+			}
+			await sleep(50 * attempt);
+		}
+	}
 }
 
 // Reads JSON, retrying briefly because share requests are written in place and can be caught half written.
@@ -429,6 +441,9 @@ async function wait() {
 				await leave(0, true);
 			}
 			noteServer(await ensureServer());
+		} catch (error) {
+			// One failed beat must not end the wait; the next beat tries again.
+			process.stderr.write(`review-watcher: beat failed: ${error.message}\n`);
 		} finally {
 			beating = false;
 		}
