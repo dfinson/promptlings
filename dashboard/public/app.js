@@ -683,7 +683,8 @@
   const deferredUntil = (i) => parse(i.deferredUntil);
   const isDeferred = (i) => (deferredUntil(i) ?? 0) > Date.now();
   const inboxItems = (scope = S.view, deferred = false) => arr(S.data?.inbox).filter((i) => inScope(i.repo, scope) && isDeferred(i) === deferred);
-  const scopeNeeds = (scope) => inboxItems(scope).length + (scope === "all" ? entries().reduce((n, e) => n + (e.status === "ok" ? needsCount(e.key) : 0), 0) : entry(scope)?.status === "ok" ? needsCount(scope) : 0);
+  // The scope picker counts lanes only, by the same rule as the headline and the Inbox; code-host work has its own tiles.
+  const scopeNeeds = (scope) => laneCounts(reposFor(scope), scope).need;
 
   // Header, sidebar and summary.
   const greeting = () => { const hr = new Date().getHours(); return hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"; };
@@ -715,7 +716,7 @@
       const n = scopeNeeds(S.view || "all");
       setStatus($("scope-needs"), "small text-secondary mt-1", [n ? `${plural(n, "thing needs", "things need")} you here` : "Nothing needs you here"]);
     }
-    const inboxN = inboxItems("all").length;
+    const inboxN = scopeNeeds("all");
     $("menu-count").textContent = inboxN ? String(inboxN) : "";
     $("menu-count").hidden = !inboxN;
     $("menu-toggle").setAttribute("aria-label", inboxN ? `Menu, ${plural(inboxN, "item", "items")} in the Inbox` : "Menu");
@@ -731,7 +732,7 @@
       pre.textContent = `${greeting()} \u00b7 ${!S.view || S.view === "all" ? "All repositories" : nameOf(e)}`;
       head.textContent = `${decisions ? `${plural(decisions, "decision needs", "decisions need")} you` : "No decisions need you"}, ${plural(moving, "lane", "lanes")} moving on their own`;
     }
-    const total = S.data && !S.locked ? inboxItems().length : 0;
+    const total = S.data && !S.locked ? laneCounts().need : 0;
     document.title = total ? `(${total}) Foreman` : "Foreman";
 
     const fresh = $("freshness");
@@ -794,20 +795,27 @@
     b.setAttribute("aria-label", `Switch to the ${next} theme`);
   }
 
-  const fileRepos = () => S.locked || !S.data ? [] : S.view === "all" || !S.view ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(S.view) ? [S.view] : [];
-  // Lanes that need you and lanes moving, counted once for the headline, the tiles and the Inbox alike.
-  // The lane store counts first; a status-file lane counts only when the store does not hold it.
-  function laneCounts(repos = fileRepos()) {
+  const reposFor = (scope) => S.locked || !S.data ? [] : scope === "all" || !scope ? entries().filter((e) => e.status === "ok").map((e) => e.key) : fileOf(scope) ? [scope] : [];
+  const fileRepos = () => reposFor(S.view);
+  // Status-file needs for lanes the store does not hold; the Inbox lists them and every count includes them.
+  function fileNeeds(repos) {
     const held = new Set(arr(S.data?.lanes).map((l) => l.id));
-    const items = inboxItems();
-    let need = items.length, red = items.some((i) => i.escalated);
-    let moving = storeLanes().filter((l) => l.attention?.category === "moving").length;
+    const out = [];
+    for (const repo of repos) for (const item of needs(fileOf(repo))) if (!held.has(item.lane)) out.push({ repo, item });
+    return out;
+  }
+  // Lanes that need you and lanes moving, counted once for the scope picker, the headline, the tiles, the badges and the Inbox alike.
+  // The lane store counts first; a status-file lane counts only when the store does not hold it.
+  function laneCounts(repos = fileRepos(), scope = S.view) {
+    const held = new Set(arr(S.data?.lanes).map((l) => l.id));
+    const items = inboxItems(scope);
+    const own = fileNeeds(repos);
+    const need = items.length + own.length;
+    const red = items.some((i) => i.escalated) || own.some((x) => RED.has(x.item.kind));
+    let moving = storeLanes(scope).filter((l) => l.attention?.category === "moving").length;
     for (const repo of repos) {
       const f = fileOf(repo);
       if (!f) continue;
-      const own = needs(f).filter((i) => !held.has(i.lane));
-      need += own.length;
-      if (own.some((i) => RED.has(i.kind))) red = true;
       moving += arr(f.lanes).filter((l) => !held.has(l.id) && l.state !== "done" && low(activityOf(repo, l)?.state) === "busy").length;
     }
     return { need, moving, red };
@@ -1824,12 +1832,15 @@
   function viewInbox() {
     const items = inboxItems();
     const deferred = inboxItems(S.view, true);
+    // Lanes only Foreman's status file knows about count toward "need you", so the Inbox lists them too.
+    const own = sortNeeds(fileNeeds(fileRepos()));
     const out = INBOX_GROUPS.map(([k, title]) => {
       const rows = items.filter((i) => i.category === k).sort((a, b) => (parse(a.at) ?? 0) - (parse(b.at) ?? 0));
       return section(`inbox:${k}`, title, rows.length, null, rows.length ? list(rows.map(inboxCard)) : empty("Nothing here."));
     });
+    if (own.length) out.push(section("inbox:file", "From Foreman's status file", own.length, null, list(own.map((x) => needItem(x.repo, fileOf(x.repo), x.item, S.view === "all" || !S.view)))));
     if (deferred.length) out.push(section("inbox:deferred", "Deferred", deferred.length, null, list(deferred.map(inboxCard))));
-    if (!items.length) out.unshift(h("p", { class: "text-secondary mb-0" }, "Nothing needs you. Lanes keep moving on their own and reach you here only for a judgment call, an authorization or something outside their session."));
+    if (!items.length && !own.length) out.unshift(h("p", { class: "text-secondary mb-0" }, "Nothing needs you. Lanes keep moving on their own and reach you here only for a judgment call, an authorization or something outside their session."));
     return out;
   }
 
@@ -1986,7 +1997,7 @@
   function pageBadge(k) {
     const repo = S.view;
     if (k === "board") { const n = storeLanes().filter((l) => obj(l.attention)?.category !== "done").length; return n ? [String(n), "bg-secondary-lt", "active lanes"] : null; }
-    if (k === "inbox") { const n = inboxItems().length; return n ? [String(n), "bg-red text-red-fg", "need you"] : null; }
+    if (k === "inbox") { const n = laneCounts().need; return n ? [String(n), "bg-red text-red-fg", "need you"] : null; }
     if (k === "focus") { const n = repo ? needsCount(repo) : 0; return n ? [String(n), "bg-blue text-blue-fg", "waiting"] : null; }
     if (!repo || repo === "all" || !fileOf(repo)) return null;
     const v = V(repo);
