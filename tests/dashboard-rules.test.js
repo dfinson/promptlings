@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { detectHarness, launchCommand, classify, laneStage, mergedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
+import { detectHarness, launchCommand, classify, laneStage, mergedPr, verifiedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
 import { copilotFacts, issueToWorkItem, tailLines } from "../dashboard/collector.mjs";
 
 const MIN = 60 * 1000;
@@ -372,6 +372,20 @@ test("a pull request merged on the lane's branch before the lane started is not 
   const own = { ...earlier, number: 17, url: "https://github.com/o/r/pull/17", createdAt: "2026-11-20T08:10:00Z", mergedAt: "2026-11-20T08:30:00Z" };
   assert.equal(mergedPr({ branch: "factory/multiply-docs" }, [earlier, own], startedAt)?.number, 17);
   assert.equal(mergedPr({ branch: "factory/multiply-docs" }, [{ ...own, createdAt: undefined }], startedAt), null, "a branch match needs the pull request's creation time");
+});
+
+test("the code host showing the lane's own open pull request verifies the lane without merging it, and a closed one does not", () => {
+  const startedAt = "2026-12-03T12:50:45Z";
+  const open = { number: 39, url: "https://github.com/o/r/pull/39", head: "r7sa-multiply-31", state: "open", createdAt: "2026-12-03T14:18:40Z" };
+  assert.equal(verifiedPr({ pr: { number: 39, url: open.url } }, [open], startedAt)?.number, 39);
+  assert.equal(verifiedPr({ pr: 39 }, [open])?.number, 39);
+  assert.equal(verifiedPr({ prUrl: open.url }, [open])?.number, 39);
+  assert.equal(verifiedPr({ branch: "r7sa-multiply-31" }, [open], startedAt)?.number, 39, "a branch match opened after the lane started counts");
+  assert.equal(mergedPr({ pr: 39, branch: "r7sa-multiply-31" }, [open], startedAt), null, "an open pull request is still not a merge");
+  assert.equal(verifiedPr({ pr: 39 }, [{ ...open, state: "closed" }], startedAt), null, "a pull request closed without merging does not verify");
+  assert.equal(verifiedPr({ branch: "r7sa-multiply-31" }, [{ ...open, createdAt: "2026-12-03T12:00:00Z" }], startedAt), null, "an earlier pull request on the branch is not the lane's");
+  assert.equal(verifiedPr({ pr: 39 }, [{ ...open, state: "merged" }], startedAt)?.number, 39, "a merged pull request verifies too");
+  assert.equal(verifiedPr({}, [open], startedAt), null);
 });
 
 // ---------- the tracker ----------

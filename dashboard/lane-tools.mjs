@@ -193,7 +193,7 @@ const TOOLS = [
         phase: { type: "string", description: "For a phase report: Specify, Review spec, Implement, Spar, PR open or Done." },
         doing: { type: "string", description: "Optional. One short line on what the lane is doing now." },
         branch: { type: "string", description: "Optional. The lane's branch; report it once the branch exists." },
-        pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane merged and verified once the code host shows it merged." },
+        pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane verified once the code host shows it open, and merged once it merges." },
         parent: { type: "string", description: "Optional. The parent work item, for grouping by parent." },
         specNote: { type: "string", description: "Optional, for a specification approval: the review's state in one short phrase, such as 3 comments, all answered, review passed." },
         seq: { type: "integer", description: "Optional. Leave it out and the lane tools number the report." },

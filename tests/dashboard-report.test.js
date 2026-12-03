@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore, validateReport, INBOX_FIELDS } from "../dashboard/store.mjs";
+import { openStore, validateReport, laneStage, INBOX_FIELDS } from "../dashboard/store.mjs";
 
 // Every store a test opens is closed before its folder is removed, which Windows requires.
 function temporary(t) {
@@ -145,6 +145,19 @@ test("the pull request and branch a lane reports are kept on the lane, so its me
   store.markMerged("core", { number: 7, url: "https://github.com/o/r/pull/7", mergedAt: "2026-11-20T10:00:00Z" });
   const merged = store.lane("core").data;
   assert.deepEqual([merged.merged, merged.verified, merged.mergedPr.number, merged.branch], [true, true, 7, "foreman-core"]);
+});
+
+test("the lane's open pull request on the code host marks it verified but not merged, and the merge later marks it merged", (t) => {
+  const store = temporary(t).open("f.db");
+  store.registerLane({ id: "multiply" });
+  store.report({ lane: "multiply", seq: 1, kind: "phase", phase: "PR open", pr: 39 });
+  store.markVerified("multiply", { number: 39, url: "https://github.com/o/r/pull/39" });
+  const verified = store.lane("multiply").data;
+  assert.deepEqual([verified.verified, Boolean(verified.merged), verified.verifiedPr.number], [true, false, 39]);
+  assert.notEqual(laneStage({ ...store.lane("multiply"), merged: false, verified: true, phase: "PR open" }), "Accepting", "verified alone never reaches Accepting");
+  store.markMerged("multiply", { number: 39, url: "https://github.com/o/r/pull/39", mergedAt: "2026-12-03T15:00:00Z" });
+  const merged = store.lane("multiply").data;
+  assert.deepEqual([merged.merged, merged.verified, merged.mergedPr.number], [true, true, 39]);
 });
 
 test("a turn end the collector saw is cleared once the session's turn is open again, and a permission prompt is kept", (t) => {

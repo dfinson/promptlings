@@ -154,24 +154,34 @@ export function prOf(value) {
   return Number.isInteger(number) && number > 0 ? { number, url } : url ? { number: null, url } : null;
 }
 
-// The merged pull request that delivered a lane, matched by number, link or branch; open and closed ones do not count.
+// The lane's own pull request in one of the given states, matched by number, link or branch.
 // A branch outlives its lanes, so a branch alone counts only for a pull request opened at or after the lane started.
-export function mergedPr(data, prs, startedAt) {
+function ownPr(data, prs, startedAt, states) {
   const pr = prOf(data?.pr) ?? prOf(data?.prUrl);
   const branch = typeof data?.branch === "string" ? data.branch.trim() : "";
   const since = startedAt ? Date.parse(startedAt) : NaN;
   for (const candidate of prs ?? []) {
-    if (!candidate || candidate.state !== "merged") continue;
+    if (!candidate || !states.includes(candidate.state)) continue;
     if (pr?.number && Number(candidate.number) === pr.number) return candidate;
     if (pr?.url && candidate.url === pr.url) return candidate;
   }
   if (!branch || !Number.isFinite(since)) return null;
   for (const candidate of prs ?? []) {
-    if (!candidate || candidate.state !== "merged" || candidate.head !== branch) continue;
+    if (!candidate || !states.includes(candidate.state) || candidate.head !== branch) continue;
     const opened = candidate.createdAt ? Date.parse(candidate.createdAt) : NaN;
     if (Number.isFinite(opened) && opened >= since) return candidate;
   }
   return null;
+}
+
+// The merged pull request that delivered a lane; open and closed ones do not count.
+export function mergedPr(data, prs, startedAt) {
+  return ownPr(data, prs, startedAt, ["merged"]);
+}
+
+// The lane's pull request as the code host shows it, open or merged; one closed without merging does not count.
+export function verifiedPr(data, prs, startedAt) {
+  return ownPr(data, prs, startedAt, ["open", "merged"]);
 }
 
 export function laneStage(lane) {
@@ -561,6 +571,19 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     return out;
   });
 
+  // The code host shows the lane's own pull request open: the lane is verified, not merged, so nothing waiting on it starts yet.
+  const markVerified = tx((laneId, pr) => {
+    const lane = laneRow(laneId);
+    if (!lane || !pr) return null;
+    const data = json(lane.data, {});
+    if (data.verified) return laneOut(lane);
+    Object.assign(data, { verified: true, verifiedPr: { number: pr.number ?? null, url: pr.url ?? null } });
+    q("UPDATE lanes SET data = ? WHERE id = ?").run(JSON.stringify(data), laneId);
+    const out = laneOut(laneRow(laneId));
+    feed("lane", laneId, out);
+    return out;
+  });
+
   // The lane vanished before confirming: what it was handed is uncertain and is never sent again on its own.
   const vanish = tx((laneId, reason = "session gone") => {
     if (!laneRow(laneId)) return null;
@@ -641,7 +664,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
   });
 
   return {
-    db, registerLane, report, decide, take, received, setWaiting, connection, observe, markMerged, vanish, restarted, recordMove,
+    db, registerLane, report, decide, take, received, setWaiting, connection, observe, markMerged, markVerified, vanish, restarted, recordMove,
     lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil,
     feed: (type, laneId, body) => feed(type, laneId, body),
     close: () => db.close(),

@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
-import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 
 const SERVICE = "promptlings-foreman-dashboard";
 const SCHEMA = 2;
@@ -242,13 +242,19 @@ function watchLanes() {
     const beat = beats.get(lane.id) ?? Date.parse(startedAt);
     if (now - beat > BEAT_LOST_MS && !lane.waiting) store.connection(lane.id, false, "terminal closed");
   }
-  // A lane's pull request merging on the code host marks it merged and verified, which also makes the lanes that wait on it startable.
+  // The code host showing a lane's own pull request open marks it verified; its merge marks it merged and verified.
+  // Only the merge makes the lanes that wait on it startable.
   for (const lane of lanes) {
     if (!lane.repo || (lane.data?.merged && lane.data?.verified)) continue;
     const view = collector.get(lane.repo);
     if (!view) continue;
-    const pr = mergedPr(lane.data, [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])], lane.startedAt);
-    if (pr) store.markMerged(lane.id, pr);
+    const prs = [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])];
+    const merged = mergedPr(lane.data, prs, lane.startedAt);
+    if (merged) store.markMerged(lane.id, merged);
+    else if (!lane.data?.verified) {
+      const shown = verifiedPr(lane.data, prs, lane.startedAt);
+      if (shown) store.markVerified(lane.id, shown);
+    }
   }
   syncActive();
   if (now - lastObserved >= 1000) {
