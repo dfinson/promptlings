@@ -1801,7 +1801,8 @@
       if (tries.length > 1 || item.escalated) body.push(h("ol", { class: "small mb-1 recovery-attempts", "aria-label": "Recovery attempts" }, tries.map((x) =>
         h("li", null, `Attempt ${num(x.attempts)}: ${endless(x.what) || "no description"}${endless(x.fix) ? `. Needs: ${endless(x.fix)}` : ""}${x.at ? `, ${when(x.at)}` : ""}.`))));
     }
-    if (str(r.recommendation)) body.push(h("div", { class: "small" }, h("strong", null, "Recommended: "), str(r.recommendation), str(r.reasoning) ? h("span", { class: "text-secondary" }, `. ${str(r.reasoning)}`) : null));
+    // The recommendation and its reasoning join with exactly one period, whatever punctuation the lane sent.
+    if (str(r.recommendation)) body.push(h("div", { class: "small" }, h("strong", null, "Recommended: "), `${endless(plain(r.recommendation))}.`, str(r.reasoning) ? h("span", { class: "text-secondary" }, ` ${plain(r.reasoning)}`) : null));
     const alts = arr(r.alternatives).filter((a) => str(obj(a)?.option));
     if (alts.length) body.push(h("ul", { class: "small mb-1" }, alts.map((a) => h("li", null, h("strong", null, plain(a.option)), str(a.consequence) ? `: ${plain(a.consequence)}` : ""))));
     if (links.length) body.push(h("div", { class: "d-flex flex-wrap gap-2 small" }, links.map((x) => (typeof x === "string" ? link(x, x) : link(obj(x)?.url, str(obj(x)?.label) || str(obj(x)?.title) || str(obj(x)?.url))))));
