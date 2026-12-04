@@ -169,8 +169,9 @@ including small wording fixes and rewrites the user asks for. Send every draft
 and revision to Spec Master as a subagent (for example `task` with
 `agent_type: "spec-master"`) or as a child session running the `spec-master`
 agent, with the user's request quoted. While the user reviews the served page,
-Spec Master runs as a background subagent or a child session, never a blocking
-subagent call (see the review stage). If Spec Master
+Spec Master runs as a child session (preferred) or a background subagent,
+never a blocking subagent call, and stays reachable with no exception until
+the review closes (see the review stage). If Spec Master
 cannot run, stop and
 report that, rather than authoring in its place.
 
@@ -254,18 +255,34 @@ grants no product or approval writes and promises no measured savings.
    nonconforming deliverable is a finding that blocks approval. While the
    user reviews, Spec Master watches and replies to comments under that
    reference's storage and ingestion rules. From handing the page to the user
-   until the review closes, run Spec Master as a background subagent or a
-   child session, never a blocking subagent call that would stop you handing
-   over the page, and pass the user's chat to it as a message. A child session
+   until the review closes, Spec Master stays reachable with no exception.
+   Run it as a child session with the `spec-master` agent (preferred) or a
+   background subagent, never a blocking subagent call that would stop you
+   handing over the page, and pass the user's chat to it as a message. Holding
+   a turn depends on the agent, and neither a child's idle notice nor a
+   background subagent's completion notice starts a turn in an idle session,
+   so the review always has a wake: a session automation that starts a turn
+   every minute (for example `save_session_automation` with interval
+   `minutes` and `every_minutes: 1`). A child session owns its wake; attach it
+   at creation where the host allows (for example `create_session` with a
+   `schedule` and `notify_on_idle: "always"`). For a background subagent,
+   attach the wake to your own session before the page is handed over; each
+   wake runs that reference's coordinator check for the subagent. Confirm the
+   wake is attached (for example `get_session_automation`) before you end a
+   turn or call a completion tool such as `task_complete` while the review is
+   open; never do either without it, and with no session automation tool,
+   tell the user the review cannot be held unattended. A child session
    sends each answer back as a session message during the hold; relay it to
    the user at once. A background subagent answers by ending its turn with the
    review still open: read the answer as soon as the turn ends, relay it to the
    user at once, then, while the review is open, message the same subagent to
    keep holding; after an approval or a close, send only relays. Carry out that
    reference's coordinator duties while the review is open: how you launch and
-   wake Spec Master, the check at every turn start and resume, and closing the
-   review only when the user approves in chat or asks in chat to close it,
-   writing the close note before relaying that approval to Spec Master.
+   wake Spec Master, the check at every wake, turn start and resume, and
+   closing the review only when the user approves in chat or asks in chat to
+   close it, writing the close note before relaying that approval to Spec
+   Master. Clear any wake you own, and confirm it is gone, once `status`
+   shows the review closed.
    Then have
    Sparring Partner challenge it with
    `intent-alignment` and `design-analysis`, reading the rendered page at

@@ -219,16 +219,34 @@ The review stays open from your first wait until the page records an
 approval of the frozen revision or your coordinator writes the user's close
 note; nothing you do ends it, and the watcher has no command to stop, pause or
 close it. While it is open the page says watching or replying, never away.
-From handing the page over, hold your turn: wait on the watcher with a
-blocking read so each comment gets a reply within a minute. Output inside a
-held turn reaches no one until the turn ends, so when a coordinator relays the
-user's chat during the hold, get the answer out by your route. As a child
-session, send it to that coordinator with the host's session message tool,
-then go back to waiting. As a background subagent, which receives messages
-only between tool calls, wait in blocking reads of about a minute; when a
-message arrives, reply to any waiting records, then end the turn with only
-the chat answer, leaving the review open. The coordinator relays it and,
-while the review is open, messages you to keep holding. Handle every record it prints, reply on that
+From handing the page over until the review closes, you stay reachable, with
+no exception. Hold your turn: wait on the watcher with a blocking read so each
+comment gets a reply within a minute. While the review is open, every
+response you produce carries a tool call that continues the hold; a message
+with no tool call ends your run, and then nothing of yours is listening. That
+includes the response after a relay, after context compaction and for a
+status update. Because a run can still end, the review also keeps a wake that
+does not depend on you, a session automation that starts a turn every minute
+(collaborative-review.md). Output inside a held turn reaches no one until the
+turn ends, so when a coordinator relays the user's chat during the hold, get
+the answer out by your route. As a child session, attach that automation to
+your own session before your first wait, with the host's session automation
+tool (for example `save_session_automation` with interval `minutes` and
+`every_minutes: 1`) and a prompt to run the turn-start check below and hold;
+confirm it is attached. Send each chat answer to your coordinator with the
+host's session message tool, then go back to waiting. As a background
+subagent you cannot own a wake: when you hand the page over, tell your
+coordinator the review is open, the store path and that its wake must stay
+attached until the review closes. You receive messages only between tool
+calls, so wait in blocking reads of about a minute; when a message arrives,
+reply to any waiting records, then end the turn with only the chat answer,
+leaving the review open. That chat answer is the only response that may end
+your turn while the review is open. The coordinator relays it, and its wake
+brings you back within about two minutes. With no session automation tool on either
+side, tell your coordinator, or the user when there is none, that the review
+cannot be held unattended. Report waiting records, "no comments" or any other
+review status only from `status` or `pending` run in the same turn, never from
+earlier shell output. Handle every record it prints, reply on that
 record's own thread with the record's `reply` request (replies nest at any
 depth), `mark` the handled IDs and your note replies' IDs, and arm the watcher
 again before any revision or rebuild, reading its shell between steps. Leave
@@ -245,8 +263,12 @@ approval of exactly the revision hash it names, like approval in chat: reply
 with its `reply` request, `mark` it, and tell your coordinator the revision,
 its full hash and the approval record by the same route as a chat answer.
 That approval, or a wait that exits with `"reason": "closed"`, ends the hold:
-end the turn without arming again, and pass `--reopen` to a wait only when
-the user asks in chat to reopen the review.
+as a child session, clear your wake automation (for example
+`save_session_automation` with `clear: true`) and confirm it is gone, tell a
+background route's coordinator the review closed so it clears its wake, then
+end the turn without arming again. Pass `--reopen` to a wait only when the
+user asks in chat to reopen the review, and attach the wake again before
+that wait.
 Notes, answers and picks never approve.
 Once a revision is approved, in chat or with the page's Approve button, take
 its review down at once, in that same turn: reply to and `mark` any records
