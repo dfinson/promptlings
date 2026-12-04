@@ -103,7 +103,7 @@ package and its system libraries through APT, so that recipe requires x86_64.
 Linux also uses Astral's uv installer.
 
 In Windows PowerShell, invoke npm tools through their `.cmd` entrypoints, such
-as `npx.cmd`, `playwright-cli.cmd`, and `hyperframes.cmd`, when script
+as `npx.cmd`, `playwright-cli.cmd`, `hyperframes.cmd`, and `codeburn.cmd`, when script
 execution is restricted.
 
 ### Default components
@@ -116,6 +116,7 @@ execution is restricted.
 | HyperFrames | Global npm application, published skills, rendering browser, FFmpeg, and FFprobe |
 | Technical Demo | Pinned upstream motion-art-direction and animation-principles skills (HyperFrames skills come from the HyperFrames row) and Markdown production/writing/capture guidance. A reusable user-local runtime for the opt-in Remotion route includes Remotion 4.0.539 (CLI, Player, bundler, renderer and media), React, TypeScript and matching Chrome Headless Shell |
 | Demo capture | VS Code when missing, pinned Demo Time extension and skills, vscode-playwright skill, document-rendering tools, and diff2html CLI |
+| CodeBurn | When Foreman and its dashboard are selected: pinned global npm application that the dashboard's Spend view reads for token cost |
 | Interactive Presentation | When the agent is selected: Playwright CLI with its browser and skill, the frontend-design and HyperFrames skills, and the pinned experience toolkit (esbuild, Shiki, Magic Move, Flubber, Rough.js, D3, dagre, Lucide, Tabler Icons, Fontsource fonts and axe-core) as global npm packages. These install regardless of opt-outs. Under `npx promptlings publish`, the default selection leaves the agent out, and naming it with `--agents` fails |
 
 Document rendering uses Microsoft Word or LibreOffice. LibreOffice is installed
@@ -147,6 +148,7 @@ pinned package dependencies.
 | `--no-skills` | Skip external published skills, not bundled Promptlings skills |
 | `--no-readside` | Skip the global memory read-side rule |
 | `--no-dashboard` | Skip Foreman's dashboard, its lane tools MCP server, and its settings file |
+| `--no-codeburn` | Skip CodeBurn. The dashboard's Spend view then shows how to install it |
 | `--list` | List agent names and exit |
 | `--dry-run` | Print the plan without downloading or writing |
 | `--yes`, `-y` | Approve the printed installation plan without a prompt |
