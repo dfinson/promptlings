@@ -465,5 +465,79 @@ export function githubClient({ host = "github.com", owner, name }) {
     return out;
   }
 
-  return { host, owner, name, viewer, repoInfo, branchHead, openChangeRequests, mergedChangeRequests, changeRequestsByNumber, environments, issues, rest, graphql };
+  // Inline reads for the page's viewer, so a pull request, issue, run or job log reads inside the dashboard.
+  const who = (user) => user?.login ?? "ghost";
+  const comment = (c) => ({ author: who(c.user), at: c.created_at, body: String(c.body ?? ""), path: c.path, line: c.line ?? c.original_line ?? undefined, reply: c.in_reply_to_id ?? undefined, id: c.id });
+
+  async function pullDetail(number) {
+    const [pr, files, comments, reviews, notes] = await Promise.all([
+      rest(`${repoPath}/pulls/${number}`),
+      rest(`${repoPath}/pulls/${number}/files?per_page=100`, { allow404: true }),
+      rest(`${repoPath}/issues/${number}/comments?per_page=100`, { allow404: true }),
+      rest(`${repoPath}/pulls/${number}/reviews?per_page=100`, { allow404: true }),
+      rest(`${repoPath}/pulls/${number}/comments?per_page=100`, { allow404: true }),
+    ]);
+    return {
+      kind: "pr", number, title: pr.title, url: pr.html_url, state: pr.merged_at ? "merged" : pr.state, draft: pr.draft, author: who(pr.user),
+      head: pr.head?.ref, base: pr.base?.ref, sha: pr.head?.sha, body: String(pr.body ?? ""), at: pr.created_at,
+      additions: pr.additions, deletions: pr.deletions, changedFiles: pr.changed_files,
+      filesCut: (files ?? []).length < (pr.changed_files ?? 0), commentsCut: (comments ?? []).length >= 100 || (pr.comments ?? 0) > (comments ?? []).length,
+      notesCut: (notes ?? []).length >= 100 || (pr.review_comments ?? 0) > (notes ?? []).length, reviewsCut: (reviews ?? []).length >= 100,
+      files: (files ?? []).map((f) => ({ path: f.filename, status: f.status, additions: f.additions, deletions: f.deletions, patch: f.patch ? String(f.patch).slice(0, 60_000) : undefined })),
+      comments: (comments ?? []).map(comment),
+      reviews: (reviews ?? []).filter((r) => r.body || r.state !== "COMMENTED").map((r) => ({ author: who(r.user), state: r.state, at: r.submitted_at, body: String(r.body ?? "") })),
+      notes: (notes ?? []).map(comment),
+    };
+  }
+
+  async function issueDetail(number) {
+    const [issue, comments] = await Promise.all([rest(`${repoPath}/issues/${number}`), rest(`${repoPath}/issues/${number}/comments?per_page=100`, { allow404: true })]);
+    return {
+      kind: "issue", number, title: issue.title, url: issue.html_url, state: issue.state, author: who(issue.user), at: issue.created_at,
+      labels: (issue.labels ?? []).map((l) => (typeof l === "string" ? l : l.name)), assignees: (issue.assignees ?? []).map(who),
+      body: String(issue.body ?? ""), comments: (comments ?? []).map(comment), commentsCut: (issue.comments ?? 0) > (comments ?? []).length,
+    };
+  }
+
+  async function runDetail(id) {
+    const [workflowRun, jobs] = await Promise.all([rest(`${repoPath}/actions/runs/${id}`), rest(`${repoPath}/actions/runs/${id}/jobs?per_page=100`, { allow404: true })]);
+    return {
+      kind: "run", id, title: workflowRun.display_title || workflowRun.name, name: workflowRun.name, url: workflowRun.html_url, state: workflowRun.conclusion ?? workflowRun.status,
+      branch: workflowRun.head_branch, sha: workflowRun.head_sha, at: workflowRun.created_at, event: workflowRun.event,
+      jobs: (jobs?.jobs ?? []).map((job) => ({ id: job.id, name: job.name, state: job.conclusion ?? job.status, url: job.html_url,
+        steps: (job.steps ?? []).map((step) => ({ name: step.name, state: step.conclusion ?? step.status })) })),
+    };
+  }
+
+  // The last lines of a job's log, which is where a failure explains itself.
+  async function jobLog(id) {
+    const job = await rest(`${repoPath}/actions/jobs/${id}`);
+    const { token } = await pick();
+    let text = "";
+    try {
+      // The log endpoint redirects to a signed storage address, which gets no GitHub token.
+      let response = await fetch(`${api}${repoPath}/actions/jobs/${id}/logs`, { headers: headers(token), redirect: "manual", signal: AbortSignal.timeout(45_000) });
+      const next = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+      if (next && /^https:/i.test(next)) response = await fetch(next, { signal: AbortSignal.timeout(45_000) });
+      text = response.ok ? await response.text() : `GitHub answered ${response.status} for this log.`;
+    } catch (error) {
+      text = `The log did not load: ${firstLine(error?.message)}`;
+    }
+    const lines = text.split(/\r?\n/).map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
+    return {
+      kind: "job", id, title: job.name, url: job.html_url, state: job.conclusion ?? job.status, run: job.run_id,
+      steps: (job.steps ?? []).map((step) => ({ name: step.name, state: step.conclusion ?? step.status })),
+      log: lines.slice(-400).join("\n"), cut: Math.max(0, lines.length - 400),
+    };
+  }
+
+  // One file at a revision, as a check annotation points at it.
+  async function fileAt(ref, path) {
+    const file = await rest(`${repoPath}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`);
+    if (Array.isArray(file) || file?.type !== "file") throw Object.assign(new Error("That path is not a file."), { status: 404 });
+    const text = file.encoding === "base64" ? Buffer.from(String(file.content ?? ""), "base64").toString("utf8") : "";
+    return { kind: "file", id: ref, path, title: path, url: file.html_url, size: file.size, text: text.slice(0, 200_000), cut: text.length > 200_000 || (!text && file.size > 0) };
+  }
+
+  return { host, owner, name, viewer, repoInfo, branchHead, openChangeRequests, mergedChangeRequests, changeRequestsByNumber, environments, issues, pullDetail, issueDetail, runDetail, jobLog, fileAt, rest, graphql };
 }

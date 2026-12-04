@@ -8,6 +8,25 @@ export const ADO_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798";
 const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const inList = (list) => list.map(q).join(", ");
 
+// Azure Boards stores rich text as HTML. The page renders text only, so markup never reaches it.
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+export function htmlText(html) {
+  return String(html ?? "")
+    .replace(/<\s*br\s*\/?>/gi, "\n")
+    .replace(/<\s*\/(p|div|li|h\d|tr)\s*>/gi, "\n")
+    .replace(/<\s*li[^>]*>/gi, "- ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(#\d+|#x[\da-f]+|\w+);/gi, (all, code) => {
+      if (code[0] === "#") {
+        const point = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+        return Number.isInteger(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : "\ufffd";
+      }
+      return ENTITIES[code.toLowerCase()] ?? all;
+    })
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // The dashboard's columns, from a state's own category first and its name second, so a process with
 // custom states still lands somewhere sensible. A profile can map any state by name.
 export function columnFor(state, category, overrides = {}) {
@@ -20,7 +39,7 @@ export function columnFor(state, category, overrides = {}) {
   return "todo";
 }
 
-export function adoClient({ org, project, team, areaPath, tenant, resource = ADO_RESOURCE, types = [], activeStates = [], backlogStates = [], backlogSize = 40, columns = {} }) {
+export function adoClient({ org, project, team, areaPath, tenant, repository, resource = ADO_RESOURCE, types = [], activeStates = [], backlogStates = [], backlogSize = 40, columns = {} }) {
   if (!org || !project) throw new SourceError("not-configured", "Azure Boards needs an organization and a project");
   const base = String(org).replace(/\/+$/, "");
   const gate = makeGate("Azure DevOps");
@@ -204,5 +223,134 @@ export function adoClient({ org, project, team, areaPath, tenant, resource = ADO
     return user ? { name: user.providerDisplayName, email: String(user.properties?.Account?.$value ?? "").toLowerCase() } : null;
   }
 
-  return { load, members, me, getToken };
+  // One work item with its description, acceptance criteria and discussion, for the page's inline viewer.
+  async function item(id) {
+    const [reply, comments] = await Promise.all([
+      ado(`/_apis/wit/workitems/${id}?$expand=Relations&api-version=7.1`),
+      ado(`${projectPath}/_apis/wit/workItems/${id}/comments?$top=100&api-version=7.1-preview.4`).catch(() => null),
+    ]);
+    const fields = reply?.fields ?? {};
+    return {
+      source: "Azure DevOps", kind: "work", id: String(id), title: fields["System.Title"], url: itemUrl(id), state: fields["System.State"], type: fields["System.WorkItemType"],
+      author: fields["System.CreatedBy"]?.displayName, assignees: fields["System.AssignedTo"] ? [fields["System.AssignedTo"].displayName] : [],
+      at: fields["System.CreatedDate"], iteration: fields["System.IterationPath"],
+      labels: fields["System.Tags"] ? String(fields["System.Tags"]).split(";").map((tag) => tag.trim()).filter(Boolean) : [],
+      body: htmlText(fields["System.Description"] ?? fields["Microsoft.VSTS.TCM.ReproSteps"]),
+      criteria: htmlText(fields["Microsoft.VSTS.Common.AcceptanceCriteria"]),
+      comments: (comments?.comments ?? []).map((c) => ({ author: c.createdBy?.displayName, at: c.createdDate, body: htmlText(c.text) })),
+      commentsCut: (comments?.totalCount ?? 0) > (comments?.comments ?? []).length,
+    };
+  }
+
+  // Azure Repos and Pipelines reads for the inline viewer, in the same shapes the GitHub reader returns.
+  const repoPath = () => {
+    if (!repository) throw new SourceError("not-configured", "This Azure DevOps connection names no repository");
+    return `${projectPath}/_apis/git/repositories/${encodeURIComponent(repository)}`;
+  };
+  const web = (path) => `${base}/${encodeURIComponent(project)}${path}`;
+  // A version as Azure Repos writes it in links: GB for a branch, GC for a commit, GT for a tag.
+  function version(ref) {
+    const text = String(ref ?? "");
+    const prefix = text.slice(0, 2).toUpperCase();
+    if (prefix === "GB" || prefix === "GC" || prefix === "GT") return { version: text.slice(2), type: { GB: "branch", GC: "commit", GT: "tag" }[prefix], raw: text };
+    return /^[0-9a-f]{40}$/i.test(text) ? { version: text, type: "commit", raw: `GC${text}` } : { version: text, type: "branch", raw: `GB${text}` };
+  }
+  const branch = (ref) => String(ref ?? "").replace(/^refs\/heads\//, "");
+  const VOTES = { 10: "approved", 5: "approved with suggestions", "-5": "waiting for author", "-10": "rejected" };
+
+  async function pullDetail(number) {
+    const path = repoPath();
+    const [pr, threads, iterations] = await Promise.all([
+      ado(`${path}/pullrequests/${number}?api-version=7.1`),
+      ado(`${path}/pullRequests/${number}/threads?api-version=7.1`).catch(() => null),
+      ado(`${path}/pullRequests/${number}/iterations?api-version=7.1`).catch(() => null),
+    ]);
+    const last = (iterations?.value ?? []).map((entry) => entry.id).filter(Number.isInteger).sort((a, b) => b - a)[0];
+    const changes = last ? await ado(`${path}/pullRequests/${number}/iterations/${last}/changes?$top=300&api-version=7.1`).catch(() => null) : null;
+    const head = pr.lastMergeSourceCommit?.commitId;
+    const comments = [];
+    const notes = [];
+    for (const thread of threads?.value ?? []) {
+      if (thread.isDeleted) continue;
+      const file = thread.threadContext?.filePath ? String(thread.threadContext.filePath).replace(/^\/+/, "") : undefined;
+      const line = thread.threadContext?.rightFileStart?.line ?? thread.threadContext?.leftFileStart?.line;
+      for (const c of thread.comments ?? []) {
+        if (c.isDeleted || c.commentType === "system" || !String(c.content ?? "").trim()) continue;
+        (file ? notes : comments).push({ author: c.author?.displayName, at: c.publishedDate, body: String(c.content), path: file, line, id: `${thread.id}.${c.id}` });
+      }
+    }
+    const files = (changes?.changeEntries ?? []).filter((entry) => entry.item?.path && !entry.item.isFolder).map((entry) => {
+      const file = String(entry.item.path).replace(/^\/+/, "");
+      return { path: file, status: String(entry.changeType ?? "edit").split(",")[0].trim(), read: !/delete/i.test(String(entry.changeType)) && head ? { kind: "file", id: `GC${head}`, path: file } : undefined };
+    });
+    return {
+      source: "Azure DevOps", kind: "pr", number, title: pr.title, url: web(`/_git/${encodeURIComponent(repository)}/pullrequest/${number}`),
+      state: pr.status === "completed" ? "merged" : pr.status === "abandoned" ? "closed" : "open", draft: Boolean(pr.isDraft),
+      author: pr.createdBy?.displayName, head: branch(pr.sourceRefName), base: branch(pr.targetRefName), sha: head, body: String(pr.description ?? ""), at: pr.creationDate,
+      changedFiles: files.length, files, filesCut: Boolean(changes?.nextTop), noDiff: true,
+      reviews: (pr.reviewers ?? []).filter((r) => VOTES[r.vote]).map((r) => ({ author: r.displayName, state: VOTES[r.vote] })),
+      comments, notes,
+    };
+  }
+
+  async function runDetail(id) {
+    const [build, timeline] = await Promise.all([
+      ado(`${projectPath}/_apis/build/builds/${id}?api-version=7.1`),
+      ado(`${projectPath}/_apis/build/builds/${id}/timeline?api-version=7.1`).catch(() => null),
+    ]);
+    const records = (timeline?.records ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const stateOf = (record) => record.result ?? record.state;
+    return {
+      source: "Azure DevOps", kind: "run", id, title: `${build.definition?.name ?? "Build"} ${build.buildNumber ?? id}`, name: build.definition?.name,
+      url: build._links?.web?.href ?? web(`/_build/results?buildId=${id}`), state: build.result ?? build.status,
+      branch: branch(build.sourceBranch), sha: build.sourceVersion, at: build.startTime ?? build.queueTime, event: build.reason,
+      jobs: records.filter((record) => record.type === "Job").map((job) => ({
+        id: job.log?.id ? `${id}-${job.log.id}` : null, name: job.name, state: stateOf(job), url: web(`/_build/results?buildId=${id}&view=logs&j=${job.id}`),
+        steps: records.filter((record) => record.type === "Task" && record.parentId === job.id).map((step) => ({ name: step.name, state: stateOf(step) })),
+      })),
+    };
+  }
+
+  // A job's log, read as text. Azure DevOps keeps one log per timeline record, so the id is build-log.
+  async function jobLog(id) {
+    const [buildId, logId] = String(id).split("-").map(Number);
+    if (!Number.isInteger(buildId) || !Number.isInteger(logId)) throw Object.assign(new Error("That is not an Azure Pipelines log."), { status: 404 });
+    const [timeline, text] = await Promise.all([
+      ado(`${projectPath}/_apis/build/builds/${buildId}/timeline?api-version=7.1`).catch(() => null),
+      limit(() => withRetry(async () => {
+        const bearer = await getToken();
+        try {
+          const response = await fetch(`${base}${projectPath}/_apis/build/builds/${buildId}/logs/${logId}?api-version=7.1`,
+            { headers: { authorization: `Bearer ${bearer}`, accept: "text/plain" }, redirect: "manual", signal: AbortSignal.timeout(45_000) });
+          if (response.status === 401 || response.status === 203 || (response.status >= 300 && response.status < 400)) { forget(); throw new SourceError("auth-expired", "Azure DevOps rejected the sign-in"); }
+          return response.ok ? await response.text() : `Azure DevOps answered ${response.status} for this log.`;
+        } catch (error) {
+          if (error instanceof SourceError) throw error;
+          return `The log did not load: ${firstLine(error?.message)}`;
+        }
+      })),
+    ]);
+    const records = timeline?.records ?? [];
+    const job = records.find((record) => record.log?.id === logId) ?? {};
+    const lines = text.split(/\r?\n/).map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ""));
+    return {
+      source: "Azure DevOps", kind: "job", id, title: job.name ?? `Log ${logId}`, url: web(`/_build/results?buildId=${buildId}&view=logs${job.id ? `&j=${job.id}` : ""}`),
+      state: job.result ?? job.state, run: buildId,
+      steps: records.filter((record) => record.type === "Task" && record.parentId === job.id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map((step) => ({ name: step.name, state: step.result ?? step.state })),
+      log: lines.slice(-400).join("\n"), cut: Math.max(0, lines.length - 400),
+    };
+  }
+
+  async function fileAt(ref, path) {
+    const v = version(ref);
+    const reply = await ado(`${repoPath()}/items?path=${encodeURIComponent(`/${path}`)}&versionDescriptor.version=${encodeURIComponent(v.version)}&versionDescriptor.versionType=${v.type}&includeContent=true&api-version=7.1`);
+    if (reply?.isFolder || reply?.gitObjectType === "tree") throw Object.assign(new Error("That path is not a file."), { status: 404 });
+    const text = String(reply?.content ?? "");
+    return {
+      source: "Azure DevOps", kind: "file", id: v.version, path, title: path, url: web(`/_git/${encodeURIComponent(repository)}?path=${encodeURIComponent(`/${path}`)}&version=${encodeURIComponent(v.raw)}`),
+      text: text.slice(0, 200_000), cut: text.length > 200_000,
+    };
+  }
+
+  return { load, members, me, getToken, item, base, project, pullDetail, runDetail, jobLog, fileAt };
 }

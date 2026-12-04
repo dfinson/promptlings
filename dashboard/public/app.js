@@ -5,7 +5,7 @@
     data: null, view: null, lane: null, detail: null, offline: false,
     doneOpen: {}, earlier: {}, req: {}, dref: {}, lastNeeds: null, lastNeedsView: null,
     hover: null, order: {}, deferred: false, opener: null, hash: null, locked: false,
-    page: "board", sel: {}, pending: null, sort: {}, filter: {}, more: {}, announced: null, drawer: null, specOpen: false, drafts: {},
+    page: "board", sel: {}, pending: null, sort: {}, filter: {}, more: {}, announced: null, drawer: null, specOpen: false, drafts: {}, reader: null, readerOpener: null,
   };
   // The page key arrives once in the address Foreman reports; this origin's storage keeps it.
   const pageKey = (() => {
@@ -105,6 +105,7 @@
     "review-new-head": { label: "Review new head", writes: "Asks Foreman to start a new review pass for the current head and retire the superseded one.", never: "Posts no review, comment or approval." },
     "recheck-environment": { label: "Recheck", writes: "Asks Foreman to run the readiness checks again.", never: "A needed restart is still your decision." },
     "remove-worktree": { label: "Remove worktree", writes: "Asks Foreman to remove this one worktree after checking it is inside the review folder and unused.", never: "Removes nothing else." },
+    ask: { label: "Ask Foreman", writes: "Sends these words to Foreman, which starts the lane through Factory.", never: "Merges nothing; the lane's specification still waits for your approval." },
     "resume-lane": { label: "Open in session", writes: "Asks Foreman to bring this lane's session to the front, or to resume it in the same session if it has ended.", never: "Starts no second session for the lane and sends nothing to it." },
   };
   const TRIGGERS = { briefing: "briefing", wait: "lane tools", request: "your request", oversight: "lane state change" };
@@ -155,10 +156,69 @@
     if (typeof url !== "string") return null;
     try { const u = new URL(url); return u.protocol === "http:" || u.protocol === "https:" ? u.href : null; } catch { return null; }
   }
+  // A link to a record the dashboard can read opens in the drawer; Ctrl, Shift or the middle button still opens its source.
   function link(url, text, attrs) {
     const u = safeUrl(url);
-    return u ? h("a", { href: u, target: "_blank", rel: "noopener noreferrer", ...attrs }, text)
-      : h("span", attrs ? { class: attrs.class, title: attrs.title } : null, text);
+    if (!u) return h("span", attrs ? { class: attrs.class, title: attrs.title } : null, text);
+    const { external, ...rest } = attrs || {};
+    const r = external ? null : readerOf(u);
+    if (!r) return h("a", { href: u, target: "_blank", rel: "noopener noreferrer", ...rest }, text);
+    return h("a", { href: u, target: "_blank", rel: "noopener noreferrer", ...rest, "data-reader": r.kind,
+      onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return; e.preventDefault(); openReader({ ...r, url: u }, e.currentTarget); } }, text);
+  }
+  const same = (a, b) => str(a).toLowerCase() === str(b).toLowerCase();
+  // Which repository's readers can show this address, and as what.
+  function readerOf(u) {
+    let x;
+    try { x = new URL(u); } catch { return null; }
+    const local = localUrl(u);
+    if (local) {
+      if (/^\/api\/screenshot$/.test(x.pathname)) return { kind: "shot", src: local };
+      return ["localhost", "127.0.0.1"].includes(location.hostname) ? { kind: "page", src: local } : null;
+    }
+    const seg = x.pathname.split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+    // Azure DevOps addresses come as dev.azure.com/org/project/... or org.visualstudio.com/project/...
+    const host = x.hostname.toLowerCase();
+    const adoOrg = host === "dev.azure.com" ? seg[0] : host.endsWith(".visualstudio.com") ? host.split(".")[0] : null;
+    const adoRest = host === "dev.azure.com" ? seg.slice(1) : seg;
+    const orgName = (o) => { const t = str(o).replace(/\/+$/, ""); try { const u = new URL(t); return u.hostname.endsWith(".visualstudio.com") ? u.hostname.split(".")[0] : u.pathname.split("/").filter(Boolean)[0]; } catch { return t; } };
+    for (const e of entries()) {
+      const cfg = obj(V(e.key).config) || {};
+      const ch = obj(cfg.codeHost), tr = obj(cfg.tracker);
+      if (ch && str(ch.provider) === "azure-devops") {
+        if (adoOrg && same(adoOrg, orgName(ch.org)) && same(adoRest[0], ch.project)) {
+          const [a, b, c, d] = adoRest.slice(1);
+          const q = x.searchParams;
+          if (a === "_git" && same(b, ch.name) && same(c, "pullrequest") && /^\d{1,12}$/.test(str(d))) return { repo: e.key, kind: "pr", id: d };
+          if (a === "_git" && same(b, ch.name) && !c && q.get("path")) {
+            const path = str(q.get("path")).replace(/^\/+/, "");
+            const version = str(q.get("version")) || (ch.main ? `GB${ch.main}` : "");
+            if (path && version && /^[\w.\/-]{1,200}$/.test(version)) return { repo: e.key, kind: "file", id: version, path, line: q.get("line") || undefined };
+          }
+          if (a === "_build" && b === "results" && /^\d{1,12}$/.test(str(q.get("buildId")))) return { repo: e.key, kind: "run", id: q.get("buildId") };
+        }
+      } else if (ch && same(ch.host || "github.com", x.hostname) && same(seg[0], ch.owner) && same(seg[1], ch.name)) {
+        const [a, b, c, d, f] = seg.slice(2);
+        const n = (v) => (/^\d{1,12}$/.test(str(v)) ? v : null);
+        if (a === "pull" && n(b)) return { repo: e.key, kind: "pr", id: b };
+        if (a === "issues" && n(b)) return { repo: e.key, kind: "issue", id: b };
+        if (a === "actions" && b === "runs" && n(c) && /^jobs?$/.test(str(d)) && n(f)) return { repo: e.key, kind: "job", id: f };
+        if (a === "actions" && b === "runs" && n(c)) return { repo: e.key, kind: "run", id: c };
+        if (a === "runs" && n(b)) return { repo: e.key, kind: "job", id: b };
+        if (a === "blob" && b && seg.length > 4) return { repo: e.key, kind: "file", id: b, path: seg.slice(4).join("/"), line: (x.hash.match(/^#L(\d+)/) || [])[1] };
+      }
+      if (tr && str(tr.provider) === "azure-devops") {
+        const at = adoRest.indexOf("_workitems");
+        if (adoOrg && same(adoOrg, orgName(tr.org)) && same(adoRest[0], tr.project) && at >= 0 && adoRest[at + 1] === "edit" && /^\d{1,12}$/.test(str(adoRest[at + 2]))) return { repo: e.key, kind: "work", id: adoRest[at + 2] };
+      }
+      if (tr && str(tr.provider) === "jira" && tr.site) {
+        let site = null;
+        try { site = new URL(str(tr.site)).hostname; } catch {}
+        const key = seg[0] === "browse" ? seg[1] : x.searchParams.get("selectedIssue");
+        if (site && same(site, host) && /^[A-Z][A-Z0-9_]{0,30}-\d{1,9}$/.test(str(key))) return { repo: e.key, kind: "jira", id: key };
+      }
+    }
+    return null;
   }
   function linkify(text) {
     return str(text).split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => {
@@ -437,7 +497,8 @@
       if (shots.length) {
         out.push(h("div", { class: "row g-2" }, shots.map((s) => h("div", { class: "col-sm-6" },
           h("figure", { class: "shot mb-0" },
-            h("a", { href: shotUrl(repo, s.id), target: "_blank", rel: "noopener noreferrer" },
+            h("a", { href: shotUrl(repo, s.id), target: "_blank", rel: "noopener noreferrer",
+              onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return; e.preventDefault(); openReader({ kind: "shot", src: shotUrl(repo, s.id), title: `Screenshot of ${str(s.page) || "/"}${s.at ? `, ${when(s.at)}` : ""}` }, e.currentTarget); } },
               h("img", { src: shotUrl(repo, s.id), alt: `Preview of ${str(s.page) || "a page"}${s.at ? ` at ${when(s.at)}` : ""}`, loading: "lazy" })),
             h("figcaption", null, mono(str(s.page) || "/"), s.at ? ` ${when(s.at)}` : ""))))));
       } else if (pv.state === "ready") out.push(h("div", { class: "shot-empty small text-secondary" }, "No screenshots were taken."));
@@ -688,9 +749,18 @@
 
   // Header, sidebar and summary.
   const repoView = () => !S.locked && !!S.view && S.view !== "all" && !!fileOf(S.view);
+  // One connection state: the worse of the page's stream and Foreman's own state.
+  function connState() {
+    const fm = obj(S.data?.footer?.foreman) || {};
+    if (S.offline) return ["off", "Offline: the dashboard server is not answering"];
+    if (S.reconnecting) return ["warn", "Reconnecting"];
+    if (S.data && !fm.online) return ["warn", `Foreman offline${fm.lastChecked ? `, last checked in ${when(fm.lastChecked)}` : ""}`];
+    return ["on", "Live"];
+  }
   function connLines() {
     if (S.locked || !S.data) return [];
-    return [h("div", null, h("span", { class: `dot ${S.offline ? "off" : "on"}`, "aria-hidden": "true" }), S.offline ? "Dashboard server offline" : "Live")];
+    const [tone, text] = connState();
+    return [h("div", { class: "conn-pill" }, h("span", { class: `dot ${tone}`, "aria-hidden": "true" }), text)];
   }
   // How many things need you in a repository: Foreman's attention list plus the collector's focus groups.
   function needsCount(view) {
@@ -714,10 +784,11 @@
       scope.value = S.view || "all";
     }
     const inboxN = scopeNeeds("all");
-    $("menu-count").textContent = inboxN ? String(inboxN) : "";
+    $("menu-count").textContent = inboxN ? (inboxN > 99 ? "99+" : String(inboxN)) : "";
     $("menu-count").hidden = !inboxN;
-    $("menu-toggle").setAttribute("aria-label", inboxN ? `Menu, ${plural(inboxN, "item", "items")} in the Inbox` : "Menu");
-    $("conn-mobile").replaceChildren(...connLines());
+    $("menu-toggle").setAttribute("aria-label", inboxN ? `Menu, ${inboxN} need${inboxN === 1 ? "s" : ""} you` : "Menu");
+    const conn = $("conn-mobile"), connNext = h("div", null, ...connLines());
+    if (conn.textContent !== connNext.textContent || !conn.childNodes.length) conn.replaceChildren(...connNext.childNodes);
 
     const pre = $("pretitle"), head = $("headline");
     const e = S.view && S.view !== "all" ? entry(S.view) : null;
@@ -733,6 +804,7 @@
     }
     const total = S.data && !S.locked ? laneCounts().need : 0;
     document.title = total ? `(${total}) Foreman` : "Foreman";
+    setFavicon(total > 0);
 
     const fresh = $("freshness");
     fresh.replaceChildren();
@@ -765,9 +837,25 @@
     el.replaceChildren(...next.childNodes);
   }
 
-  // Theme. The choice is kept in this browser; printing always uses the light palette.
-  const savedTheme = () => { try { return localStorage.getItem("foreman-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } };
-  const applyTheme = (t) => document.documentElement.setAttribute("data-bs-theme", t);
+  // The tab icon gains a red dot while anything needs you, so a background tab shows it too.
+  let faviconDot = null;
+  function setFavicon(dot) {
+    if (faviconDot === dot) return;
+    faviconDot = dot;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#206bc4"/><text x="16" y="22" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">F</text>${dot ? '<circle cx="25" cy="7" r="6.5" fill="#d63939" stroke="#fff" stroke-width="2"/>' : ""}</svg>`;
+    let el = document.querySelector('link[rel="icon"]');
+    if (!el) { el = document.createElement("link"); el.rel = "icon"; document.head.append(el); }
+    el.type = "image/svg+xml";
+    el.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+
+  // Theme. It follows the system until you pick one, which this browser keeps; printing always uses the light palette.
+  const systemTheme = () => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  const savedTheme = () => { try { const t = localStorage.getItem("foreman-theme"); return t === "light" || t === "dark" ? t : systemTheme(); } catch { return systemTheme(); } };
+  const applyTheme = (t) => {
+    document.documentElement.setAttribute("data-bs-theme", t);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#f6f8fb" : "#151f2c");
+  };
   function renderTheme() {
     const b = $("theme");
     if (!b) return;
@@ -803,7 +891,7 @@
       h("span", { "aria-hidden": "true" }, danger ? "\u00d7 " : "! "), ...text);
     if (S.offline && !S.locked) out.push(banner(true, "The dashboard server stopped responding. This page reconnects on its own, and Foreman starts the server again at its next briefing."));
     const fm = obj(S.data?.footer?.foreman);
-    if (!S.offline && !S.locked && fm && !fm.online && storeLanes().length) {
+    if (!S.offline && !S.locked && fm && !fm.online) {
       out.push(banner(false, h("strong", null, "Foreman is offline. "), "Lanes keep reporting here and your decisions still reach them. Tracker moves and lane starts wait until Foreman runs again",
         fm.lastChecked ? `; it last checked in ${when(fm.lastChecked)}.` : "."));
     }
@@ -1695,7 +1783,26 @@
     ? `Answered already (${str(d.answer)}). It is uncertain whether the lane got it, so nothing more is sent from here. Open its session to check.`
     : `Answered already: ${str(d.answer)}, ${deliveryWord(d)}. Nothing more to send.`);
   const btn = (label, key, onclick, primary) => h("button", { type: "button", class: `btn btn-sm${primary ? " btn-primary" : ""}`, "data-key": key, disabled: S.offline,
-    onclick: (e) => { e.stopPropagation(); onclick(); } }, label);
+    onclick: (e) => {
+      e.stopPropagation();
+      const b = e.currentTarget;
+      const card = b.closest(".ib-card");
+      const out = onclick();
+      if (!out || typeof out.then !== "function") return;
+      // While the decision travels, the pressed button says so and its siblings wait, so nothing is sent twice.
+      const group = [...(b.closest(".ib-actions,.lane-act")?.querySelectorAll("button") || [b])];
+      group.forEach((x) => { x.disabled = true; });
+      b.textContent = "Sending\u2026";
+      const restore = () => { if (!b.isConnected) return; b.textContent = label; group.forEach((x) => { x.disabled = S.offline; }); };
+      out.then((ok) => {
+        if (ok !== true) { restore(); return; }
+        if (!card) return;
+        // After a decision lands, focus moves to the next card so a run of decisions needs no pointer.
+        const cards = [...document.querySelectorAll(".ib-card")];
+        const at = cards.indexOf(card);
+        S.focusNext = at >= 0 ? at : null;
+      }, restore);
+    } }, label);
   // A typed answer or revision request. The text is kept while the page re-renders.
   function answerBox(item, b, label, answer) {
     const k = `${item.lane}|${label}`;
@@ -1807,13 +1914,16 @@
     const shown = (i) => boardState() === "all" || test(storeLane(i.lane) || {});
     const items = inboxItems().filter(shown);
     const deferred = inboxItems(S.view, true).filter(shown);
-    // Lanes only Foreman's status file knows about count toward "need you", so the Inbox lists them too.
-    const own = sortNeeds(fileNeeds(fileRepos()));
+    // Lanes only Foreman's status file knows about count toward "need you", so the Inbox lists them in the group they belong to.
+    const own = ["all", "needs"].includes(boardState()) ? sortNeeds(fileNeeds(fileRepos())) : [];
+    const ownGroup = (x) => (RED.has(x.item.kind) ? "outside" : "judgment");
+    const ownCard = (x) => h("div", { class: "ib-card ib-file", "data-lane": str(x.item.lane) || null }, list([needItem(x.repo, fileOf(x.repo), x.item, S.view === "all" || !S.view)]));
     const out = INBOX_GROUPS.map(([k, title]) => {
       const rows = items.filter((i) => i.category === k).sort((a, b) => (parse(a.at) ?? 0) - (parse(b.at) ?? 0));
-      return inboxGroup(`inbox:${k}`, title, rows.length, rows.length ? h("div", { class: "ib-stack" }, rows.map(inboxCard)) : empty("Nothing here."));
+      const mine = own.filter((x) => ownGroup(x) === k);
+      const n = rows.length + mine.length;
+      return inboxGroup(`inbox:${k}`, title, n, n ? h("div", { class: "ib-stack" }, rows.map(inboxCard), mine.map(ownCard)) : empty("Nothing here."));
     });
-    if (own.length) out.push(inboxGroup("inbox:file", "From Foreman's status file", own.length, h("div", { class: "ib-card ib-file" }, list(own.map((x) => needItem(x.repo, fileOf(x.repo), x.item, S.view === "all" || !S.view))))));
     if (deferred.length) out.push(inboxGroup("inbox:deferred", "Deferred", deferred.length, h("div", { class: "ib-stack" }, deferred.map(inboxCard))));
     if (!items.length && !own.length) out.unshift(h("p", { class: "text-secondary mb-0" }, boardState() === "all" ? "Nothing needs you. Lanes keep moving on their own and reach you here only for a judgment call, an authorization or something outside their session." : "Nothing here matches this filter."));
     out.unshift(h("div", { class: "board-controls" }, boardStateChips(storeLanes())));
@@ -1863,18 +1973,19 @@
       h("details", { class: "lane-activity" }, h("summary", null, `Activity (${acts.length})`),
         acts.length ? h("ul", { class: "list-unstyled mb-0" }, acts.map((x) => h("li", null, h("span", { class: "text-secondary" }, `${when(x.at)} `), h("strong", null, str(x.who) || "Lane"), ` ${str(x.what)}`))) : h("div", { class: "text-secondary" }, "Nothing yet.")));
   }
-  // A card's tone, symbol and state word, from the lane's attention.
+  // Every card state's tone, symbol and default word, in one place.
+  const CARD_STATES = {
+    notrep: ["notrep", "\u25cb", "Not reporting"], authorization: ["approval", "!", "Needs approval"], judgment: ["judgment", "?", "Needs judgment"],
+    outside: ["outside", "!", "Needs outside action"], stalled: ["stalled", "\u23f8", "Stalled"], recovering: ["recovering", "\u21bb", "Recovering"],
+    dependency: ["queued", "\u2026", "Queued"], done: ["done", "\u2713", "Done"], moving: ["moving", "\u25cf", "Moving"], unknown: ["queued", "?", "Unknown"],
+  };
+  // A card's tone, symbol and state word, from the lane's attention. Lanes that need you keep the word they reported.
   function cardState(l) {
     const a = obj(l.attention) || {};
-    if (a.notReporting) return ["notrep", "\u25cb", "Not reporting"];
-    if (a.category === "authorization") return ["approval", "!", str(a.word) || "Needs approval"];
-    if (a.category === "judgment") return ["judgment", "?", str(a.word) || "Needs judgment"];
-    if (a.category === "outside") return ["outside", "!", str(a.word) || "Needs outside action"];
-    if (a.category === "recovering") return a.stalled || a.word === "Stalled" ? ["stalled", "\u23f8", "Stalled"] : ["recovering", "\u21bb", str(a.word) || "Recovering"];
-    if (a.category === "dependency") return ["queued", "\u2026", "Queued"];
-    if (a.category === "done") return ["done", "\u2713", l.verified ? "Done, verified" : "Done"];
-    if (a.category === "moving") return ["moving", "\u25cf", "Moving"];
-    return ["queued", "?", str(a.word) || "Unknown"];
+    const k = a.notReporting ? "notrep" : a.category === "recovering" && (a.stalled || a.word === "Stalled") ? "stalled" : CARD_STATES[a.category] ? a.category : "unknown";
+    const [tone, sym, word] = CARD_STATES[k];
+    if (k === "done") return [tone, sym, l.verified ? "Done, verified" : word];
+    return [tone, sym, ["authorization", "judgment", "outside", "recovering", "unknown"].includes(k) ? str(a.word) || word : word];
   }
   // One lane in the Lifecycle layout: a bar through the phases and every return written out.
   function lifecycleRow(l) {
@@ -1912,7 +2023,7 @@
       }
     }
     const boardUrl = ["board", "sprint", "backlog"].map((k) => links[k]).find(safeUrl);
-    if (boardUrl) bits.push(bits.length ? " \u00b7 " : null, link(boardUrl, kind ? `board on ${kind}` : "board"));
+    if (boardUrl) bits.push(bits.length ? " \u00b7 " : null, link(boardUrl, kind ? `board on ${kind}` : "board", { external: true }));
     return bits.length ? h("span", { class: "sprint-name" }, bits) : null;
   }
   // Open work items no lane has picked up yet, with the sprint and its toggles.
@@ -1935,7 +2046,7 @@
         onchange: () => { S.filter[k] = on ? null : val; render(); } }),
       h("label", { class: "form-check-label", for: `sw-${val}` }, label));
     const sprintRepo = repos.length === 1 ? repos[0] : null;
-    const SHOWN = 8;
+    const SHOWN = S.more.nolane ? Infinity : 8;
     const colWord = (w) => (COLUMNS.find((c) => c[0] === w.column) || [])[1] || str(w.state);
     return [
       h("div", { class: "sprint-row" }, sprintRepo ? sprintLine(sprintRepo) : null,
@@ -1944,7 +2055,8 @@
         h("span", { class: "no-lane-head" }, "No lane yet", h("span", { class: "no-lane-n" }, String(items.length))),
         items.length ? items.slice(0, SHOWN).map(([repo, w]) => itemEntry(itemRef(w), w.url, str(w.title), colWord(w)))
           : h("span", { class: "text-secondary" }, repos.some((r) => arr(V(r).workItems).length) ? "Every open item has a lane." : "No open work items read yet."),
-        items.length > SHOWN ? h("span", { class: "text-secondary" }, `and ${items.length - SHOWN} more`) : null),
+        items.length > 8 ? h("button", { type: "button", class: "linkish small", "data-key": "more:nolane", "aria-expanded": S.more.nolane ? "true" : "false",
+          onclick: () => { S.more.nolane = !S.more.nolane; render(); } }, S.more.nolane ? "Show fewer" : `and ${items.length - 8} more`) : null),
     ];
   }
   const remembered = (k, d, ok) => { try { const v = localStorage.getItem(k); return ok.includes(v) ? v : d; } catch { return d; } };
@@ -1961,9 +2073,13 @@
   // The Board and the Inbox share one set of state filters, so a filter picked on one holds on the other.
   function boardStateChips(all) {
     const stateK = boardState();
-    return h("div", { class: "fchips", role: "group", "aria-label": "Show lanes" }, BOARD_STATES.map(([k, label, f]) =>
-      h("button", { type: "button", class: "fchip", "aria-pressed": stateK === k ? "true" : "false", "data-key": `filter:board|state|${k}`,
-        onclick: () => { S.filter["board|state"] = k; render(); } }, label, h("span", { class: "fchip-n" }, String(all.filter(f).length)))));
+    // "Needs me" shows the same number as the Inbox, the sidebar and the tab title.
+    const count = (k, f) => (k === "needs" ? laneCounts().need : all.filter(f).length);
+    return h("div", { class: "fchips", role: "group", "aria-label": "Show lanes" }, BOARD_STATES.map(([k, label, f]) => {
+      const n = count(k, f);
+      return h("button", { type: "button", class: "fchip", "aria-pressed": stateK === k ? "true" : "false", "data-key": `filter:board|state|${k}`, "aria-label": `${label}, ${n}`,
+        onclick: () => { S.filter["board|state"] = k; remember("foreman-board-state", k); writeHash(); render(); } }, label, h("span", { class: "fchip-n", "aria-hidden": "true" }, String(n)));
+    }));
   }
   function viewBoard() {
     const all = storeLanes().slice().sort(startOrder);
@@ -1991,24 +2107,68 @@
       stateChips,
       h("span", { class: "d-inline-flex align-items-center gap-2" }, h("label", { class: "small text-secondary", for: "group-by" }, "Group by"), groupSel),
       h("span", { class: "board-note small text-secondary" }, "Same lanes, filters and selection in both layouts"));
-    // At phone width one phase shows at a time, picked with these chips; the first phase holding a lane is the default.
-    const picked = PHASES.includes(S.filter["board|phase"]) ? S.filter["board|phase"] : PHASES.find((p) => lanes.some((l) => columnOf(l) === p)) || PHASES[0];
+    // At phone width one phase shows at a time. The default is the phase of the lane that has waited on you longest, else the first phase holding a lane.
+    const waitedOn = lanes.filter(needsYou).sort((a, b) => (parse(a.openRequest?.at ?? a.lastEventAt) ?? Infinity) - (parse(b.openRequest?.at ?? b.lastEventAt) ?? Infinity))[0];
+    const picked = PHASES.includes(S.filter["board|phase"]) ? S.filter["board|phase"]
+      : waitedOn ? columnOf(waitedOn) : PHASES.find((p) => lanes.some((l) => columnOf(l) === p)) || PHASES[0];
     const phaseChips = layout === "phases" ? h("div", { class: "fchips phase-chips", role: "group", "aria-label": "Phase" }, PHASES.map((p) =>
       h("button", { type: "button", class: "fchip", "aria-pressed": picked === p ? "true" : "false", "data-key": `filter:board|phase|${p}`,
         onclick: () => { S.filter["board|phase"] = p; render(); } }, p, h("span", { class: "fchip-n" }, String(lanes.filter((l) => columnOf(l) === p).length))))) : null;
+    const DONE_SHOWN = 5;
     const band = ([name, ls]) => {
       const head = name ? h("h3", { class: "band-head" }, `${name}, ${counts(ls)}`) : null;
       if (layout === "lifecycle") return h("div", { class: "band" }, head, ls.length ? list(ls.map(lifecycleRow)) : h("p", { class: "text-secondary small mb-0" }, "No lanes here."));
       return h("div", { class: "band" }, head, h("div", { class: "phase-board" }, PHASES.map((p) => {
-        const col = ls.filter((l) => columnOf(l) === p);
+        let col = ls.filter((l) => columnOf(l) === p);
         const n = need(col);
-        return h("div", { class: `phase-col${picked === p ? " is-picked" : ""}`, role: "group", "aria-label": `${p}, ${counts(col)}` },
-          h("h4", { class: "phase-head" }, h("span", { class: "phase-name" }, p), h("span", { class: "phase-n" }, String(col.length))),
-          n ? h("div", { class: "phase-sub c-red" }, needWords(n)) : col.length ? null : h("div", { class: "phase-sub text-secondary" }, "No lanes here"),
-          col.map(laneCard));
+        const total = col.length;
+        // Done keeps its latest few in view; the rest are one click away.
+        const moreKey = `done|${name}`;
+        if (p === "Done" && total > DONE_SHOWN && !S.more[moreKey]) col = col.slice().sort((a, b) => (parse(b.lastEventAt) ?? 0) - (parse(a.lastEventAt) ?? 0)).slice(0, DONE_SHOWN);
+        return h("div", { class: `phase-col${picked === p ? " is-picked" : ""}${total ? "" : " is-empty"}`, role: "group", "aria-label": `${p}, ${counts(ls.filter((l) => columnOf(l) === p))}` },
+          h("h4", { class: "phase-head" }, h("span", { class: "phase-name" }, p), h("span", { class: "phase-n" }, String(total))),
+          n ? h("div", { class: "phase-sub c-red" }, needWords(n)) : total ? null : h("div", { class: "phase-sub text-secondary" }, PHASE_EMPTY[p] || "No lanes here"),
+          col.map(laneCard),
+          p === "Done" && total > DONE_SHOWN ? h("button", { type: "button", class: "linkish small", "data-key": `more:${moreKey}`, "aria-expanded": S.more[moreKey] ? "true" : "false",
+            onclick: () => { S.more[moreKey] = !S.more[moreKey]; render(); } }, S.more[moreKey] ? "Show the latest 5" : `and ${total - DONE_SHOWN} more`) : null);
       })));
     };
-    return [bar, noLaneStrip(S.view), phaseChips, groups.map(band)];
+    // With no lanes at all, the board says how one starts instead of showing six empty columns.
+    if (!all.length) return [bar, needsStrip(), noLaneStrip(S.view), h("div", { class: "board-idle" },
+      h("h3", { class: "h4" }, "No lanes yet"),
+      h("p", { class: "mb-0 text-secondary" }, "Open a work item under No lane yet and choose Ask Foreman to start a lane, or ask Foreman in its session, for example \u201cstart a lane for #219\u201d. Each lane reports here as it moves through Specify, Review spec, Implement, Spar and PR open."))];
+    return [bar, needsStrip(), noLaneStrip(S.view), phaseChips, groups.map(band)];
+  }
+  // What an empty phase column is waiting for.
+  const PHASE_EMPTY = {
+    "Specify": "Lanes start here when Foreman delegates work.",
+    "Review spec": "Specifications wait here for your review.",
+    "Implement": "Approved specifications are built here.",
+    "Spar": "Changes are reviewed here until green.",
+    "PR open": "Pull requests wait here for merge.",
+    "Done": "Merged and verified lanes land here.",
+  };
+  // The few things waiting on you, above the Board: escalated first, then the longest waiting. Each opens its lane.
+  function needsStrip() {
+    const items = inboxItems().slice().sort((a, b) => Number(Boolean(b.escalated)) - Number(Boolean(a.escalated)) || (parse(a.at) ?? Infinity) - (parse(b.at) ?? Infinity));
+    // Status-file needs count toward the same total as the Inbox, so the strip lists them after the store's items.
+    const own = sortNeeds(fileNeeds(fileRepos()));
+    const total = items.length + own.length;
+    if (!total) return null;
+    const SHOWN = 3;
+    const storeRows = items.slice(0, SHOWN).map((i) => h("span", { class: `needs-strip-item${i.escalated ? " is-escalated" : ""}` },
+      laneButton(str(i.repo), i.lane, str(i.title) || i.lane, `strip:${i.lane}`),
+      h("span", { class: "text-secondary" }, ` \u00b7 ${str(i.request?.question) ? clip(plain(i.request.question), 60) : str(i.word)}`)));
+    const ownRows = own.slice(0, Math.max(0, SHOWN - storeRows.length)).map((x) => {
+      const lane = x.item.lane ? laneById(fileOf(x.repo), x.item.lane) : null;
+      return h("span", { class: `needs-strip-item${RED.has(x.item.kind) ? " is-escalated" : ""}` },
+        lane ? laneButton(x.repo, lane.id, str(lane.title) || lane.id, `strip:${needKey(x.repo, x.item)}`) : h("button", { type: "button", class: "linkish", "data-key": `strip:${needKey(x.repo, x.item)}`, onclick: () => selectPage("inbox") }, clip(plain(x.item.title) || kindOf(x.item)[0], 60)),
+        h("span", { class: "text-secondary" }, ` \u00b7 ${lane ? clip(plain(x.item.title), 60) : kindOf(x.item)[0]}`));
+    });
+    return h("div", { class: "needs-strip", role: "group", "aria-label": `Needs you, ${total}` },
+      h("span", { class: "needs-strip-head" }, "Needs you", h("span", { class: "no-lane-n" }, String(total))),
+      storeRows, ownRows,
+      total > SHOWN ? h("button", { type: "button", class: "linkish small", "data-key": "strip:more", onclick: () => selectPage("inbox") }, `and ${total - SHOWN} more in the Inbox`) : null);
   }
   // The local environment and worktrees Foreman records for one repository, shown on Connections.
   function repoExtras(repo) {
@@ -2094,9 +2254,8 @@
     else if (!text && obj(d?.periods)?.today) {
       const t = d.periods.today.all;
       text = `Today ${marked(`${credits(t.credits)} Copilot credits`, t.creditsEstimated, true)}${num(t.money) ? ` and ${marked(money(t.money), t.moneyEstimated, true)} on ${moneyName()}` : ""}`;
-    } else if (!text && d) text = "Today's cost: not read yet";
-    return text ? h("div", null, h("button", { type: "button", class: "linkish cost-slot", "data-key": "foot:cost", onclick: () => selectPage("spend") }, text))
-      : h("span", { class: "cost-slot", hidden: true });
+    } else if (!text) text = "Today's cost: not read yet";
+    return h("div", null, h("button", { type: "button", class: "linkish cost-slot", "data-key": "foot:cost", onclick: () => selectPage("spend") }, text));
   }
   function spendChart(title, days, key, fmt) {
     const vals = days.map((d) => num(d[key]) || 0);
@@ -2328,9 +2487,9 @@
     const repo = S.view;
     if (k === "board") { const n = storeLanes().length; return n ? [String(n), "lanes"] : null; }
     if (k === "inbox") { const n = laneCounts().need; return n ? [String(n), "need you", true] : null; }
-    if (k === "focus") { const n = repo ? needsCount(repo) : 0; return n ? [String(n), "waiting"] : null; }
-    if (k === "update") return obj(S.data?.update) && str(S.data.update.text) ? ["ready", "update"] : null;
-    if (k === "phone") { const p = obj(S.data?.footer?.phone); return [p && p.on ? "on" : "off", "phone access"]; }
+    if (k === "focus") { const n = laneCounts().need; return n ? [String(n), "need you"] : null; }
+    if (k === "update") return obj(S.data?.update) && str(S.data.update.text) ? ["ready", ""] : null;
+    if (k === "phone") { const p = obj(S.data?.footer?.phone); return [p && p.on ? "on" : "off", ""]; }
     if (!repo || repo === "all" || !fileOf(repo)) return null;
     const v = V(repo);
     if (k === "crs") { const n = openCrs(repo).filter((c) => c.waitingOnMe === true).length; return n ? [String(n), "waiting on you"] : null; }
@@ -2340,7 +2499,7 @@
     if (k === "connections") {
       const all = srcList(repo);
       const bad = all.filter((s) => srcDef(s)[2] === "bad").length;
-      return all.length ? [bad ? `! ${all.length}` : String(all.length), bad ? `sources, ${bad} need attention` : "sources"] : null;
+      return all.length ? bad ? [`! ${bad}`, `of ${all.length} sources need attention`] : [String(all.length), "sources"] : null;
     }
     return null;
   }
@@ -2354,22 +2513,20 @@
       h("h2", { class: "side-label" }, group),
       h("ul", { class: "list-unstyled mb-0" }, pages.map(([k, label]) => {
         const b = pageBadge(k);
-        return h("li", null, h("button", { type: "button", class: `side-link${S.page === k ? " active" : ""}`, "data-key": `page:${k}`, "aria-current": S.page === k ? "page" : null, onclick: () => selectPage(k) },
-          h("span", null, label), b ? h("span", { class: `ms-auto ${b[2] ? "badge bg-red text-red-fg side-badge" : "side-count"}${k === "connections" && b[0].startsWith("!") ? " c-yellow" : ""}` },
-            h("span", { class: "visually-hidden" }, `, ${b[1]}: `), b[0]) : null));
+        return h("li", null, h("button", { type: "button", class: `side-link${S.page === k ? " active" : ""}`, "data-key": `page:${k}`, "aria-current": S.page === k ? "page" : null,
+          "aria-label": b ? `${label}, ${b[0].replace(/^! /, "")} ${b[1]}`.trim() : null, onclick: () => selectPage(k) },
+          h("span", null, label), b ? h("span", { class: `ms-auto ${b[2] ? "badge bg-red text-red-fg side-badge" : "side-count"}${k === "connections" && b[0].startsWith("!") ? " c-yellow" : ""}`, "aria-hidden": "true" }, b[0]) : null));
       })))));
     const f = obj(S.data.footer) || {};
     const hosts = Object.entries(obj(f.hosts) || {}).filter(([, n]) => num(n));
-    const fm = obj(f.foreman) || {};
     const p = obj(f.phone);
     const cost = footerCost(f);
     foot.replaceChildren(
       footLine(hosts.length ? "on" : "idle", "Lanes reporting: ", hosts.length ? hosts.map(([k, n]) => `${n} ${hostName(k)}`).join(", ") : "none"),
-      footLine(fm.online ? "on" : "off", fm.online ? "Foreman online" : `Foreman offline${fm.lastChecked ? `, last checked in ${when(fm.lastChecked)}` : ""}`),
+      ...connLines(),
       cost.hidden ? cost : h("div", { class: "foot-line foot-cost" }, cost),
-      footLine(p && p.on ? "on" : "off", h("button", { type: "button", class: "linkish", "data-key": "foot:phone", onclick: () => selectPage("phone") },
-        p && p.on ? `Phone access on${p.until ? ` until ${when(p.until)}` : ""}${p.paired ? ", paired" : ""}` : "Phone access off")),
-      ...(S.offline ? connLines() : []));
+      footLine(p && p.on ? "on" : "idle", h("button", { type: "button", class: "linkish", "data-key": "foot:phone", onclick: () => selectPage("phone") },
+        p && p.on ? `Phone access on${p.until ? ` until ${when(p.until)}` : ""}${p.paired ? ", paired" : ""}` : "Phone access off")));
   }
 
   function renderMain() {
@@ -2444,8 +2601,10 @@
         ["Summary", laneSummary(lane) || null],
         ["Agent", str(lane.agent)],
         ["Domain", str(lane.domain)],
-        ["Lead", lane.lead ? (leadSession.url ? link(leadSession.url, leadName(file, lane)) : leadName(file, lane)) : null],
-        ["Session", session.name || session.url || vs.name ? link(session.url, str(session.name) || str(vs.name) || "session") : null],
+        ["Lead", lane.lead ? (lead && obj(lead.session)?.id ? h("button", { type: "button", class: "btn btn-link p-0 align-baseline", onclick: (e) => openReader({ repo, kind: "session", id: str(lead.id), title: `Lead: ${leadName(file, lane)}` }, e.currentTarget) }, leadName(file, lane))
+          : leadSession.url ? link(leadSession.url, leadName(file, lane)) : leadName(file, lane)) : null],
+        ["Session", session.name || session.url || vs.name ? [session.id ? h("button", { type: "button", class: "btn btn-link p-0 align-baseline", onclick: (e) => openReader({ repo, kind: "session", id: lane.id, title: `Session: ${str(lane.title) || lane.id}` }, e.currentTarget) }, str(session.name) || str(vs.name) || "Read session")
+          : str(session.name) || str(vs.name) || "session", session.url ? [" ", link(session.url, "open", { external: true, class: "small" })] : null] : null],
         ["Launched", lane.launchedAt ? `${when(lane.launchedAt)}${hostPhrase(obj(file.briefing)?.host)}` : null],
         ["Worktree", lane.worktree || vs.cwd ? mono(str(lane.worktree) || str(vs.cwd)) : null],
       ]),
@@ -2608,24 +2767,6 @@
     if (!item && /recover/i.test(str(a.word))) body.push(h("div", { class: "fm-callout mb-3", role: "status" },
       h("strong", null, "Recovering on its own. "), a.cause ? `${str(a.cause).replace(/\.?$/, ".")} ` : "", "Nothing needs you unless it asks."));
     if (item) body.push(h("div", { class: "drawer-item" }, itemBody(item), decisionActions(item)));
-    const last = arr(l.decisions).slice(-1)[0];
-    if (last) body.push(h("h3", { class: "drawer-kicker mt-3" }, `Your last decision: ${str(last.answer)}`), decisionSteps(last));
-    // After a decision is applied the request closes, so the specification stays reachable from the lane's latest decision report.
-    const asked = arr(l.recentEvents).filter((e) => e.kind === "decision").map((e) => obj(e.report) || {}).slice(-1)[0] || {};
-    const spec = specLink(r) || specLink(asked);
-    if (spec) {
-      const here = localUrl(spec.url);
-      const openHere = here && S.specOpen === l.id;
-      body.push(h("h3", { class: "drawer-kicker mt-3" }, "The specification"),
-        here && !openHere ? h("div", { class: "spec-thumb", "aria-hidden": "true" }, h("iframe", { src: here, tabindex: "-1", title: "Specification thumbnail", sandbox: "", loading: "lazy" })) : null,
-        h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
-          here ? h("button", { type: "button", class: "btn btn-sm", "data-key": `spec:${l.id}`, "aria-expanded": openHere ? "true" : "false",
-            onclick: () => { S.specOpen = openHere ? false : l.id; render(); } }, openHere ? "Close spec" : "Read spec here") : null,
-          link(spec.url, "Open in new tab", { class: "btn btn-sm" }),
-          h("span", { class: "small text-secondary" }, [here ? "Served on this PC" : "Served elsewhere, so it opens in a new tab", str(r.specNote || asked.specNote) ? `, ${str(r.specNote || asked.specNote)}` : ""].join(""))),
-        openHere ? h("p", { class: "small text-secondary mb-1 mt-2" }, "Select text in the specification to comment. Your comments save to its review, as they do in a new tab.") : null,
-        openHere ? h("iframe", { class: "spec-frame", src: here, title: `Specification for ${str(l.title) || l.id}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }) : null);
-    }
     if (b) {
       const kind = str(b.kind);
       const not = NOT_APPROVED.filter((x) => !kind.toLowerCase().includes(x));
@@ -2635,6 +2776,29 @@
           ["Does not approve", not.length > 1 ? `${not.slice(0, -1).join(", ")} or ${not.slice(-1)[0]}` : not[0] || "anything else"]]),
         h("div", { class: "d-flex flex-wrap gap-2" }, openInSession({ lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId }, true),
           h("button", { type: "button", class: "btn", onclick: () => $("detail-body").querySelector("[data-section=lane]")?.scrollIntoView({ block: "start" }) }, "Inspect lane")));
+    }
+    const last = arr(l.decisions).slice(-1)[0];
+    if (last) body.push(h("h3", { class: "drawer-kicker mt-3" }, `Your last decision: ${str(last.answer)}`), decisionSteps(last));
+    // After a decision is applied the request closes, so the specification stays reachable from the lane's latest decision report.
+    const asked = arr(l.recentEvents).filter((e) => e.kind === "decision").map((e) => obj(e.report) || {}).slice(-1)[0] || {};
+    const spec = specLink(r) || specLink(asked);
+    if (spec) {
+      const here = localUrl(spec.url);
+      const openHere = here && S.specOpen === l.id;
+      // Evidence comes after the decision and its scope; phones keep it collapsed until asked for, and a re-render keeps the reader's choice.
+      const wide = !window.matchMedia || window.matchMedia("(min-width: 768px)").matches;
+      const shown = openHere || (S.evidenceOpen?.[l.id] ?? wide);
+      body.push(h("details", { class: "drawer-evidence mt-3", open: shown ? "" : null,
+        ontoggle: (e) => { S.evidenceOpen = { ...(S.evidenceOpen || {}), [l.id]: e.currentTarget.open }; } },
+        h("summary", { class: "drawer-kicker" }, "The specification"),
+        here && !openHere ? h("div", { class: "spec-thumb", "aria-hidden": "true" }, h("iframe", { src: here, tabindex: "-1", title: "Specification thumbnail", sandbox: "", loading: "lazy" })) : null,
+        h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
+          here ? h("button", { type: "button", class: "btn btn-sm", "data-key": `spec:${l.id}`, "aria-expanded": openHere ? "true" : "false",
+            onclick: () => { S.specOpen = openHere ? false : l.id; render(); } }, openHere ? "Close spec" : "Read spec here") : null,
+          link(spec.url, "Open in new tab", { class: "btn btn-sm", external: true }),
+          h("span", { class: "small text-secondary" }, [here ? "Served on this PC" : "Served elsewhere, so it opens in a new tab", str(r.specNote || asked.specNote) ? `, ${str(r.specNote || asked.specNote)}` : ""].join(""))),
+        openHere ? h("p", { class: "small text-secondary mb-1 mt-2" }, "Select text in the specification to comment. Your comments save to its review, as they do in a new tab.") : null,
+        openHere ? h("iframe", { class: "spec-frame", src: here, title: `Specification for ${str(l.title) || l.id}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }) : null));
     }
     const deps = arr(l.dependsOn);
     const outcomes = arr(l.recentEvents).filter((e) => e.kind === "completion" || e.kind === "applied").map((e) => `${str(e.kind)} ${when(e.at)}`);
@@ -2668,12 +2832,180 @@
       ev.length ? h("ul", { class: "list-unstyled mb-0" }, ev.map((e) => h("li", null, `${when(e.at)} ${str(e.kind)}${str(obj(e.report)?.phase) ? `: ${str(e.report.phase)}` : ""}${e.kind === "recovery" ? `: attempt ${num(obj(e.report)?.attempts) ?? "?"}${endless(obj(e.report)?.what) ? `, ${endless(e.report.what)}` : ""}` : ""}`))) : empty("None yet.")));
     const foot = [];
     if (l.reviewRequest && str(l.reviewRequest.text)) foot.push(copyBtn(str(l.reviewRequest.text), "Copy review request", `drawer:${l.id}|copy`));
+    if (l.sessionId) foot.push(h("button", { type: "button", class: "btn btn-sm", onclick: (e) => openReader({ repo: l.repo, kind: "session", id: l.id, title: `Session: ${str(l.title) || l.id}` }, e.currentTarget) }, "Read conversation"));
     if (!item && !b) foot.push(openInSession({ lane: l.id, repo: l.repo, title: l.title, harness: l.harness, tab: l.tab, sessionId: l.sessionId }));
     if (foot.length) body.push(h("div", { class: "d-flex flex-wrap gap-2 mt-3" }, foot, l.reviewRequest ? h("span", { class: "small text-secondary align-self-center" }, "Copying never sends anything.") : null));
     return body;
   }
+  // The inline reader: a pull request, issue, work item, run, job log, file, session, preview or screenshot read inside the drawer.
+  const READER_KINDS = { pr: "Pull request", issue: "Issue", work: "Work item", jira: "Jira issue", run: "Workflow run", job: "Job log", file: "File", session: "Session", page: "Preview", shot: "Screenshot" };
+  async function openReader(r, el) {
+    const cur = S.reader;
+    const from = cur ? cur.from : S.lane;
+    const again = cur && cur.kind === r.kind && str(cur.id) === str(r.id) && str(cur.path) === str(r.path) && str(cur.src) === str(r.src);
+    S.readerOpener = cur ? S.readerOpener : el || document.activeElement;
+    if (!cur) S.readerScroll = $("detail-body").scrollTop;
+    S.reader = { repo: r.repo, kind: r.kind, id: r.id, path: r.path, line: r.line, src: r.src, url: r.url, title: r.title,
+      from, prev: again ? cur.prev : cur, data: null, error: null, loading: !(r.kind === "page" || r.kind === "shot"), v: (cur?.v ?? 0) + 1 };
+    writeHash();
+    render();
+    if (S.reader.loading) await loadReader(S.reader, r.fresh);
+  }
+  async function loadReader(rd, fresh) {
+    const q = new URLSearchParams({ repo: str(rd.repo), kind: rd.kind, id: str(rd.id) });
+    if (rd.path) q.set("path", rd.path);
+    if (fresh) q.set("fresh", "1");
+    let data = null, error = null;
+    try {
+      const response = await api(`/api/view?${q}`);
+      if (response.status === 401) { lock(); return; }
+      const body = await response.json().catch(() => ({}));
+      if (response.ok) data = body; else error = str(body.error) || `The dashboard answered ${response.status}.`;
+    } catch { error = "The dashboard did not answer."; }
+    if (S.reader !== rd) return;
+    S.reader = { ...rd, data, error, loading: false, v: rd.v + 1 };
+    render();
+  }
+  function closeReader() {
+    const rd = S.reader;
+    if (!rd) return;
+    if (rd.prev) { S.reader = { ...rd.prev, v: rd.v + 1 }; writeHash(); render(); return; }
+    const opener = S.readerOpener;
+    S.reader = null;
+    S.readerOpener = null;
+    writeHash();
+    render();
+    if (S.lane) { $("detail-body").scrollTop = S.readerScroll || 0; if (opener && opener.isConnected) opener.focus({ preventScroll: true }); return; }
+    refocus(opener);
+  }
+  const sourceName = (rd) => (rd.kind === "page" || rd.kind === "shot" ? "a new tab" : str(obj(rd.data)?.source) || (rd.kind === "jira" ? "Jira" : rd.kind === "work" ? "Azure DevOps" : "its source"));
+  const cutNote = (cut, what) => (cut ? h("p", { class: "small text-secondary mb-1" }, `Only the first ${what} are shown here; the rest are at the source.`) : null);
+  const textBlock = (t, cls) => (str(t).trim() ? h("div", { class: `reader-text ${cls || ""}` }, linkify(str(t))) : null);
+  function diffBlock(patch) {
+    return h("pre", { class: "reader-pre diff" }, str(patch).split("\n").map((line) => h("span", { class: line.startsWith("@@") ? "d-hunk" : line.startsWith("+") ? "d-add" : line.startsWith("-") ? "d-del" : null }, `${line}\n`)));
+  }
+  function talk(list, empty_) {
+    const items = arr(list);
+    if (!items.length) return empty(empty_);
+    return h("ol", { class: "reader-talk list-unstyled mb-0" }, items.map((c) => h("li", null,
+      h("div", { class: "small text-secondary" }, h("strong", { class: "text-body" }, str(c.author) || "someone"), c.state ? ` ${human(c.state).toLowerCase()}` : "",
+        c.path ? [" on ", mono(`${str(c.path)}${c.line ? `:${c.line}` : ""}`)] : "", c.at ? ` \u00b7 ${when(c.at)}` : ""),
+      textBlock(c.body))));
+  }
+  const runTone = (s) => (/success|completed|merged|closed|done/i.test(str(s)) ? "ok" : /fail|cancel|timed|error/i.test(str(s)) ? "bad" : /open|progress|queued|pending|waiting|active|new/i.test(str(s)) ? "wait" : "off");
+  const stateChip = (s) => (str(s) ? chip(["", runTone(s) === "ok" ? "\u2713" : runTone(s) === "bad" ? "\u00d7" : "\u25cb", runTone(s)], human(s)) : null);
+  function stepList(steps) {
+    const items = arr(steps);
+    return items.length ? h("ol", { class: "reader-steps small mb-0" }, items.map((s) => h("li", null, stateChip(s.state), " ", str(s.name)))) : null;
+  }
+  function readerBody(rd) {
+    const d = obj(rd.data) || {};
+    const open = (r, text, attrs) => h("button", { type: "button", class: `btn btn-sm ${attrs?.class || ""}`, onclick: (e) => openReader({ repo: rd.repo, ...r }, e.currentTarget) }, text);
+    if (rd.kind === "shot") return [h("img", { class: "reader-shot", src: rd.src, alt: str(rd.title) || "Screenshot" })];
+    if (rd.kind === "page") return [h("iframe", { class: "reader-frame", src: rd.src, title: str(rd.title) || "Preview", sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" })];
+    if (rd.loading) return [h("div", { class: "text-secondary", role: "status" }, h("span", { class: "spinner-border spinner-border-sm me-2", "aria-hidden": "true" }), `Reading the ${(READER_KINDS[rd.kind] || "record").toLowerCase()}\u2026`)];
+    if (rd.error) return [h("div", { class: "alert alert-warning", role: "alert" }, rd.error, " ", h("button", { type: "button", class: "btn btn-sm ms-2", onclick: () => openReader(rd) }, "Try again"))];
+    if (rd.kind === "pr") {
+      const files = arr(d.files);
+      return [
+        kv([["State", [stateChip(d.draft ? "draft" : d.state)]], ["Author", str(d.author)], ["Branches", d.head ? [mono(str(d.head)), " into ", mono(str(d.base))] : null],
+          ["Diff", num(d.additions) !== null ? `+${d.additions} / -${num(d.deletions) ?? 0} in ${plural(num(d.changedFiles) ?? files.length, "file")}` : null], ["Head", d.sha ? mono(shortSha(d.sha)) : null], ["Opened", d.at ? `${whenExact(d.at)} (${ago(d.at)})` : null]]),
+        h("h4", { class: "mt-3" }, "Description"), textBlock(d.body) || empty("No description."),
+        h("h4", { class: "mt-3" }, `Files (${files.length})`), cutNote(d.filesCut, `${files.length} files`),
+        d.noDiff && files.length ? h("p", { class: "small text-secondary mb-1" }, "Line diffs are not shown for this host; open a file to read it at the pull request's head.") : null,
+        files.length ? files.map((f) => {
+          const read = obj(f.read);
+          const head = [mono(str(f.path)), " ", num(f.additions) !== null ? [h("span", { class: "text-success" }, `+${num(f.additions)}`), " ", h("span", { class: "text-danger" }, `-${num(f.deletions) ?? 0}`)] : null,
+            f.status && f.status !== "modified" && f.status !== "edit" ? h("span", { class: "tag ms-1" }, str(f.status)) : null];
+          if (read && !f.patch) return h("div", { class: "reader-file" }, open({ kind: "file", id: str(read.id), path: str(read.path), title: str(read.path) }, head, { class: "btn-ghost-primary p-0 text-start" }));
+          return h("details", { class: "reader-file", ontoggle: (e) => { const box = e.currentTarget; if (box.open && !box.dataset.filled) { box.dataset.filled = "1"; box.append(f.patch ? diffBlock(f.patch) : empty("No text diff for this file.")); } } }, h("summary", null, head));
+        }) : empty("No files."),
+        h("h4", { class: "mt-3" }, "Reviews"), cutNote(d.reviewsCut, "100 reviews"), talk(d.reviews, "No reviews yet."),
+        h("h4", { class: "mt-3" }, "Review comments"), cutNote(d.notesCut, `${arr(d.notes).length} line comments`), talk(d.notes, "No line comments."),
+        h("h4", { class: "mt-3" }, "Conversation"), cutNote(d.commentsCut, `${arr(d.comments).length} comments`), talk(d.comments, "No comments."),
+      ];
+    }
+    if (rd.kind === "issue" || rd.kind === "work" || rd.kind === "jira") return [
+      startLane(rd, d),
+      kv([["State", stateChip(d.state)], ["Type", str(d.type)], ["Author", str(d.author)], ["Assigned", strs(d.assignees).join(", ") || null], ["Labels", strs(d.labels).length ? strs(d.labels).map((l) => h("span", { class: "tag me-1" }, l)) : null],
+        ["Iteration", str(d.iteration)], ["Opened", d.at ? `${whenExact(d.at)} (${ago(d.at)})` : null]]),
+      h("h4", { class: "mt-3" }, "Description"), textBlock(d.body) || empty("No description."),
+      str(d.criteria) ? [h("h4", { class: "mt-3" }, "Acceptance criteria"), textBlock(d.criteria)] : null,
+      h("h4", { class: "mt-3" }, "Comments"), cutNote(d.commentsCut, `${arr(d.comments).length} comments`), talk(d.comments, "No comments."),
+    ];
+    if (rd.kind === "run") return [
+      kv([["State", stateChip(d.state)], ["Workflow", str(d.name)], ["Branch", d.branch ? mono(str(d.branch)) : null], ["Commit", d.sha ? mono(shortSha(d.sha)) : null], ["Trigger", str(d.event)], ["Started", d.at ? `${whenExact(d.at)} (${ago(d.at)})` : null]]),
+      h("h4", { class: "mt-3" }, "Jobs"),
+      arr(d.jobs).length ? arr(d.jobs).map((j) => h("div", { class: "border rounded p-2 mb-2" },
+        h("div", { class: "d-flex flex-wrap align-items-center gap-2" }, h("span", { class: "fw-medium" }, str(j.name)), stateChip(j.state), h("span", { class: "ms-auto" }, open({ kind: "job", id: str(j.id), url: j.url, title: str(j.name) }, "Read log"))),
+        h("details", { class: "small mt-1" }, h("summary", null, plural(arr(j.steps).length, "step")), stepList(j.steps)))) : empty("No jobs."),
+    ];
+    if (rd.kind === "job") return [
+      kv([["State", stateChip(d.state)], ["Run", d.run ? open({ kind: "run", id: str(d.run), title: `Run ${d.run}` }, `Run ${d.run}`, { class: "btn-ghost-primary p-0" }) : null]]),
+      arr(d.steps).length ? h("details", { class: "small mb-2" }, h("summary", null, plural(arr(d.steps).length, "step")), stepList(d.steps)) : null,
+      num(d.cut) ? h("p", { class: "small text-secondary mb-1" }, `The last 400 lines; ${plural(d.cut, "earlier line")} are at the source.`) : null,
+      h("pre", { class: "reader-pre log", tabindex: "0" }, str(d.log) || "This job has no log yet."),
+    ];
+    if (rd.kind === "file") return [
+      h("p", { class: "small text-secondary mb-1" }, mono(str(d.path)), " at ", mono(shortSha(str(d.id)) || str(d.id)), num(d.size) !== null ? `, ${num(d.size)} bytes` : "", d.cut ? ", shortened" : ""),
+      h("pre", { class: "reader-pre code", tabindex: "0" }, str(d.text).split("\n").map((line, i) => h("span", { class: rd.line && Number(rd.line) === i + 1 ? "d-mark" : null, "data-line": String(i + 1) }, `${line}\n`))),
+    ];
+    if (rd.kind === "session") {
+      const items = arr(d.entries);
+      return [
+        num(d.cut) ? h("p", { class: "small text-secondary mb-1" }, `The latest ${items.length} entries; ${plural(d.cut, "earlier entry")} are in the session.`) : null,
+        items.length ? h("ol", { class: "reader-talk list-unstyled mb-0" }, items.map((x) => h("li", { class: `who-${str(x.who)}` },
+          h("div", { class: "small text-secondary" }, h("strong", { class: "text-body" }, { user: "You", agent: "Agent", tool: "Tool", subagent: "Subagent", permission: "Permission" }[x.who] || human(x.who)), x.at ? ` \u00b7 ${when(x.at)}` : ""),
+          x.who === "tool" || x.who === "subagent" ? h("div", { class: "small font-monospace" }, str(x.text)) : textBlock(x.text)))) : empty("Nothing in this session yet."),
+      ];
+    }
+    return [empty("Nothing to show.")];
+  }
+  // An open work item no lane has yet can be handed to Foreman from its reader.
+  function startLane(rd, d) {
+    const id = str(d.id) || str(d.number) || str(rd.id);
+    if (!rd.repo || !id || /^(closed|done|resolved|removed|completed)$/i.test(str(d.state))) return null;
+    const bare = (v) => str(v).replace(/^#/, "").toLowerCase();
+    const lane = arr(S.data?.lanes).find((l) => str(l.repo) === rd.repo && itemsOf(l).some((it) => bare(idOf(it)) === bare(id)));
+    if (lane) return h("p", { class: "small text-secondary mb-2" }, `Lane ${str(lane.title) || str(lane.id)} has this item.`);
+    const ref = rd.kind === "issue" ? `#${id}` : id;
+    return h("div", { class: "mb-3" }, reqButton("Ask Foreman to start a lane",
+      { request: "ask", repo: rd.repo, text: `Start a lane for ${ref}${str(d.title) ? ` (${str(d.title)})` : ""}.`.slice(0, 1000) },
+      { primary: true, off: S.offline ? OFFLINE : foremanOn() ? null : "Foreman is offline. Start the lane once it is back.", items: [`${ref} ${str(d.title)}`.trim()] }));
+  }
+  function renderReader() {
+    const rd = S.reader;
+    const box = $("detail");
+    box.classList.add("reading");
+    const d = obj(rd.data) || {};
+    $("detail-kind").textContent = READER_KINDS[rd.kind] || "Record";
+    $("dtitle").textContent = str(d.title) ? `${rd.kind === "pr" || rd.kind === "issue" ? `#${str(d.number)} ` : rd.kind === "work" || rd.kind === "jira" ? `${str(d.id)} ` : ""}${str(d.title)}` : str(rd.title) || `${READER_KINDS[rd.kind] || "Record"} ${str(rd.id)}`;
+    $("detail-state").replaceChildren();
+    const body = $("detail-body");
+    if (body.dataset.rv === String(rd.v)) return;
+    body.dataset.rv = String(rd.v);
+    const backTo = rd.prev ? `Back to ${(READER_KINDS[rd.prev.kind] || "record").toLowerCase()}` : S.lane ? "Back to lane" : null;
+    const src = rd.kind === "page" || rd.kind === "shot" ? rd.src : str(d.url) || rd.url;
+    const bar = h("div", { class: "reader-bar d-flex flex-wrap align-items-center gap-2 mb-3" },
+      backTo ? h("button", { type: "button", class: "btn btn-sm", "data-key": "reader-back", onclick: () => closeReader() }, `\u2190 ${backTo}`) : null,
+      rd.kind !== "page" && rd.kind !== "shot" && !rd.loading ? h("button", { type: "button", class: "btn btn-sm", onclick: () => openReader({ ...rd, prev: undefined, fresh: true }) }, "Refresh") : null,
+      d.read ? h("span", { class: "small text-secondary" }, `Read ${ago(d.read)}`) : null,
+      src ? h("span", { class: "ms-auto" }, link(src, `Open in ${sourceName(rd)}`, { external: true, class: "btn btn-sm btn-ghost-secondary" })) : null);
+    body.replaceChildren(bar, ...nodes(readerBody(rd)));
+    body.scrollTop = 0;
+    const mark = body.querySelector(".d-mark");
+    if (mark) mark.scrollIntoView({ block: "center" });
+  }
   function renderDetail() {
     const box = $("detail");
+    if (S.reader) {
+      renderReader();
+      if (!S.detailShown) { S.detailShown = true; offcanvas().show(); }
+      box.setAttribute("aria-busy", S.reader.loading ? "true" : "false");
+      return;
+    }
+    box.classList.remove("reading");
+    delete $("detail-body").dataset.rv;
     const store = S.lane ? storeLane(S.lane) : null;
     if (!S.lane || (!store && (!S.view || S.view === "all"))) {
       if (S.detailShown) { S.detailShown = false; offcanvas().hide(); }
@@ -2715,14 +3047,26 @@
   // Navigation.
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
-    return { view: p.get("view") === "all" ? "all" : p.get("repo"), lane: p.get("lane"), page: p.get("page") };
+    return { view: p.get("view") === "all" ? "all" : p.get("repo"), lane: p.get("lane"), page: p.get("page"), state: p.get("state"),
+      reader: READER_KINDS[p.get("read")] && !["page", "shot"].includes(p.get("read")) && p.get("rid") ? { repo: p.get("rrepo") || p.get("repo"), kind: p.get("read"), id: p.get("rid"), path: p.get("rpath") || undefined, line: p.get("rline") || undefined } : null };
   }
+  // An open reader stays in the address, so a link to the dashboard can land on the record itself.
+  const readerKey = (r) => (r ? [r.repo, r.kind, r.id, r.path || ""].map(str).join("|") : "");
   function writeHash() {
     const p = new URLSearchParams();
     if (S.view === "all") p.set("view", "all");
     else if (S.view) p.set("repo", S.view);
     if (S.page !== "board") p.set("page", S.page);
+    if (["board", "inbox"].includes(S.page) && boardState() !== "all") p.set("state", boardState());
     if (S.lane) p.set("lane", S.lane);
+    const rd = S.reader;
+    if (rd && !["page", "shot"].includes(rd.kind)) {
+      p.set("read", rd.kind);
+      p.set("rid", str(rd.id));
+      if (str(rd.repo) !== str(S.view)) p.set("rrepo", str(rd.repo));
+      if (rd.path) p.set("rpath", rd.path);
+      if (rd.line) p.set("rline", String(rd.line));
+    }
     const hash = p.toString() ? `#${p}` : "";
     S.hash = hash;
     if (location.hash !== hash) history.replaceState(null, "", hash || location.pathname);
@@ -2748,6 +3092,8 @@
     S.view = key;
     S.lane = null;
     S.detail = null;
+    S.reader = null;
+    S.readerOpener = null;
     writeHash();
     render();
     const menu = $("side-menu");
@@ -2758,6 +3104,7 @@
     if (isStoreLane(repo, id)) {
       S.lane = id;
       S.detail = null;
+      S.reader = null;
       S.opener = opener || null;
       writeHash();
       render();
@@ -2766,6 +3113,7 @@
     if (S.view !== repo) { S.view = repo; S.lastNeeds = null; S.order = {}; }
     S.lane = id;
     S.detail = null;
+    S.reader = null;
     S.opener = opener || null;
     writeHash();
     render();
@@ -2777,6 +3125,7 @@
     const id = S.lane;
     S.lane = null;
     S.detail = null;
+    S.reader = null;
     S.opener = null;
     writeHash();
     render();
@@ -2793,16 +3142,21 @@
       if (!response.ok) return;
       S.data = await response.json();
     } catch { return; }
+    let restore = null;
     if (S.view === null) {
       const hash = readHash();
       S.view = hash.view === "all" || (hash.view && entry(hash.view)) ? hash.view : defaultView();
       S.lane = hash.lane && (storeLane(hash.lane) || (S.view && S.view !== "all" && laneById(fileOf(S.view), hash.lane))) ? hash.lane : null;
       if (hash.page) S.page = pageOf(hash.page);
+      // The state filter comes from the address first, then from the last one picked on this browser.
+      S.filter["board|state"] = hash.state || remembered("foreman-board-state", "all", BOARD_STATES.map((s) => s[0]));
+      restore = hash.reader;
       writeHash();
     }
     resolveView();
     if (S.lane && !isStoreLane(S.view, S.lane)) await loadDetail();
     render();
+    if (restore) openReader(restore);
   }
   async function loadDetail() {
     if (!S.lane || !S.view) return;
@@ -2834,24 +3188,33 @@
     heardAt = Date.now();
     const heard = () => { heardAt = Date.now(); };
     events.addEventListener("ping", heard);
-    events.addEventListener("hello", () => { heard(); setOffline(false); loadState(); });
+    events.addEventListener("hello", () => { heard(); clearTimeout(offlineTimer); S.reconnecting = false; setOffline(false); loadState(); });
     // Bursts of lane reports arrive together; one read of the state follows them.
     // Store changes arrive as their own event types; each, like a state push, leads to one read of the state.
     const refresh = () => { heard(); clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 150); };
     for (const type of ["state", "lane", "event", "decision", "move", "restart"]) events.addEventListener(type, refresh);
     events.onerror = () => {
       if (!events) return;
+      // A dropped stream retries on its own; the page says Reconnecting and only goes offline if that lasts.
+      if (events.readyState !== EventSource.CLOSED) {
+        if (!S.reconnecting) { S.reconnecting = true; render(); }
+        clearTimeout(offlineTimer);
+        offlineTimer = setTimeout(() => { if (S.reconnecting) setOffline(true); }, 10000);
+        return;
+      }
       setOffline(true);
       // A refused key also closes the stream; asking for the state tells the two apart.
-      if (events.readyState === EventSource.CLOSED) { events.close(); events = null; loadState(); setTimeout(connect, 5000); }
+      events.close(); events = null; loadState(); setTimeout(connect, 5000);
     };
   }
+  let offlineTimer = null;
   // The server pings every 15 seconds. A stream that stays silent past two pings has stalled without an error
   // (a sleeping laptop, a changed network), so the page reconnects and reads the state again.
   let heardAt = 0;
   function reconnect() {
     if (S.locked || !pageKey) return;
     if (events) { events.close(); events = null; }
+    if (!S.offline && !S.reconnecting) { S.reconnecting = true; render(); }
     loadState();
     connect();
   }
@@ -2891,6 +3254,16 @@
     for (const el of document.querySelectorAll('[data-bs-toggle="tooltip"]')) window.tabler.Tooltip.getInstance(el)?.dispose();
   }
 
+  // Phones stack each table row into a card; every cell carries its column name for the CSS label.
+  function labelTables() {
+    for (const t of document.querySelectorAll("table.dense-table")) {
+      const names = [...t.querySelectorAll("thead th")].map((th) => th.textContent.replace(/[\u25b2\u25bc\u21c5]/g, "").trim());
+      for (const tr of t.querySelectorAll("tbody tr")) {
+        [...tr.children].forEach((td, i) => { if (names[i]) td.setAttribute("data-label", names[i]); });
+      }
+    }
+  }
+
   function render() {
     const active = document.activeElement;
     const focusKey = active && active.dataset ? active.dataset.key : null;
@@ -2905,6 +3278,7 @@
     renderSources();
     renderMain();
     renderDetail();
+    labelTables();
     announce();
     if (document.activeElement !== active) {
       const el = focusKey && document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
@@ -2917,6 +3291,13 @@
       }
     }
     window.scrollTo(0, y);
+    if (S.focusNext != null) {
+      const cards = [...document.querySelectorAll(".ib-card")];
+      const card = cards[Math.min(S.focusNext, cards.length - 1)];
+      S.focusNext = null;
+      const target = card?.querySelector("button:not([disabled]),a[href],textarea");
+      if (target) target.focus();
+    }
   }
 
   // Events.
@@ -2948,6 +3329,8 @@
     applyTheme(next);
     render();
   });
+  // Until a theme is picked here, the page follows the system as it changes.
+  window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change", () => { applyTheme(savedTheme()); renderTheme(); });
   $("confirm-go").addEventListener("click", () => {
     const p = S.pending;
     S.pending = null;
@@ -2960,9 +3343,16 @@
     if (back && !back.disabled) back.focus();
     else $("main").focus({ preventScroll: true });
   });
-  $("detail-close").addEventListener("click", () => closeLane());
+  // A rerender can replace the link that opened the reader, so fall back to one with the same address.
+  const refocus = (el) => {
+    const href = el?.getAttribute?.("href");
+    const target = el?.isConnected ? el : href ? [...document.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === href && a.getClientRects().length) : null;
+    (target || $("main")).focus({ preventScroll: !target });
+  };
+  const dropReader = () => { const opener = S.readerOpener; S.reader = null; S.readerOpener = null; return opener; };
+  $("detail-close").addEventListener("click", () => { const opener = S.reader ? dropReader() : null; if (S.lane) closeLane(); else { render(); if (opener) refocus(opener); } });
   // Escape, the backdrop and the close button all end here.
-  $("detail").addEventListener("hidden.bs.offcanvas", () => { S.detailShown = false; if (S.lane) closeLane(); });
+  $("detail").addEventListener("hidden.bs.offcanvas", () => { S.detailShown = false; const had = !!S.reader; const opener = had ? dropReader() : null; if (S.lane) closeLane(); else if (had) { render(); refocus(opener); } });
   // The offcanvas trap only reacts to focus landing outside it, so Tab past either end of the drawer wraps here.
   $("detail").addEventListener("keydown", (e) => {
     if (e.key !== "Tab" || !S.detailShown) return;
@@ -2976,16 +3366,44 @@
     }
   });
   $("detail").addEventListener("shown.bs.offcanvas", () => $("dtitle").focus());
+  // Keys for working through cards without a pointer: j and k move between cards, Enter opens the focused control, Esc closes, ? lists them.
+  // Typing in a field is never taken over, and localStorage foreman-keys=off turns them off.
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || S.locked) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    try { if (localStorage.getItem("foreman-keys") === "off") return; } catch {}
+    if (e.key === "?") { e.preventDefault(); toast("Keys: j next card, k previous card, Enter opens the focused link or button, Esc closes.", "ok"); return; }
+    if (e.key !== "j" && e.key !== "k") return;
+    // While the drawer or a reader is open, the board behind it does not move.
+    if (S.reader || S.detailShown) return;
+    const cards = [...document.querySelectorAll("#main .ib-card, #main .lane-card")].filter((c) => c.getClientRects().length);
+    if (!cards.length) return;
+    e.preventDefault();
+    const at = cards.findIndex((c) => c.contains(document.activeElement));
+    const next = cards[at < 0 ? (e.key === "j" ? 0 : cards.length - 1) : Math.max(0, Math.min(cards.length - 1, at + (e.key === "j" ? 1 : -1)))];
+    // A card from Foreman's status file can have no control, so the card itself takes focus.
+    let target = next.querySelector(".lane-title button, button.linkish, button:not([disabled]), a[href]");
+    if (!target) { next.tabIndex = -1; target = next; }
+    target.focus();
+    target.scrollIntoView({ block: "nearest" });
+  });
   window.addEventListener("hashchange", () => {
     if (location.hash === S.hash) return;
     if (new URLSearchParams(location.hash.slice(1)).has("key")) { location.reload(); return; }
     const hash = readHash();
     const view = hash.view === "all" || (hash.view && entry(hash.view)) ? hash.view : defaultView();
     const page = hash.page ? pageOf(hash.page) : "board";
+    const state = hash.state || "all";
+    if (state !== boardState()) { S.filter["board|state"] = state; render(); }
     if (view !== S.view) { S.page = page; selectView(view); }
     else if (page !== S.page) { S.page = page; writeHash(); render(); }
     if (hash.lane && (storeLane(hash.lane) || (view && view !== "all" && laneById(fileOf(view), hash.lane)))) { if (hash.lane !== S.lane) openLane(view, hash.lane, null); }
+    // The open drawer passes straight to the reader; hiding it first would let the late hidden event drop the reader.
+    else if (S.lane && hash.reader) { S.lane = null; S.detail = null; S.opener = null; }
     else if (S.lane) closeLane();
+    if (hash.reader) { if (readerKey(hash.reader) !== readerKey(S.reader)) openReader(hash.reader); else render(); }
+    else if (S.reader && !["page", "shot"].includes(S.reader.kind)) { S.reader = null; S.readerOpener = null; render(); }
   });
   // Print on paper in the light palette, then return to the chosen theme.
   window.addEventListener("beforeprint", () => applyTheme("light"));
