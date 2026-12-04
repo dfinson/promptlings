@@ -1037,7 +1037,14 @@ export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs
   const DETAIL_TTL = 20_000;
   async function detail(key, kind, id, path = "", fresh = false) {
     const repo = repos.get(key);
-    if (!repo?.config) return { status: 404, body: { error: "No such repository." } };
+    if (!repo) return { status: 404, body: { error: "No such repository." } };
+    // Connections are otherwise worked out only while a page is open, so a viewer read can come first.
+    if ((repo.stale || !repo.config) && !repo.configuring) {
+      repo.stale = false;
+      repo.configuring = true;
+      try { await configure(repo); } finally { repo.configuring = false; }
+    }
+    if (!repo.config) return { status: 503, body: { error: "The dashboard could not work out this repository's connections." } };
     const { github, ado, adoCode, jira } = clientsFor(repo);
     const number = Number(id);
     const whole = /^\d{1,12}$/.test(String(id));
