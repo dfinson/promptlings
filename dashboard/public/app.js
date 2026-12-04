@@ -245,9 +245,11 @@
   function whenExact(v) {
     const t = parse(v);
     if (t === null) return "an unknown time";
-    const d = new Date(t);
+    const d = new Date(t), now = new Date();
     const time = `${hm(d)}:${pad(d.getSeconds())}`;
-    return d.toDateString() === new Date().toDateString() ? time : `${when(t)} ${time}`;
+    if (d.toDateString() === now.toDateString()) return time;
+    if (now - d < 6 * DAY && now - d > 0) return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+    return `${when(t)} ${time}`;
   }
   function duration(ms) {
     const m = Math.max(0, Math.round(ms / 60000));
@@ -2881,16 +2883,101 @@
   const sourceName = (rd) => (rd.kind === "page" || rd.kind === "shot" ? "a new tab" : str(obj(rd.data)?.source) || (rd.kind === "jira" ? "Jira" : rd.kind === "work" ? "Azure DevOps" : "its source"));
   const cutNote = (cut, what) => (cut ? h("p", { class: "small text-secondary mb-1" }, `Only the first ${what} are shown here; the rest are at the source.`) : null);
   const textBlock = (t, cls) => (str(t).trim() ? h("div", { class: `reader-text ${cls || ""}` }, linkify(str(t))) : null);
+  // GitHub and Azure DevOps write descriptions and comments in Markdown. This renders the common parts as elements; nothing is parsed as HTML.
+  const MD_INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|(!?)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)|(\*\*|__)(\S(?:[\s\S]*?\S)?)\6|(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])|(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w_])|~~(\S(?:[^~\n]*?\S)?)~~|(https?:\/\/[^\s<>"]+)/g;
+  function mdInline(text) {
+    const out = [];
+    let last = 0;
+    for (const m of text.matchAll(MD_INLINE)) {
+      if (m.index > last) out.push(text.slice(last, m.index));
+      if (m[1]) out.push(h("code", null, m[2]));
+      else if (m[5]) out.push(m[3] ? link(m[5], `Image: ${m[4]}`) : link(m[5], mdInline(m[4])));
+      else if (m[6]) out.push(h("strong", null, mdInline(m[7])));
+      else if (m[8] || m[9]) out.push(h("em", null, mdInline(m[8] || m[9])));
+      else if (m[10]) out.push(h("del", null, mdInline(m[10])));
+      else { const t = m[11].match(/^(.*?)([.,;:!?)\]]*)$/); out.push(link(t[1], t[1]), t[2]); }
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+  const MD_FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+-]*)/, MD_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/, MD_HEAD = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+  const MD_RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/, MD_QUOTE = /^\s{0,3}>\s?/, MD_TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  const mdCells = (line) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+  function mdBlocks(lines) {
+    const out = [];
+    let i = 0;
+    const startsBlock = (l, next) => MD_FENCE.test(l) || MD_HEAD.test(l) || MD_RULE.test(l) || MD_QUOTE.test(l) || MD_ITEM.test(l) || (l.includes("|") && next !== undefined && MD_TABLE_SEP.test(next));
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      const fence = line.match(MD_FENCE);
+      if (fence) {
+        const body = [];
+        for (i++; i < lines.length && !(lines[i].trim().startsWith(fence[1][0].repeat(fence[1].length)) && !lines[i].trim().replace(/[`~]/g, "")); i++) body.push(lines[i]);
+        i++;
+        out.push(h("pre", { class: "reader-pre", tabindex: "0", "aria-label": fence[2] ? `${fence[2]} code` : "Code" }, body.join("\n")));
+        continue;
+      }
+      const head = line.match(MD_HEAD);
+      if (head) { out.push(h("div", { class: `md-h md-h${head[1].length}`, role: "heading", "aria-level": String(Math.min(6, head[1].length + 3)) }, mdInline(head[2]))); i++; continue; }
+      if (MD_RULE.test(line)) { out.push(h("hr")); i++; continue; }
+      if (MD_QUOTE.test(line)) {
+        const body = [];
+        while (i < lines.length && MD_QUOTE.test(lines[i])) body.push(lines[i++].replace(MD_QUOTE, ""));
+        out.push(h("blockquote", null, mdBlocks(body)));
+        continue;
+      }
+      if (line.includes("|") && MD_TABLE_SEP.test(lines[i + 1] ?? "")) {
+        const cols = mdCells(line);
+        const rows = [];
+        for (i += 2; i < lines.length && lines[i].includes("|") && lines[i].trim(); i++) rows.push(mdCells(lines[i]));
+        out.push(h("div", { class: "table-responsive" }, h("table", { class: "table table-sm md-table" },
+          h("thead", null, h("tr", null, cols.map((c) => h("th", null, mdInline(c))))),
+          h("tbody", null, rows.map((r) => h("tr", null, cols.map((_, k) => h("td", null, mdInline(r[k] ?? "")))))))));
+        continue;
+      }
+      const item = line.match(MD_ITEM);
+      if (item) {
+        const base = item[1].length, ordered = /\d/.test(item[2]);
+        const items = [];
+        while (i < lines.length) {
+          const m = lines[i].match(MD_ITEM);
+          if (m && m[1].length === base && /\d/.test(m[2]) === ordered) { items.push([m[3]]); i++; continue; }
+          if (!items.length) break;
+          const indent = lines[i].match(/^\s*/)[0].length;
+          if (lines[i].trim() && indent > base) { items[items.length - 1].push(lines[i].slice(Math.min(indent, base + 2))); i++; continue; }
+          if (!lines[i].trim() && i + 1 < lines.length && (lines[i + 1].match(/^\s*/)[0].length > base || (MD_ITEM.test(lines[i + 1]) && lines[i + 1].match(MD_ITEM)[1].length === base))) { items[items.length - 1].push(""); i++; continue; }
+          break;
+        }
+        out.push(h(ordered ? "ol" : "ul", null, items.map((body) => {
+          const task = body[0].match(/^\[([ xX])\]\s+(.*)$/);
+          if (task) body = [task[2], ...body.slice(1)];
+          const kids = body.length === 1 ? mdInline(body[0]) : mdBlocks(body);
+          return h("li", task ? { class: "md-task" } : null, task ? h("span", { class: "me-1", "aria-label": task[1] === " " ? "Not done" : "Done" }, task[1] === " " ? "\u2610" : "\u2611") : null, kids);
+        })));
+        continue;
+      }
+      const para = [line];
+      for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1]); i++) para.push(lines[i]);
+      out.push(h("p", null, para.map((l, k) => [k ? h("br") : null, mdInline(l.trim())])));
+    }
+    return out;
+  }
+  const mdBlock = (t) => {
+    const text = str(t).replace(/<!--[\s\S]*?-->/g, "").replace(/<br\s*\/?>/gi, "\n").trim();
+    return text ? h("div", { class: "reader-md" }, mdBlocks(text.split(/\r?\n/))) : null;
+  };
   function diffBlock(patch) {
     return h("pre", { class: "reader-pre diff" }, str(patch).split("\n").map((line) => h("span", { class: line.startsWith("@@") ? "d-hunk" : line.startsWith("+") ? "d-add" : line.startsWith("-") ? "d-del" : null }, `${line}\n`)));
   }
-  function talk(list, empty_) {
+  function talk(list, empty_, md) {
     const items = arr(list);
     if (!items.length) return empty(empty_);
     return h("ol", { class: "reader-talk list-unstyled mb-0" }, items.map((c) => h("li", null,
       h("div", { class: "small text-secondary" }, h("strong", { class: "text-body" }, str(c.author) || "someone"), c.state ? ` ${human(c.state).toLowerCase()}` : "",
         c.path ? [" on ", mono(`${str(c.path)}${c.line ? `:${c.line}` : ""}`)] : "", c.at ? ` \u00b7 ${when(c.at)}` : ""),
-      textBlock(c.body))));
+      (md ? mdBlock : textBlock)(c.body))));
   }
   const runTone = (s) => (/success|completed|merged|closed|done/i.test(str(s)) ? "ok" : /fail|cancel|timed|error/i.test(str(s)) ? "bad" : /open|progress|queued|pending|waiting|active|new/i.test(str(s)) ? "wait" : "off");
   const stateChip = (s) => (str(s) ? chip(["", runTone(s) === "ok" ? "\u2713" : runTone(s) === "bad" ? "\u00d7" : "\u25cb", runTone(s)], human(s)) : null);
@@ -2910,7 +2997,7 @@
       return [
         kv([["State", [stateChip(d.draft ? "draft" : d.state)]], ["Author", str(d.author)], ["Branches", d.head ? [mono(str(d.head)), " into ", mono(str(d.base))] : null],
           ["Diff", num(d.additions) !== null ? `+${d.additions} / -${num(d.deletions) ?? 0} in ${plural(num(d.changedFiles) ?? files.length, "file")}` : null], ["Head", d.sha ? mono(shortSha(d.sha)) : null], ["Opened", d.at ? `${whenExact(d.at)} (${ago(d.at)})` : null]]),
-        h("h4", { class: "mt-3" }, "Description"), textBlock(d.body) || empty("No description."),
+        h("h4", { class: "mt-3" }, "Description"), mdBlock(d.body) || empty("No description."),
         h("h4", { class: "mt-3" }, `Files (${files.length})`), cutNote(d.filesCut, `${files.length} files`),
         d.noDiff && files.length ? h("p", { class: "small text-secondary mb-1" }, "Line diffs are not shown for this host; open a file to read it at the pull request's head.") : null,
         files.length ? files.map((f) => {
@@ -2920,18 +3007,18 @@
           if (read && !f.patch) return h("div", { class: "reader-file" }, open({ kind: "file", id: str(read.id), path: str(read.path), title: str(read.path) }, head, { class: "btn-ghost-primary p-0 text-start" }));
           return h("details", { class: "reader-file", ontoggle: (e) => { const box = e.currentTarget; if (box.open && !box.dataset.filled) { box.dataset.filled = "1"; box.append(f.patch ? diffBlock(f.patch) : empty("No text diff for this file.")); } } }, h("summary", null, head));
         }) : empty("No files."),
-        h("h4", { class: "mt-3" }, "Reviews"), cutNote(d.reviewsCut, "100 reviews"), talk(d.reviews, "No reviews yet."),
-        h("h4", { class: "mt-3" }, "Review comments"), cutNote(d.notesCut, `${arr(d.notes).length} line comments`), talk(d.notes, "No line comments."),
-        h("h4", { class: "mt-3" }, "Conversation"), cutNote(d.commentsCut, `${arr(d.comments).length} comments`), talk(d.comments, "No comments."),
+        h("h4", { class: "mt-3" }, "Reviews"), cutNote(d.reviewsCut, "100 reviews"), talk(d.reviews, "No reviews yet.", true),
+        h("h4", { class: "mt-3" }, "Review comments"), cutNote(d.notesCut, `${arr(d.notes).length} line comments`), talk(d.notes, "No line comments.", true),
+        h("h4", { class: "mt-3" }, "Conversation"), cutNote(d.commentsCut, `${arr(d.comments).length} comments`), talk(d.comments, "No comments.", true),
       ];
     }
     if (rd.kind === "issue" || rd.kind === "work" || rd.kind === "jira") return [
       startLane(rd, d),
       kv([["State", stateChip(d.state)], ["Type", str(d.type)], ["Author", str(d.author)], ["Assigned", strs(d.assignees).join(", ") || null], ["Labels", strs(d.labels).length ? strs(d.labels).map((l) => h("span", { class: "tag me-1" }, l)) : null],
         ["Iteration", str(d.iteration)], ["Opened", d.at ? `${whenExact(d.at)} (${ago(d.at)})` : null]]),
-      h("h4", { class: "mt-3" }, "Description"), textBlock(d.body) || empty("No description."),
+      h("h4", { class: "mt-3" }, "Description"), (rd.kind === "issue" ? mdBlock : textBlock)(d.body) || empty("No description."),
       str(d.criteria) ? [h("h4", { class: "mt-3" }, "Acceptance criteria"), textBlock(d.criteria)] : null,
-      h("h4", { class: "mt-3" }, "Comments"), cutNote(d.commentsCut, `${arr(d.comments).length} comments`), talk(d.comments, "No comments."),
+      h("h4", { class: "mt-3" }, "Comments"), cutNote(d.commentsCut, `${arr(d.comments).length} comments`), talk(d.comments, "No comments.", rd.kind === "issue"),
     ];
     if (rd.kind === "run") return [
       kv([["State", stateChip(d.state)], ["Workflow", str(d.name)], ["Branch", d.branch ? mono(str(d.branch)) : null], ["Commit", d.sha ? mono(shortSha(d.sha)) : null], ["Trigger", str(d.event)], ["Started", d.at ? `${whenExact(d.at)} (${ago(d.at)})` : null]]),
@@ -2956,7 +3043,7 @@
         num(d.cut) ? h("p", { class: "small text-secondary mb-1" }, `The latest ${items.length} entries; ${plural(d.cut, "earlier entry")} are in the session.`) : null,
         items.length ? h("ol", { class: "reader-talk list-unstyled mb-0" }, items.map((x) => h("li", { class: `who-${str(x.who)}` },
           h("div", { class: "small text-secondary" }, h("strong", { class: "text-body" }, { user: "You", agent: "Agent", tool: "Tool", subagent: "Subagent", permission: "Permission" }[x.who] || human(x.who)), x.at ? ` \u00b7 ${when(x.at)}` : ""),
-          x.who === "tool" || x.who === "subagent" ? h("div", { class: "small font-monospace" }, str(x.text)) : textBlock(x.text)))) : empty("Nothing in this session yet."),
+          x.who === "tool" || x.who === "subagent" ? h("div", { class: "small font-monospace" }, str(x.text)) : mdBlock(x.text)))) : empty("Nothing in this session yet."),
       ];
     }
     return [empty("Nothing to show.")];
