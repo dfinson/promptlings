@@ -15,6 +15,8 @@ The walkthrough ships regardless - a review with no findings still gets a full n
  
 This skill assumes the human running it has high taste and high cost-of-being-wrong. They would rather receive three sharp comments than ten plausible ones. They would rather see "nothing flagged" than padded output. They will catch invented claims, hedging, and stock metaphors and they will be unhappy about it.
 
+Em dashes are banned from all output. Use commas, colons, semicolons, periods, or parentheses instead.
+
 ## Review snapshot
 
 Before mapping the diff, bind the review to one target:

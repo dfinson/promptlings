@@ -94,7 +94,10 @@ until the next wait. Only one watcher runs per store: a second start exits with
 code 3 and `"reason": "running"`, naming the one already running. Only record
 files in the channel folders wake it. Each printed record carries its channel,
 ID, page or question, thread root, `inReplyTo`, quote, body, author and
-mentions, plus a `reply` request to send for a reply on that exact thread. An
+mentions, plus a `reply` request to send for a reply on that exact thread. The
+request names its `port`: the private owner port (`SPEC_SHARE_PORT`, or the
+loopback port one above the review port). Send it there, because the public
+review port refuses the agent token. An
 approval record carries the approved revision's full hash, its label, the time
 and the approver, and its `reply` request posts the acknowledgement to the
 closing discussion. `status` reports whether the review is open and what
@@ -155,7 +158,8 @@ same turn, never from earlier shell output.
    request. Replying to a reply nests under it.
 4. Run `node <skill>/scripts/review-watcher.mjs <store> mark <ids...>` with
    the handled record IDs and the `annotation.id` of each note reply you
-   posted. Your note replies show the name Spec Master with a bot marker,
+   posted. Your note replies show the agent's name (Spec Master, or the
+   `SPEC_AGENT_NAME` the page server was started with) with a bot marker,
    never the owner's name, and the commenter's name always shows. Send each
    reply with the `X-Spec-Agent` header set to the contents of
    `<store>/agent-token`, which the page server writes once and keeps
