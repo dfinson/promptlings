@@ -412,7 +412,7 @@ For a pull request review with a findings record, also present the review as a c
 - **History** (`history.md`): each earlier head from `earlierRecords`, newest first, with what was posted on it.
 - **Blog** (`blog.md`): your narrative writeup. Where the narrative names a finding, link to its card instead of restating it, and replace the inline-comment appendix with `{{< findings-appendix >}}`. The forks, bets, triage map and layers appendices stay as you write them.
 
-The cards come from the template's shortcodes, so no page shows a finding's internal ID. Build with Hugo as the template describes.
+The cards come from the template's shortcodes, so no page shows a finding's internal ID. Nor does any page show a commit hash, a local folder path, a process ID or a port: name evidence in words and link to it. Build with Hugo as the template describes.
 
 **Serve.** Serve the site with the template's page server and commenting, started with `SPEC_AGENT_NAME` set to `The Nitcracker` so your replies and mentions carry your name, with a feedback store chosen and recorded as `spec-delivery`'s collaborative review reference describes, on a review port and the owner port one above it. Only the owner port, which is bound to loopback and never tunnelled, draws Include and Post. Hand the user the owner address as their own copy; a shared link gets the review address only. Watch the store with that skill's bundled `scripts/review-watcher.mjs` and hold for comments as the reference describes.
 
