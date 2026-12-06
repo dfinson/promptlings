@@ -11,7 +11,9 @@ on, so a film rests on tested code rather than motion the agent invents.
 2. A library listed below, loaded in the film workspace at its pinned revision.
 3. A new block written for the demonstrated gap, only when neither fits.
 
-A shot a registry block covers still uses the block. Promptlings adds no
+A shot a registry block covers still uses the block. A shot a listed library
+covers uses that library: hand-written animation code for it does not pass
+acceptance, even when it is original. Promptlings adds no
 package for any entry: a film loads only the libraries it uses, pinned, in its
 own production workspace outside the Promptlings repository.
 
@@ -30,13 +32,21 @@ are documented in the installed `hyperframes-animation` skill's
 
 ### pixelfx for pixel-art effects
 
-- Use: a pixel-art brief, drawn on a HyperFrames Canvas layer.
+- Use: any pixel-art effect, such as fire, smoke, sparks, explosions or
+  weather. Its effects live in `src/fx/<category>/<effect>.js` (for example
+  `src/fx/fire/campfire.js`) and are listed in `docs/CATALOG.md`; check them
+  before writing one.
 - Upstream: <https://github.com/patch-gg/pixelfx>, commit
   `5294518ce7c72e48b6100a744596e0acf57f2826` (version 0.3.1, no tags). It is
-  not published on npm: fetch it from that commit.
+  not published on npm: in the film workspace run
+  `npm install github:patch-gg/pixelfx#5294518ce7c72e48b6100a744596e0acf57f2826`.
+- Draw: import `createFrame`, `clearFrame`, `createFx` and `composite` from
+  `pixelfx/src/core/index.js` and the effect module, create the effect with a
+  fixed seed, call `update` with the composition time and `draw` into a frame,
+  then `composite` it into a HyperFrames Canvas layer's image data.
 - License: MIT. Carry `Copyright (c) 2026 Patch` and
-  `Copyright (c) 2026 Hugo Duprez` with the permission text whenever its code
-  is copied.
+  `Copyright (c) 2026 Hugo Duprez` with the permission text in the film's
+  third-party notices whenever the film loads or copies its code.
 - Notices: `NOTICE.md` records that `src/core/sim.js` adapts Sprite Fusion's
   pixel art effects (MIT, Hugo Duprez) and `src/core/act.js` adapts Hollow
   Crown (MIT, rehan-remade). Carry those notices with the adapted files.
@@ -48,7 +58,8 @@ are documented in the installed `hyperframes-animation` skill's
 
 ### Rapier JS for physics
 
-- Use: a scene whose explanation needs physics, through the Three.js adapter.
+- Use: a scene whose explanation needs physics, through the Three.js adapter:
+  load Rapier inside the adapter's scene, not as a standalone loop.
 - Upstream: npm `@dimforge/rapier3d-compat` 0.21.0, source
   <https://github.com/dimforge/rapier> under `bindings/typescript`.
 - License: Apache-2.0. Keep its `LICENSE` and state any changes.
