@@ -115,6 +115,9 @@ its components: the How to comment panel and the acceptance list, with each
 journey as data carrying a readable title and numbered steps. Never hand-write
 a replacement panel, journey list or journey status, and name the review
 round in words ("Review round 1"), never a slug.
+Keep the How to comment panel hidden by default, including on first visits.
+Open it only from the Commenting help control, without hiding the passage
+Comment controls.
 The structure
 below defines the content, not a requirement to deliver raw Markdown or to
 give every part a heading.
