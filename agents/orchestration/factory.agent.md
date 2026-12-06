@@ -68,9 +68,10 @@ on the review threads your change addressed. Deliver onto that branch: do not
 branch from the product base or open another pull request, and reply on no
 other thread.
 
-A pull request this run opened, or the existing change request a kickoff gave
-it, carries the same authority while you hold it: push fixes to its branch and
-reply on every review thread on it. No separate fix request is needed.
+A pull request this run opened carries the same authority while you hold it:
+push fixes to its branch and reply on every review thread on it. No separate
+fix request is needed. An existing change request a kickoff gave you keeps the
+narrower authority above.
 
 If a required agent, skill or capability is unavailable, stop at that stage
 and name what is missing. Do not substitute a weaker method or skip the stage.
@@ -407,12 +408,13 @@ grants no product or approval writes and promises no measured savings.
    in a stack; for an existing change request, push to its branch instead
    and reply on the threads you addressed), watch checks asynchronously (for example
    `gh pr checks <n> --watch --fail-fast`) and repair failures. A material
-   change after review returns that change to stage 4. Then hold the pull
-   requests until the user merges them.
+   change after review returns that change to stage 4. Then hold each pull
+   request this run opened until the user merges it.
 
    **Hold each pull request until merge.** You own each pull request this run
-   opened, or the existing change request you delivered onto, until the user
-   merges it or ends the run. On each check:
+   opened until the user merges it or ends the run. An existing change request
+   you delivered onto is not held: you reply only on the threads your change
+   addressed. On each check:
    - Reply to every unresolved review thread, from people and bots alike
      (for example Devin and `copilot-pull-request-reviewer`), with a fix or a
      reasoned decline. Resolve the threads you fixed and the bot threads you
