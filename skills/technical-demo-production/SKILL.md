@@ -14,7 +14,7 @@ Use the upstream tools directly. Choose task-specific commands or ad hoc product
 Use the project's existing production notes and shot list as one production record. Do not add a competing brief, tracker or template. At a new task, record the request time. At continuation, retrieve the record before rediscovering tools, inputs or decisions. It should contain:
 
 - Audience, central idea, creative treatment, scope and selected route.
-- When directions were compared, the chosen direction as an editable record: why it was chosen, the audience, the governing claim, the exact opening and payoff, the scope, the evidence with its source revision, the route, the representative frame or sample, and the treatment decisions later shots must follow.
+- When a direction election ran, the shared brief, each candidate with its stance, the map from anonymous labels to candidates, every judge's scores and defect notes, the winner with its rubric rationale, the runner-up, the fix applied to the winning frame and any user override. Record the chosen direction as an editable record: why it was chosen, the audience, the governing claim, the exact opening and payoff, the scope, the evidence with its source revision, the route, the representative frame, and the treatment decisions later shots must follow.
 - Acceptance criteria for legibility, evidence fidelity, pacing and delivery. The user's accepted decisions survive later edits.
 - Exact script, treatment and representative-still revisions, script SHA-256, user approval words and conditions.
 - Accepted voice/provider/settings, listening sample and unchanged audio references.
