@@ -61,7 +61,9 @@ concept, palette, typography, layout and evidence density beside the segment
 they explain. Use additional views for consequential visual differences, not
 an image quota or a mandatory full storyboard. A title card or palette alone
 is insufficient. A plain recording may use a representative real capture.
-An explicitly text-only request remains text-only.
+An explicitly text-only request remains text-only: write its narration as
+words meant to be spoken, without code formatting, and claim only what the
+evidence shows.
 
 Before that approval, compose only the required static samples and perform
 their supporting discovery. Do not synthesize full narration, build the
@@ -111,7 +113,7 @@ Offer at least two options, choosing how many from the subject, the audience and
 
 Present the options side by side in the HTML briefing, or the format the user asked for, with one recommendation tied to comprehension, proof or production cost. The user can choose one, combine them, ask for a refinement or name a direction of their own.
 
-Keep previews cheap. Reuse existing evidence and assets, vary only the shots the comparison needs and default to one still per option, built from registry blocks and any library from `references/libraries.md` in `technical-demo-production` already in the film workspace. When an option needs a library not yet fetched, show a registry-built still or an outline and name the library production would load. Use the installed HyperFrames, and write no full narration, full timeline or final render, and install nothing. The budget is 15 minutes of preview work unless the user sets another. Before the first preview step, add up the planned minutes of every step, including discovery, reference inspection, capture and sample inspection, and turn what does not fit into outlines. Inspect every sample before showing it, stop when the budget is spent and present the usable stills and outlines, and report the actual elapsed time and any paid usage in the briefing.
+Keep previews cheap. Reuse existing evidence and assets, vary only the shots the comparison needs and default to one still per option, built from registry blocks and any library from `references/libraries.md` in `technical-demo-production` already in the film workspace. When an option needs a library not yet fetched, show a registry-built still or an outline and name the library production would load. Use the installed HyperFrames, and write no full narration, full timeline or final render, and install nothing. The budget is 15 minutes of preview work unless the user sets another. Before the first preview step, add up the planned minutes of every step, including discovery, reference inspection, capture and sample inspection, and turn what does not fit into outlines. Read the elapsed time before each step. A budget of a few minutes or less covers outlines only: skip stills, samples and new discovery, write each option's outline from evidence already in hand and stop at the budget. Inspect every sample before showing it, stop when the budget is spent and present the usable stills and outlines, and report the actual elapsed time and any paid usage in the briefing.
 
 Record the choice in the production record as an editable direction, with the fields `technical-demo-production` lists. Choosing is a design decision: the chosen frame goes into the script-and-treatment approval, and production and voice keep their own approvals.
 
