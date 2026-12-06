@@ -925,7 +925,7 @@ async function foremanRoute(pathName, body, request, response) {
 
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
 const assets = {
-  "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/favicon.svg": "favicon.svg",
+  "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/theme.js": "theme.js", "/favicon.svg": "favicon.svg",
   "/vendor/tabler/tabler.min.css": "vendor/tabler/tabler.min.css",
   "/vendor/tabler/tabler.min.js": "vendor/tabler/tabler.min.js",
   "/vendor/tabler/LICENSE": "vendor/tabler/LICENSE",
@@ -1046,6 +1046,29 @@ async function pageRoute(path, request, response, target) {
     const detail = KEY.test(key) && LANE_ID.test(id) ? laneDetail(key, id) : null;
     if (detail || stored) send(response, 200, { ...(detail ?? { repo: stored.repo, lane: null, events: [] }), ...(stored ? { stored } : {}) });
     else send(response, 404, { error: "No such lane." });
+    return;
+  }
+  if (path === "/api/view") {
+    const key = target.searchParams.get("repo") || "";
+    const kind = target.searchParams.get("kind") || "";
+    const id = target.searchParams.get("id") || "";
+    if (kind === "session") {
+      const stored = LANE_ID.test(id) ? store.lanes().find((item) => item.id === id) : null;
+      const filed = !stored && KEY.test(key) && LANE_ID.test(id) ? laneDetail(key, id)?.lane : null;
+      const lane = stored ?? (filed?.session?.id ? { sessionId: String(filed.session.id), harness: filed.harness ?? filed.session.harness } : null);
+      const text = lane ? collector.transcript(lane) : null;
+      if (text) send(response, 200, { kind, lane: id, ...text });
+      else send(response, 404, { error: "This lane's session history is not on this machine." });
+      return;
+    }
+    const file = kind === "file" ? target.searchParams.get("path") || "" : "";
+    const fileOk = kind === "file" && /^[\w.\/-]{1,200}$/.test(id) && !id.includes("..") && /^[^\0\\]{1,400}$/.test(file) && !file.split("/").some((s) => s === ".." || s === "." || s === "");
+    const idOk = (/^(pr|issue|run|job|work)$/.test(kind) && /^\d{1,12}$/.test(id))
+      || (kind === "job" && /^\d{1,12}-\d{1,12}$/.test(id))
+      || (kind === "jira" && /^[A-Z][A-Z0-9_]{0,30}-\d{1,9}$/.test(id));
+    if (!KEY.test(key) || !(fileOk || idOk)) { send(response, 400, { error: "Unknown record." }); return; }
+    const result = await collector.detail(key, kind, id, file, target.searchParams.get("fresh") === "1");
+    send(response, result.status, { kind, id, ...result.body });
     return;
   }
   if (path === "/api/refresh") {

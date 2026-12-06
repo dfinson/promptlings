@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { resolveConfig } from "./config.mjs";
 import { githubClient } from "./providers/github.mjs";
 import { adoClient } from "./providers/azure-devops.mjs";
+import { jiraClient } from "./providers/jira.mjs";
 import { SourceError, backoffMs, firstLine, unique } from "./providers/common.mjs";
 
 const base = join(homedir(), ".promptlings", "foreman");
@@ -279,19 +280,53 @@ function claudeFile(sessionId) {
 // Session histories this process has read, so a history that disappears afterwards reads as gone.
 const seenHistories = new Set();
 
+// Where a lane's session history lives, or null.
+function historyPath(lane) {
+  const id = String(lane?.sessionId ?? "");
+  if (!id) return null;
+  const harness = String(lane?.harness ?? "").toLowerCase();
+  if (harness.includes("claude")) return claudeFile(id);
+  if (!/^[0-9a-f-]{8,64}$/i.test(id)) return null;
+  const direct = join(sessionDir, id);
+  const dir = existsSync(direct) ? direct : sessionDirFor(id);
+  return dir ? join(dir, "events.jsonl") : null;
+}
+
+// What a lane's session said and did lately, so the page shows it without opening the session.
+// Only the lane's own conversation and its tool calls by name; tool output stays in the session.
+export function transcript(lane) {
+  const path = historyPath(lane);
+  if (!path || !existsSync(path)) return null;
+  const events = parseLines(tailLines(path) ?? []);
+  const claude = String(lane?.harness ?? "").toLowerCase().includes("claude");
+  const out = [];
+  const push = (at, who, text) => { const value = String(text ?? "").trim(); if (value) out.push({ at: at ?? null, who, text: value.slice(0, 4000) }); };
+  for (const event of events) {
+    const data = event.data ?? {};
+    if (claude) {
+      if (event.type === "user" && !event.isMeta && typeof event.message?.content === "string") push(event.timestamp, "user", event.message.content);
+      else if (event.type === "assistant") {
+        push(event.timestamp, "agent", claudeText(event.message));
+        for (const part of Array.isArray(event.message?.content) ? event.message.content : []) if (part?.type === "tool_use") push(event.timestamp, "tool", part.name);
+      }
+      continue;
+    }
+    if (event.agentId || data.parentToolCallId) continue;
+    if (event.type === "user.message") push(event.timestamp, "user", data.content);
+    else if (event.type === "assistant.message") { const content = String(data.content ?? ""); if (!jsonOnly(content)) push(event.timestamp, "agent", content); }
+    else if (event.type === "tool.execution_start") push(event.timestamp, data.toolName === "task" ? "subagent" : "tool", data.toolName === "task" ? data.arguments?.description || data.arguments?.agent_type : [data.toolName, data.arguments?.description].filter(Boolean).join(": "));
+    else if (event.type === "permission.requested") push(event.timestamp, "permission", data.permissionRequest?.intention ?? data.permissionRequest?.kind ?? "Permission requested");
+  }
+  return { entries: out.slice(-150), cut: Math.max(0, out.length - 150) };
+}
+
 // What the lane's session history says: whether a turn ran, when the last one ended and its last words.
 // Returns { gone: true } once a history that was read is no longer there, and null when there is nothing to read yet.
 export function sessionFacts(lane) {
   const id = String(lane?.sessionId ?? "");
   if (!id) return null;
   const harness = String(lane?.harness ?? "").toLowerCase();
-  let path = null;
-  if (harness.includes("claude")) path = claudeFile(id);
-  else if (/^[0-9a-f-]{8,64}$/i.test(id)) {
-    const direct = join(sessionDir, id);
-    const dir = existsSync(direct) ? direct : sessionDirFor(id);
-    path = dir ? join(dir, "events.jsonl") : null;
-  }
+  const path = historyPath(lane);
   const key = `${harness}:${id}`;
   if (!path || !existsSync(path)) return seenHistories.has(key) ? { gone: true } : null;
   const lines = tailLines(path);
@@ -670,8 +705,8 @@ export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs
     if (!config) return null;
     const { codeHost, tracker, deploys, team, origin } = config;
     return {
-      codeHost: codeHost ? { provider: codeHost.provider, host: codeHost.host, owner: codeHost.owner, name: codeHost.name, main: codeHost.main, requiredApprovals: codeHost.requiredApprovals } : null,
-      tracker: tracker ? { provider: tracker.provider, org: tracker.org, project: tracker.project, title: tracker.title, team: tracker.team, areaPath: tracker.areaPath } : null,
+      codeHost: codeHost ? { provider: codeHost.provider, host: codeHost.host, owner: codeHost.owner, name: codeHost.name, org: codeHost.org, project: codeHost.project, main: codeHost.main, requiredApprovals: codeHost.requiredApprovals } : null,
+      tracker: tracker ? { provider: tracker.provider, org: tracker.org, project: tracker.project, site: tracker.site, title: tracker.title, team: tracker.team, areaPath: tracker.areaPath } : null,
       trackerOff: Boolean(config.trackerOff),
       deploys: { environments: (deploys?.environments ?? []).map((environment) => ({ name: environment.name, workflows: environment.workflows, job: environment.job, url: environment.url })) },
       team: { name: team?.name, members: (team?.members ?? []).map((member) => ({ name: member.name, login: member.login, email: member.email })) },
@@ -727,6 +762,12 @@ export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs
       github: host?.provider === "github" ? githubClient({ host: host.host, owner: host.owner, name: host.name }) : null,
       ado: tracker?.provider === "azure-devops" ? adoClient(tracker) : null,
     };
+    // Inline readers only: Azure Repos and Pipelines for an Azure DevOps remote, and Jira issues by key.
+    const quietly = (make) => { try { return make(); } catch { return null; } };
+    repo.clients.adoCode = host?.provider === "azure-devops" && host.org && host.project && host.name
+      ? quietly(() => adoClient({ org: host.org, project: host.project, repository: host.name, tenant: tracker?.provider === "azure-devops" ? tracker.tenant : undefined }))
+      : null;
+    repo.clients.jira = tracker?.provider === "jira" && tracker.site ? quietly(() => jiraClient({ site: tracker.site })) : null;
     return repo.clients;
   }
 
@@ -992,5 +1033,47 @@ export function createCollector({ log = () => {}, onUpdate = () => {}, extraRefs
     }
   }
 
-  return { update, forget, get, refresh, setActive, sessionFacts };
+  // One record read live for the page's inline viewer. Kinds map to the repository's own readers only.
+  const DETAIL_TTL = 20_000;
+  async function detail(key, kind, id, path = "", fresh = false) {
+    const repo = repos.get(key);
+    if (!repo) return { status: 404, body: { error: "No such repository." } };
+    // Connections are otherwise worked out only while a page is open, so a viewer read can come first.
+    if ((repo.stale || !repo.config) && !repo.configuring) {
+      repo.stale = false;
+      repo.configuring = true;
+      try { await configure(repo); } finally { repo.configuring = false; }
+    }
+    if (!repo.config) return { status: 503, body: { error: "The dashboard could not work out this repository's connections." } };
+    const { github, ado, adoCode, jira } = clientsFor(repo);
+    const number = Number(id);
+    const whole = /^\d{1,12}$/.test(String(id));
+    // A code host is GitHub or Azure Repos; both readers return the same shapes.
+    const code = github ?? adoCode;
+    const readers = {
+      file: code && path && (() => code.fileAt(id, path)),
+      pr: code && whole && (() => code.pullDetail(number)),
+      issue: github && whole && (() => github.issueDetail(number)),
+      run: code && whole && (() => code.runDetail(number)),
+      job: github ? whole && (() => github.jobLog(number)) : adoCode && /^\d{1,12}-\d{1,12}$/.test(String(id)) && (() => adoCode.jobLog(id)),
+      work: ado && whole ? () => ado.item(number) : github && whole && (() => github.issueDetail(number)),
+      jira: jira && (() => jira.issue(id)),
+    };
+    const read = readers[kind];
+    if (!read) return { status: 404, body: { error: `No reader for a ${kind} in this repository. Open it at its source.` } };
+    repo.details ??= new Map();
+    const cacheKey = `${kind}:${id}:${path}`;
+    const cached = repo.details.get(cacheKey);
+    if (!fresh && cached && Date.now() - cached.at < DETAIL_TTL) return { status: 200, body: cached.body };
+    try {
+      const body = { ...(await read()), read: iso() };
+      repo.details.set(cacheKey, { at: Date.now(), body });
+      if (repo.details.size > 60) repo.details.delete(repo.details.keys().next().value);
+      return { status: 200, body };
+    } catch (error) {
+      return { status: error?.status === 404 ? 404 : 502, body: { error: firstLine(error?.message) || "The source did not answer." } };
+    }
+  }
+
+  return { update, forget, get, refresh, setActive, sessionFacts, transcript, detail };
 }
