@@ -64,13 +64,15 @@ is insufficient. A plain recording may use a representative real capture.
 An explicitly text-only request remains text-only: write its narration as
 words meant to be spoken, without code formatting, and claim only what the
 evidence shows. Fit the script to the requested duration at about 2.5 spoken
-words per second, and open on the specific result the evidence shows rather
-than a generic label such as "dry run". State why something happened, or that nothing happened, only
+words per second, and make the first sentence the specific result the
+evidence shows (what was skipped, changed or failed), not a status line or
+generic label such as "dry run" or "nothing was written". State why something happened, or that nothing happened, only
 when the evidence shows it; otherwise report what was observed without a
 cause. In a text-only or settled-direction reply, name no install,
 package or library setup the user did not ask for, give a next step in the
 evidence's own words with every alternative it offers, and add no
-characterization the evidence does not make.
+characterization the evidence does not make, including what a behavior
+protects, prevents or is for.
 
 Before that approval, compose only the required static samples and perform
 their supporting discovery. Do not synthesize full narration, build the
