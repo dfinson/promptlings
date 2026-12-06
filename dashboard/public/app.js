@@ -796,7 +796,7 @@
     const e = S.view && S.view !== "all" ? entry(S.view) : null;
     const laneRepos = [...new Set(storeLanes().map((l) => str(l.repo)).filter(Boolean))];
     const scopeName = !S.view || S.view === "all" ? (entriesList.length <= 1 && laneRepos.length === 1 ? laneRepos[0] : entriesList.length === 1 && !laneRepos.length ? nameOf(entriesList[0]) : "All repositories") : e ? nameOf(e) : S.view;
-    if (S.locked || !S.data) { pre.textContent = ""; head.textContent = "Foreman"; }
+    if (S.locked || !S.data) { pre.textContent = ""; head.textContent = "Cohortex"; }
     else if (!entries().length && !storeLanes().length) { pre.textContent = ""; head.textContent = "No Foreman briefings yet"; }
     else if (e && e.status !== "ok" && !STORE_PAGES.has(S.page)) { pre.textContent = scopeName; head.textContent = e.status === "newer" ? "Needs a newer dashboard" : "Status file could not be read"; }
     else {
@@ -805,7 +805,7 @@
       head.textContent = `${decisions ? `${plural(decisions, "decision needs", "decisions need")} you` : "No decisions need you"} \u00b7 ${plural(moving, "lane", "lanes")} moving on their own`;
     }
     const total = S.data && !S.locked ? laneCounts().need : 0;
-    document.title = total ? `(${total}) Foreman` : "Foreman";
+    document.title = total ? `(${total}) Cohortex` : "Cohortex";
     setFavicon(total > 0);
 
     const fresh = $("freshness");
