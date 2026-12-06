@@ -384,6 +384,13 @@ always on. Claude Code's copy has no `paths` frontmatter, because Claude Code
 loads a path-scoped rule only after reading a matching file, and a PR edit can
 happen without one. Its source is [`rules/pr-description-writing.md`](../rules/pr-description-writing.md).
 
+The rule also enforces real before/after screenshots or video whenever they
+give reviewers a clearer comparison. Plain-text evidence is allowed only when
+neither medium would clarify the change or both are genuinely infeasible after
+checking capture and attachment alternatives, with the concrete reason recorded.
+This includes rendered results of backend changes. Video does not need a separate
+request when sequence, interaction or timing makes it the clearer evidence.
+
 The code review routing rule ships whenever `sparring-partner` is among the
 selected agents, independent of memory options. It routes every code review to
 Sparring Partner by default, including re-reviews and review lanes a
