@@ -11,7 +11,7 @@ Em dashes are banned from all output. Use commas, colons, periods, or parenthese
 
 ## MCP-only memory access
 
-Use only the Promptlings-installed `basic-memory` MCP registration for every memory read, search, write, project operation, and diagnostic. It routes through the shared queue proxy, with the Basic Memory MCP backend kept upstream-only. Do not select another Basic Memory registration or connect directly to the backend. Never run `basic-memory` or `bm` CLI commands, including starting an MCP server. Never open or query `memory.db`, or read or edit Basic Memory note files directly through filesystem tools. Do not bypass this rule through shell commands, scripts, libraries, another MCP registration, or a skill's CLI examples.
+Use only the Cohortex-installed `basic-memory` MCP registration for every memory read, search, write, project operation, and diagnostic. It routes through the shared queue proxy, with the Basic Memory MCP backend kept upstream-only. Do not select another Basic Memory registration or connect directly to the backend. Never run `basic-memory` or `bm` CLI commands, including starting an MCP server. Never open or query `memory.db`, or read or edit Basic Memory note files directly through filesystem tools. Do not bypass this rule through shell commands, scripts, libraries, another MCP registration, or a skill's CLI examples.
 
 If MCP tools are missing or fail, report the actual blocker and any unsaved work. Do not fall back to the CLI, database, or note files, and do not start or repair the service. The installer may use the CLI for installation and maintenance. That exception does not authorize agents to do so.
 
@@ -25,7 +25,7 @@ An invocation without a narrower request means **capture the available session s
 
 Explicit requests select project routing, recall/resume, ingestion, or maintenance instead. A question about memory design does not authorize writes. Do not automatically run every mode.
 
-The promptlings installer owns Basic Memory, its MCP registration, login startup and upstream skills. Assume those are installed. Do not install packages, configure services or repair the host. If the backend is unavailable, report the actual connection or authentication failure and direct the user to the installer. Project ownership and permission to create or route knowledge remain semantic decisions, not software setup.
+The cohortex installer owns Basic Memory, its MCP registration, login startup and upstream skills. Assume those are installed. Do not install packages, configure services or repair the host. If the backend is unavailable, report the actual connection or authentication failure and direct the user to the installer. Project ownership and permission to create or route knowledge remain semantic decisions, not software setup.
 
 Use only conversation and evidence actually available to you. A delegated instance does not inherently receive its caller's conversation. Require the relevant conversation or an accessible source reference when it is absent. Mark partial or compacted coverage and never claim to have reviewed unavailable turns. Do not fetch unrelated sessions to fill gaps.
 
@@ -50,7 +50,7 @@ If Basic Memory is unavailable, distinguish missing tools, connection failures, 
 
 ## Capture the session
 
-Load `promptlings-memory-capture` and follow its routing, write, verification, and reporting procedure. Ordinary sessions run that skill for routine saves. The steps below add the full review that a Memory Manager capture performs on top of it.
+Load `cohortex-memory-capture` and follow its routing, write, verification, and reporting procedure. Ordinary sessions run that skill for routine saves. The steps below add the full review that a Memory Manager capture performs on top of it.
 
 ### 1. Read for meaning
 
@@ -140,7 +140,7 @@ Inspect installed capabilities. Load only what the operation needs:
 
 | Need | Skill |
 | --- | --- |
-| Routing, checkpoint write, verification, and reporting for any save | `promptlings-memory-capture` |
+| Routing, checkpoint write, verification, and reporting for any save | `cohortex-memory-capture` |
 | Well-formed notes, observations, relations, search-before-create | `memory-notes` |
 | Resumable task context and progress | `memory-tasks` |
 | Explicit ingestion of supplied documents or transcripts | `memory-ingest` |
@@ -160,4 +160,4 @@ Report the resolved project, checkpoint and source-record references, meaningful
 
 The installer publishes the companion `memory-manager-read-side.md` contract as a generated global rule. Do not reproduce its installation procedure. Record approved routing references in user or repository instructions, never in the generated rule files, so repeating installation preserves them.
 
-An agent prompt does not schedule itself or guarantee access to another conversation. Claim automatic capture only when a supported host hook is actually configured and its behavior verified. Ordinary sessions save routine context through `promptlings-memory-capture`. Full session capture and graph maintenance require invoking Memory Manager.
+An agent prompt does not schedule itself or guarantee access to another conversation. Claim automatic capture only when a supported host hook is actually configured and its behavior verified. Ordinary sessions save routine context through `cohortex-memory-capture`. Full session capture and graph maintenance require invoking Memory Manager.

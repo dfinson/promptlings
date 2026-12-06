@@ -12,7 +12,7 @@ import { fakeCopilot, stockArm, tempDir, testToken, treeDigest, withParentEnv } 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const limits = { timeoutMs: 120_000, maxAiCredits: 30 };
 
-function promptlingsNames() {
+function cohortexNames() {
   const agents = readdirSync(join(repoRoot, "agents"), { recursive: true })
     .map(String)
     .filter((f) => f.endsWith(".agent.md"))
@@ -34,18 +34,18 @@ async function trial(label, arm) {
 const fakeFiles = new Set([".copilot/fake-copilot-marker", ".copilot/fake-copilot-record.json"]);
 const isFake = (file) => fakeFiles.has(file) || file.startsWith(".copilot/session-state/");
 
-test("install: a stock arm home contains no Promptlings agent or skill files", async () => {
+test("install: a stock arm home contains no Cohortex agent or skill files", async () => {
   const { home, record } = await trial("install-stock", stockArm);
   assert.equal(record.status, "completed", record.reason);
   assert.deepEqual(record.installedHashes, {});
-  const names = promptlingsNames();
+  const names = cohortexNames();
   const files = Object.keys(treeDigest(home));
   assert.deepEqual(files.filter((f) => !isFake(f)), []);
   assert.deepEqual(files.filter((f) => names.some((n) => f.includes(n))), []);
 });
 
-test("install: a Promptlings arm home records hashes of exactly the installed selection", async () => {
-  const arm = { ...stockArm, id: "promptlings", ref: "HEAD", selection: ["--agents", "sparring-partner"] };
+test("install: a Cohortex arm home records hashes of exactly the installed selection", async () => {
+  const arm = { ...stockArm, id: "cohortex", ref: "HEAD", selection: ["--agents", "sparring-partner"] };
   const { home, record } = await trial("install-ref", arm);
   assert.equal(record.status, "completed", record.reason);
   assert.match(record.sourceSha, /^[0-9a-f]{40}$/);
@@ -56,7 +56,7 @@ test("install: a Promptlings arm home records hashes of exactly the installed se
 
   const files = Object.keys(record.installedHashes);
   assert.ok(files.includes(".copilot/agents/sparring-partner.md") || files.some((f) => /^\.copilot\/agents\/sparring-partner\./.test(f)), "the selected agent is installed for Copilot");
-  const otherAgents = promptlingsNames().filter((n) => n !== "sparring-partner" && readdirSync(join(repoRoot, "agents"), { recursive: true }).map(String).some((f) => f.endsWith(`${n}.agent.md`)));
+  const otherAgents = cohortexNames().filter((n) => n !== "sparring-partner" && readdirSync(join(repoRoot, "agents"), { recursive: true }).map(String).some((f) => f.endsWith(`${n}.agent.md`)));
   assert.deepEqual(files.filter((f) => otherAgents.some((n) => f.includes(`/agents/${n}.`))), [], "unselected agents are not installed");
   const seen = JSON.parse(readFileSync(join(home, ".copilot", "fake-copilot-record.json"), "utf8"));
   assert.ok(seen.agents.some((a) => a.startsWith("sparring-partner")));

@@ -1,5 +1,5 @@
 ---
-name: promptlings-memory-capture
+name: cohortex-memory-capture
 description: 'Save durable session context to Basic Memory. Use when a decision is accepted, an outcome is verified, an approach fails for a reusable reason, work is handed off, or the user asks to save, remember, or preserve the session.'
 ---
 
@@ -11,7 +11,7 @@ Preserve the available, authorized, non-sensitive conversational record in Basic
 
 ## MCP-only memory access
 
-Use only the Promptlings-installed `basic-memory` MCP registration for memory operations, including searches, reads, writes, project discovery, and verification. It routes through the shared queue proxy, with the Basic Memory MCP backend kept upstream-only. Do not select another Basic Memory registration or connect directly to the backend. Never run `basic-memory` or `bm` CLI commands, including starting an MCP server. Never open or query `memory.db`, or read or edit Basic Memory note files directly through filesystem tools. Do not bypass this rule through shell commands, scripts, libraries, another MCP registration, or another skill's CLI examples.
+Use only the Cohortex-installed `basic-memory` MCP registration for memory operations, including searches, reads, writes, project discovery, and verification. It routes through the shared queue proxy, with the Basic Memory MCP backend kept upstream-only. Do not select another Basic Memory registration or connect directly to the backend. Never run `basic-memory` or `bm` CLI commands, including starting an MCP server. Never open or query `memory.db`, or read or edit Basic Memory note files directly through filesystem tools. Do not bypass this rule through shell commands, scripts, libraries, another MCP registration, or another skill's CLI examples.
 
 If the registered proxy or its tools are missing or fail, report the actual blocker, verified saved references, and any unsaved or uncertain work. Do not switch to another Basic Memory MCP registration or fall back to the CLI, database, or note files, and do not start or repair the service. The installer may use the CLI for installation and maintenance. That exception does not authorize agents to do so. Source retention, provenance, immutability, and readback requirements still apply. Unavailable proxy verification means the capture is not verified complete.
 

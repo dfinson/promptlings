@@ -6,20 +6,20 @@ import test from "node:test";
 import { packageRoot, readSideRule, skillFiles, stageRulesync, withTargets } from "../lib/content.js";
 
 const read = (...parts) => readFileSync(join(packageRoot, ...parts), "utf8").replace(/\r\n/g, "\n");
-const skillPath = ["skills", "promptlings-memory-capture", "SKILL.md"];
+const skillPath = ["skills", "cohortex-memory-capture", "SKILL.md"];
 const managerPath = ["agents", "context", "memory-manager.agent.md"];
 
 test("memory source retention and qualified recall survive publication staging", (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "promptlings-memory-contracts-"));
+  const directory = mkdtempSync(join(tmpdir(), "cohortex-memory-contracts-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   stageRulesync(directory, { agents: ["memory-manager"], includeMemory: true, readSide: true });
 
   assert.equal(readFileSync(join(directory, "subagents", "memory-manager.md"), "utf8"),
     withTargets(read(...managerPath), "memory-manager"));
   assert.equal(readFileSync(join(directory, ...skillPath), "utf8"),
-    withTargets(read(...skillPath), "promptlings-memory-capture"));
-  assert.equal(readFileSync(join(directory, "rules", "promptlings-memory.md"), "utf8"), readSideRule());
-  assert.equal(readFileSync(join(directory, "claudecode", "rules", "promptlings-memory.md"), "utf8"), readSideRule());
+    withTargets(read(...skillPath), "cohortex-memory-capture"));
+  assert.equal(readFileSync(join(directory, "rules", "cohortex-memory.md"), "utf8"), readSideRule());
+  assert.equal(readFileSync(join(directory, "claudecode", "rules", "cohortex-memory.md"), "utf8"), readSideRule());
 });
 
 test("capture contract requires retained evidence before derived publication", () => {
@@ -50,7 +50,7 @@ test("memory contracts distinguish conversation from artifact payloads without a
 
 test("manager and generated read-side contract retain source navigation and qualifications", () => {
   const manager = read(...managerPath);
-  assert.match(manager, /Load `promptlings-memory-capture`/);
+  assert.match(manager, /Load `cohortex-memory-capture`/);
   assert.match(manager, /\*\*Source record:\*\*/);
   assert.match(manager, /source-first write order/);
   assert.match(manager, /Each independently retrieved summary or observation must preserve/);

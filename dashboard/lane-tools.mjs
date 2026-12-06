@@ -4,13 +4,13 @@
 // Foreman uses the same tools with the lane name "foreman" to record the lanes it starts and to wait for requests.
 // Everything goes to the dashboard on this PC only; reports are kept on disk while it is down and sent in order later.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { validateReport, KINDS, LANE_ID, WAIT_LIMIT_MS } from "./store.mjs";
+import { foremanBase } from "./paths.mjs";
 
 const VERSION = "1.0.0";
-const base = join(homedir(), ".promptlings", "foreman");
+const base = foremanBase();
 const infoFile = join(base, "dashboard.json");
 const spoolDir = join(base, "spool");
 const BEAT_MS = 30 * 1000;

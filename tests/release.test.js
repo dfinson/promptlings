@@ -17,10 +17,10 @@ const registry = (versions, latest = versions.at(-1)) => ({
   "dist-tags": { latest },
 });
 const tag = (version, commit = otherSha, type = "alpha", annotated = true) =>
-  `v${version}|${annotated ? otherSha : commit}|${annotated ? commit : ""}|promptlings-release:${type}\n`;
+  `v${version}|${annotated ? otherSha : commit}|${annotated ? commit : ""}|cohortex-release:${type}\n`;
 
 function fixture(t) {
-  const directory = mkdtempSync(join(tmpdir(), "promptlings-release-test-"));
+  const directory = mkdtempSync(join(tmpdir(), "cohortex-release-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
@@ -138,7 +138,7 @@ test("package recovery requires identical published bytes and validates the down
   const bytes = Buffer.from("archive fixture");
   const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
   const pack = {
-    name: "promptlings", version, filename: `promptlings-${version}.tgz`, integrity,
+    name: "cohortex", version, filename: `cohortex-${version}.tgz`, integrity,
     shasum: createHash("sha1").update(bytes).digest("hex"),
   };
   writeFileSync(join(directory, pack.filename), bytes);
@@ -166,7 +166,7 @@ test("all entry points reject non-main dispatch before external commands", (t) =
         GITHUB_SHA: sha, RUNNER_TEMP: directory, RELEASE_TYPE: "alpha" });
     assert.equal(result.status, 1);
     assert.doesNotMatch(result.stdout, /unexpected/);
-    assert.ok(!existsSync(join(directory, "promptlings-release")));
+    assert.ok(!existsSync(join(directory, "cohortex-release")));
   }
 });
 
@@ -187,7 +187,7 @@ test("release reserves the real main SHA, stamps and packs without committing, a
   git("config", "user.email", "release-test@example.invalid");
   git("remote", "add", "origin", remote);
   writeFileSync(join(checkout, ".gitattributes"), "* text=auto eol=lf\n");
-  const manifest = { name: "promptlings", version: "0.1.0-alpha.5", files: ["index.js"] };
+  const manifest = { name: "cohortex", version: "0.1.0-alpha.5", files: ["index.js"] };
   writeFileSync(join(checkout, "package.json"), JSON.stringify(manifest, null, 2));
   writeFileSync(join(checkout, "npm-shrinkwrap.json"), JSON.stringify({
     name: manifest.name, version: manifest.version, lockfileVersion: 3, requires: true,
@@ -250,7 +250,7 @@ npm() {
   assert.equal(shrinkwrap.packages[""].version, env.RELEASE_VERSION);
   const publishedCalls = readFileSync(calls, "utf8");
   assert.match(publishedCalls, /--provenance --tag latest/);
-  const [pack] = JSON.parse(readFileSync(join(artifacts, "promptlings-release", "pack.json")));
+  const [pack] = JSON.parse(readFileSync(join(artifacts, "cohortex-release", "pack.json")));
   const metadata = registry(["0.1.0-alpha.5", env.RELEASE_VERSION]);
   metadata.versions[env.RELEASE_VERSION].dist = { integrity: pack.integrity };
   writeFileSync(metadataFile, JSON.stringify(metadata));
@@ -290,11 +290,11 @@ test("verification retries stale registry data, verifies bytes and never publish
   const version = "0.1.0-alpha.6";
   const archive = Buffer.from("published archive fixture");
   const pack = {
-    name: "promptlings", version, filename: `promptlings-${version}.tgz`,
+    name: "cohortex", version, filename: `cohortex-${version}.tgz`,
     integrity: `sha512-${createHash("sha512").update(archive).digest("base64")}`,
     shasum: createHash("sha1").update(archive).digest("hex"),
   };
-  const release = join(directory, "promptlings-release");
+  const release = join(directory, "cohortex-release");
   mkdirSync(release);
   writeFileSync(join(release, pack.filename), archive);
   const packFixture = join(directory, "pack-fixture.json");
@@ -319,7 +319,7 @@ registry_metadata() {
 }
 sleep() { :; }
 npm() {
-  [[ "$1" == pack && "$2" == "promptlings@$RELEASE_VERSION" ]]
+  [[ "$1" == pack && "$2" == "cohortex@$RELEASE_VERSION" ]]
   cat "$PACK"
 }
 main verify

@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="logo-dark.png">
-    <img src="logo.png" alt="promptlings" width="321">
+    <img src="logo.png" alt="cohortex" width="321">
   </picture>
 </p>
 
-[![npm release](https://img.shields.io/npm/v/promptlings/latest)](https://www.npmjs.com/package/promptlings)
+[![npm release](https://img.shields.io/npm/v/cohortex/latest)](https://www.npmjs.com/package/cohortex)
 
 Custom agents and reusable skills for coding assistants. Use them to review a
 pull request, work through a technical problem, carry context between sessions,
@@ -38,11 +38,11 @@ maintainer and CI helper for inspecting agent and skill definitions.
 
 ## Install
 
-Promptlings installs with one command on Windows, macOS, and Linux. The only
+Cohortex installs with one command on Windows, macOS, and Linux. The only
 prerequisite is [Node.js](https://nodejs.org) 22.20 or later.
 
 ```bash
-npx promptlings
+npx cohortex
 ```
 
 The installer selects all agents and the supporting toolchain by default,
@@ -50,10 +50,10 @@ including Basic Memory, browser automation, video tools, and CodeBurn for the
 Foreman dashboard's Spend view.
 It prints a plan and asks for approval before installing.
 
-For just the two review agents and bundled Promptlings skills:
+For just the two review agents and bundled Cohortex skills:
 
 ```bash
-npx promptlings publish --review --no-readside
+npx cohortex publish --review --no-readside
 ```
 
 Restart your assistant after installation. See the [installation guide](docs/installation.md)
@@ -97,7 +97,7 @@ For a batch job on a known target, go directly to [Docker on a remote machine](s
 Each follows the specific execution and checks the returned files, not just whether the launch command succeeded.
 When done, including failure or cancellation, stop the run and remove its temporary resources.
 Verify teardown, preserving shared infrastructure and required results.
-Promptlings installs these skills through its existing Rulesync publisher.
+Cohortex installs these skills through its existing Rulesync publisher.
 
 ### Pull request and review text
 

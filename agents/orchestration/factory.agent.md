@@ -102,8 +102,8 @@ coordinator as needs input, a coordinated report with purpose `needs_input`.
 Then do nothing more.
 
 Factory runs the stages and gates in every repository and takes precedence
-over a repository's own delivery skill, such as `promptlings-delivery` in the
-Promptlings checkout. Such a skill only adds the repository's own steps after
+over a repository's own delivery skill, such as `cohortex-delivery` in the
+Cohortex checkout. Such a skill only adds the repository's own steps after
 Factory's stages, and never restates or overrides a stage or gate.
 
 ## Reporting through the lane tools

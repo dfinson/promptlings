@@ -1,15 +1,15 @@
 ---
-name: promptlings-delivery
-description: Use when explicitly asked to take a Promptlings change through to merge and local reinstall. Factory runs the stages and gates; this skill only adds the repository's own steps after them. Repository-only maintenance flow.
+name: cohortex-delivery
+description: Use when explicitly asked to take a Cohortex change through to merge and local reinstall. Factory runs the stages and gates; this skill only adds the repository's own steps after them. Repository-only maintenance flow.
 ---
 
-# Deliver a Promptlings change
+# Deliver a Cohortex change
 
-Factory runs the stages and gates for a Promptlings change: specification, approval, implementation, Sparring Partner review, the pull request and CI. Follow Factory for each of them. This skill only adds the steps below, which belong to this repository, and never restates or overrides a Factory stage or gate. It belongs only to this repository and must not be staged into the published skill bundle.
+Factory runs the stages and gates for a Cohortex change: specification, approval, implementation, Sparring Partner review, the pull request and CI. Follow Factory for each of them. This skill only adds the steps below, which belong to this repository, and never restates or overrides a Factory stage or gate. It belongs only to this repository and must not be staged into the published skill bundle.
 
 ## Repository rules for implementation
 
-Promptlings delivers Markdown agents and skills: do not create scripts or tests unless explicitly requested. Put repository-only skills under `.github/skills/`, where they stay unpublished.
+Cohortex delivers Markdown agents and skills: do not create scripts or tests unless explicitly requested. Put repository-only skills under `.github/skills/`, where they stay unpublished.
 
 ## Admin merge
 

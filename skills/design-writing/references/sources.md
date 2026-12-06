@@ -52,7 +52,7 @@ agreement, precise contracts and execution readiness:
   starts with prioritized user journeys, acceptance scenarios and requirements,
   separate from the technical plan. Its
   [analysis method](https://github.com/github/spec-kit/blob/08252af8c5fb1c68135768fde2049d6578fa46c3/templates/commands/analyze.md)
-  checks coverage, ambiguity, duplication and contradictions. Promptlings retains
+  checks coverage, ambiguity, duplication and contradictions. Cohortex retains
   consequential technical design in a human specification where the decision
   needs it, rather than importing a blanket prohibition on implementation detail.
 - [Kiro's feature specifications](https://kiro.dev/docs/specs/feature-specs/)
@@ -80,4 +80,4 @@ were inspected, not executed as part of this research. These sources establish
 precedent for the chosen boundaries, not measured superiority of this combined
 prompt. Local no-default-table, companion-authorization and delivery-gate rules
 remain local policy. Native regression evidence must separately establish what
-the revised Promptlings instructions actually do.
+the revised Cohortex instructions actually do.

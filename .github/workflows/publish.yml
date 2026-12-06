@@ -116,7 +116,7 @@ jobs:
       - name: Retain the published npm package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: promptlings-release-${{ github.run_id }}
-          path: ${{ runner.temp }}/promptlings-release/
+          name: cohortex-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/cohortex-release/
           if-no-files-found: error
           retention-days: 14

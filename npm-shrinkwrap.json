@@ -1,11 +1,11 @@
 {
-  "name": "promptlings",
+  "name": "cohortex",
   "version": "0.1.0-alpha.5",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
-      "name": "promptlings",
+      "name": "cohortex",
       "version": "0.1.0-alpha.5",
       "license": "Apache-2.0",
       "dependencies": {
@@ -14,7 +14,8 @@
         "skills": "1.7.4"
       },
       "bin": {
-        "promptlings": "bin/promptlings.js"
+        "cohortex": "bin/cohortex.js",
+        "promptlings": "bin/cohortex.js"
       },
       "devDependencies": {
         "semver": "7.7.3"

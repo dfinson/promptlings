@@ -446,12 +446,12 @@ test("a wait with nothing to hand over returns empty before its limit so the lan
   const server = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/server.mjs", import.meta.url)), "--port", String(port)], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: "ignore" });
   t.after(async () => { server.kill(); await sleep(500); rmSync(home, { recursive: true, force: true }); });
   let info;
-  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = JSON.parse(readFileSync(join(home, ".promptlings", "foreman", "dashboard.json"), "utf8")); } catch {} }
+  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = JSON.parse(readFileSync(join(home, ".cohortex", "foreman", "dashboard.json"), "utf8")); } catch {} }
   assert.ok(info, "the dashboard wrote its info file");
   const base = `http://127.0.0.1:${port}`;
   const key = new URL(info.page).hash.slice(5);
   const lane = (path, body) => fetch(`${base}/lane/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-lane-key": info.laneKey }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.json()]);
-  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);
+  assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", repo: "cohortex", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);
   assert.equal((await lane("report", { lane: "core", seq: 1, kind: "decision", category: "authorization", needs: "Needs approval", question: "Approve?", why: "Needed.", recommendation: "Approve", reasoning: "Resolved.", alternatives: [{ option: "Revise", consequence: "Another round." }], links: ["http://127.0.0.1/"], attempt: 1, dependencies: [], binds: { kind: "spec-approval", revision: "r7", attempt: 1 } }))[0], 200);
 
   const update = await fetch(`${base}/api/update-template`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-key": key }, body: JSON.stringify({ template: null }) }).then((r) => r.json());
@@ -476,7 +476,7 @@ async function startDashboard(t) {
   const server = spawn(process.execPath, [fileURLToPath(new URL("../dashboard/server.mjs", import.meta.url)), "--port", String(port)], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: "ignore" });
   t.after(async () => { server.kill(); await sleep(500); rmSync(home, { recursive: true, force: true }); });
   let info;
-  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = JSON.parse(readFileSync(join(home, ".promptlings", "foreman", "dashboard.json"), "utf8")); } catch {} }
+  for (let i = 0; i < 100 && !info; i++) { await sleep(100); try { info = JSON.parse(readFileSync(join(home, ".cohortex", "foreman", "dashboard.json"), "utf8")); } catch {} }
   assert.ok(info, "the dashboard wrote its info file");
   const base = `http://127.0.0.1:${port}`;
   const key = new URL(info.page).hash.slice(5);
@@ -580,7 +580,7 @@ test("a spooled report whose number another sender took is sent after it, and th
   assert.equal((await lane("report", { lane: "foreman", kind: "register", record: { id: "core", title: "Core", harness: "copilot-cli", sessionId } }))[0], 200);
   assert.equal((await lane("report", { lane: "core", seq: 1, kind: "phase", phase: "Specify" }))[0], 200);
   // Kept while the dashboard was down: 2 and 3. Meanwhile another sender stored a different report at 2.
-  const spool = join(home, ".promptlings", "foreman", "spool");
+  const spool = join(home, ".cohortex", "foreman", "spool");
   mkdirSync(spool, { recursive: true });
   const at = new Date().toISOString();
   writeFileSync(join(spool, "core.jsonl"), [{ lane: "core", seq: 2, kind: "phase", phase: "Review spec", at }, { lane: "core", seq: 3, kind: "phase", phase: "Implement", at }].map((report) => `${JSON.stringify(report)}\n`).join(""));

@@ -1,6 +1,6 @@
-# Promptlings evals
+# Cohortex evals
 
-This package measures whether Promptlings agents and skills change the results of real GitHub Copilot CLI runs. Each trial runs the real `copilot` binary in an isolated home and workspace, then keeps the evidence and credit usage for scoring.
+This package measures whether Cohortex agents and skills change the results of real GitHub Copilot CLI runs. Each trial runs the real `copilot` binary in an isolated home and workspace, then keeps the evidence and credit usage for scoring.
 
 The package is private and is not published: the root `files` list leaves `evals/` out, and `node evals/scripts/check-pack.js` fails if any `evals/` path appears in `npm pack --dry-run`.
 
@@ -26,7 +26,7 @@ npm --prefix evals run eval -- --list
 | Option | Meaning |
 | --- | --- |
 | `--stage <name>` | Stage from the suite's `stages`, or a split name when the suite has no `stages`. |
-| `--artifact-root <dir>` | Run output root. Defaults to `EVALS_ARTIFACT_ROOT`, else `C:\agent-artifacts\promptlings-evals` on Windows and `~/agent-artifacts/promptlings-evals` elsewhere. |
+| `--artifact-root <dir>` | Run output root. Defaults to `EVALS_ARTIFACT_ROOT`, else `C:\agent-artifacts\cohortex-evals` on Windows and `~/agent-artifacts/cohortex-evals` elsewhere. |
 | `--run-id <id>` | Run identifier. Defaults to `<suite>-<stage>-<timestamp>`. |
 | `--candidate-ref <ref>` | Git ref installed for arms with `ref: candidate`. Defaults to `HEAD`. |
 | `--previous-ref <ref>` | Git ref installed for arms with `ref: previous`. Required when the stage includes such an arm. |
@@ -51,7 +51,7 @@ Exit codes: `0` when the run finishes and is usable, `1` on an error, `2` when t
 ## What a trial does
 
 1. Creates a fresh home (`HOME`, `USERPROFILE`, `COPILOT_HOME`, XDG and AppData paths, temp) and workspace under the run directory. Two trials never share either, and the user's own Copilot home is never read or written.
-2. Installs the arm's Promptlings ref into that home with the repository installer (`promptlings publish <selection> --no-readside --yes`). Stock arms (`ref: null` or `none`) install nothing. Promptlings arms record a SHA-256 hash of every installed file as `installedHashes` in the trial's `trial.json`. Before any trial starts, each installing arm's selection runs through `promptlings publish --dry-run` from its ref, so a selection the installer rejects stops the stage once instead of erroring every trial. `run.json` records the installer arguments as `installArgs`.
+2. Installs the arm's Cohortex ref into that home with the repository installer (`cohortex publish <selection> --no-readside --yes`). Stock arms (`ref: null` or `none`) install nothing. Cohortex arms record a SHA-256 hash of every installed file as `installedHashes` in the trial's `trial.json`. Before any trial starts, each installing arm's selection runs through `cohortex publish --dry-run` from its ref, so a selection the installer rejects stops the stage once instead of erroring every trial. `run.json` records the installer arguments as `installArgs`.
 3. Builds the child environment from an allowlist (`PATH`, system and locale variables, proxy and CA settings). Nothing else is inherited from the parent process, and `COPILOT_PROVIDER_*` variables are refused. `GIT_CONFIG_NOSYSTEM=1` is set because Copilot's bundled git keeps its system config under the real `%LOCALAPPDATA%`, which `--sandbox` cannot read. On Windows, the trial's `AppData\Local\Packages` is a junction to the real folder, where Windows creates the sandbox's AppContainer temp directory.
 4. Runs `copilot -p` with JSON output, a pinned model and reasoning effort, `--max-ai-credits`, `--no-ask-user`, and the arm's tool, URL and agent settings. An arm with a pinned `plugin` also gets `--plugin-dir <checkout>`. `--plugin-dir` loads the plugin but does not let `--sandbox` tools read its files, so the trial home's `settings.json` grants read-only access to the checkout (`sandbox.userPolicy.filesystem.readonlyPaths`, recorded as `sandboxReadonlyPaths`). `--add-dir` is not used because it would load the plugin's skills a second time. A `sandbox: true` arm runs with `--sandbox --allow-all-tools --allow-all-paths`. In `-p` mode the CLI denies every tool call no allow rule approves, and its PowerShell parser cannot match commands with `--flag=value` arguments (`git log --format=oneline`) against any rule, so even a broad `shell` allowance lost read-only git evidence. The arm's `--deny-tool` and URL rules still apply. Because `--allow-all-tools` also approves commands the CLI cannot parse, the trial home's `settings.json` sets `sandbox.userPolicy.network.allowOutbound: false` and `sandbox.allowBypass: false`, so no shell command can reach the network or leave the sandbox. `trial.json` records this as `sandboxPolicy`.
 5. Writes Copilot's stdout and stderr straight to `stdout.txt` and `stderr.txt` through file descriptors, so the CLI never waits on the runner to drain a pipe. With pipes, synchronous runner work in one trial (token scans, workspace snapshots, installs) stalled the other concurrent CLIs long enough to trip their session-host delivery timeouts. Keeps the stdout events, `usage.json`, the shared transcript, CLI logs and the session's `events.jsonl` (subagent and skill events are only in the session log).
