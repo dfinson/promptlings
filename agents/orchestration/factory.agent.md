@@ -310,7 +310,7 @@ grants no product or approval writes and promises no measured savings.
    to the user with the reviewer's finding and Spec Master's position. When the user asks for team review, run Spec Master's
    contextual team review (the `spec-delivery` collaborative review
    reference). Present the revised specification to the user as its served
-   URL (or the user-chosen destination) and reviewed revision, and wait for
+   URL (or the user-chosen destination) and reviewed revision, and obtain
    explicit approval of that revision. The user approves in this session or
    with the page's Approve button. Spec Master reports a page approval with
    its record in the review store (the full revision hash, time and source
