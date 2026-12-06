@@ -103,7 +103,7 @@ When a reference is accepted, transfer its explanatory functions: what it select
 
 ### Compare directions while the direction is open
 
-Compare directions only when Design leaves the route or the look undecided, after the audience, governing claim and evidence are settled and before full narration. A direction the user already named, a text-only request and a narrow revision skip the comparison and take the lightest path that fits; the narration, evidence and review checks they need still apply. Storyboard and script only the chosen direction.
+Compare directions only when Design leaves the route or the look undecided, before full narration. Propose the audience, governing claim, evidence and scope in the same briefing as the options rather than in a separate confirmation round before them. A direction the user already named, a text-only request and a narrow revision skip the comparison and take the lightest path that fits; the narration, evidence and review checks they need still apply. Storyboard and script only the chosen direction.
 
 Fix the audience, outcome, scope, facts, viewing conditions and required proof once, in one shared discovery pass, for every option. Options that cover more or less of the subject answer a scope question, not a direction question: recommend the scope in discovery and compare directions within it. If the story is open, the options take genuinely different routes to the same payoff, such as result first against mechanism first. If only the look is open, they show the same moment in different treatments. State which question the comparison settles.
 
