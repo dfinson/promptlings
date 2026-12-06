@@ -102,11 +102,37 @@ closes a review, and no instruction here ends one. Any local agent could still
 write a close note; what this contract removes is the command and the
 instruction path.
 
-The host wakes an agent reliably only while its turn is running, so Spec Master
-holds its turn for the review. The hold starts when the page is handed to the
-reviewer, not when it is first published. Ending a turn never ends the review:
-the page says replying until Spec Master waits again, and the coordinator
-brings it back (below).
+From handing the page to the reviewer until the review closes, Spec Master
+stays reachable, with no exception. Two mechanisms keep it so:
+
+- **The hold.** A host reliably delivers a process exit only while the
+  agent's turn is running, so Spec Master holds its turn for the review. While the review
+  is open, every response it produces carries a tool call that continues the
+  hold. A response with no tool call ends the run, including one written after
+  a relay, after context compaction or for a status update. The only response
+  that may end the turn is a background subagent's chat answer (below).
+- **The wake.** Holding depends on the agent, and an ended run does not come
+  back by itself. An idle child session may be started by its armed
+  watcher's exit, but an idle background subagent is not, an idle session
+  whose watcher is not armed has no exit to wait for, and neither a child's
+  idle notice nor a background subagent's completion notice starts a turn in
+  an idle session. So from the first wait until the review closes, a session
+  automation that does not depend on Spec Master starts a turn every minute
+  with the host's session automation tool (for example
+  `save_session_automation` with interval `minutes` and `every_minutes: 1`).
+  A tick never interrupts a busy session, so a held turn keeps running, and
+  an ended run is resumed by a later tick, within about two minutes. Its prompt says: run this reference's turn-start check on the store
+  and keep the review held. Confirm it is attached (for example
+  `get_session_automation`) before the first wait, and clear it, confirming it
+  is gone, in the turn the review closes. Without a session automation tool,
+  report that the review cannot be held unattended, rather than handing the
+  page over as if it were watched.
+
+The hold starts when the page is handed to the reviewer, not when it is first
+published. Ending a turn never ends the review: the page says replying until
+Spec Master waits again, and the wake brings it back. Any status Spec Master
+reports, including "no comments", comes from `status` or `pending` run in the
+same turn, never from earlier shell output.
 
 1. When the review opens, before or with the server, run
    `node <skill>/scripts/review-watcher.mjs <store> probe` once. It proves each
@@ -135,9 +161,11 @@ brings it back (below).
    rebuild while it runs, reading its shell between steps, so a comment that
    arrives mid-rebuild still gets its reply within the minute.
 6. An approval record, once replied to and marked, or a wait that exits with
-   `"reason": "closed"`, ends the hold: report it to the coordinator and end
-   the turn without arming again. After that, run no watcher command other
-   than `status` unless the user asks in chat to reopen the review.
+   `"reason": "closed"`, ends the hold: report it to the coordinator, clear
+   the wake (or, on the background route, have the coordinator clear it) and
+   end the turn without arming again. After that, run no watcher command other
+   than `status` unless the user asks in chat to reopen the review, and attach
+   the wake again before a reopened wait.
 
 A note, thread reply or answer reply is handled once you have replied with any
 disposition (incorporated, awaiting clarification, declined or answered),
@@ -162,50 +190,66 @@ message, then arm it again and hold the turn as above. This also covers an app
 restart and a host that does not wake an idle agent when an attached process
 exits.
 
-When Factory runs the review, it runs Spec Master for the hold as a background
-subagent or a child session, never a blocking (sync) subagent call, so Factory
-stays free to hand over the page. It passes the user's chat to Spec Master as a
-message. Output inside a held turn reaches no one until the turn ends, so each
-route gets the answer out its own way:
+When Factory runs the review, it runs Spec Master for the hold as a child
+session or a background subagent, never a blocking (sync) subagent call, so
+Factory stays free to hand over the page. Prefer a child session: it owns its
+own wake. It passes the user's chat to Spec Master as a message. Output inside
+a held turn reaches no one until the turn ends, so each route gets the answer
+out its own way:
 
-- A child session is created with the host's idle notice set to always (for
-  example `notify_on_idle: "always"`). It sends each chat answer to its
-  coordinator with the host's session message tool (for example
-  `send_session_message`), and Factory relays it to the user at once. Spec
-  Master keeps holding until the review closes.
-- A background subagent receives a message only between tool calls, so it waits
-  on the watcher with blocking reads of about a minute each. When a relayed
-  message arrives, it replies to any waiting records first, then ends the turn
-  with its chat answer, leaving the review open. Factory relays that answer,
-  which carries only the chat-side reply, and, while the review is open,
-  messages the same agent to keep holding. Spec Master starts that turn as
-  above, arming the watcher first, so notes saved during the gap are handed
-  over at once.
+- A child session is created with the `spec-master` agent and the host's idle
+  notice set to always (for example `notify_on_idle: "always"`). Where the
+  host lets the coordinator attach a schedule at creation (for example
+  `create_session` with a `schedule`), Factory attaches the wake there, so it
+  exists before the page is handed over. Before its first wait the child
+  checks its own session automation (for example `get_session_automation`)
+  and attaches the wake only when none is attached, so the wake has one
+  owner. The child sends each chat answer to its coordinator with the host's
+  session message tool (for example `send_session_message`), and Factory
+  relays it to the user at once. Spec Master keeps holding until the review
+  closes.
+- A background subagent cannot own a wake, so Factory attaches the wake to its
+  own session before the page is handed over, with a prompt to run the
+  coordinator check below for the recorded agent ID and store. The subagent
+  receives a message only between tool calls, so it waits on the watcher with
+  blocking reads of about a minute each. When a relayed message arrives, it
+  replies to any waiting records first, then ends the turn with its chat
+  answer, leaving the review open. While the review is open, Factory first
+  messages the same agent to keep holding, then relays that answer, which
+  carries only the chat-side reply. Spec Master starts that turn as above,
+  arming the watcher first, so notes saved during the gap are handed over at
+  once.
 
 The coordinator keeps the review answered while Spec Master is not holding:
 
 - When the review opens, it records the host's ID for the Spec Master holding
   it (the background `agent_id` or the child's session ID) beside the store
-  path.
-- The child's idle notice, and the host's completion notice for a background
-  subagent, start a turn in an idle coordinator whenever Spec Master stops, so
-  a note left while Spec Master is stopped gets exactly one reply within five
-  minutes of the note, except when no notice can reach the coordinator (below).
-- On every such notice, at every turn start and after every app restart or
-  session resume, it runs `status` as above. Once the review has closed, it
-  does nothing more for the review. While it is open, it reads the host's status for
-  the recorded ID (for example `read_agent` or `get_session`). It decides by
-  that status alone, never by the watcher's marker, `armed` or presence. A
+  path, and confirms the wake is attached (for example
+  `get_session_automation`, for the child's session or its own).
+- It never ends a turn or calls a completion tool (for example
+  `task_complete`) while the review is open unless that wake is confirmed
+  attached. Notices alone do not start a turn in an idle coordinator; the wake
+  does.
+- On every wake, on every notice it receives, at every turn start and after
+  every app restart or session resume, it runs `status` as above. Once the
+  review has closed, it clears any wake it owns, confirms it is gone and does
+  nothing more for the review. While it is open, it reads the host's status
+  for the recorded ID (for example `read_agent` or `get_session`). It decides
+  by that status alone, never by the watcher's marker, `armed` or presence. A
   running Spec Master is left alone. An idle or waiting one gets the relay
   answer or a message to keep holding. A failed, cancelled or unknown one is
   relaunched on the same store, and the new ID is recorded. If an earlier
   holder is in fact still watching, the relaunched wait exits with code 3: the
   new Spec Master reports that and ends, and the coordinator records the
-  earlier ID again.
-- When no notice can reach it, because it waits on the user's answer, its
-  session is archived or the app is closed, the page waits for its next turn.
-  After an app exit the page says the server has stopped and keeps the typed
-  note, and the next chat turn brings the page and Spec Master back.
+  earlier ID again. With the wake attached, a note left while Spec Master is
+  stopped gets exactly one reply within about two minutes of the note.
+- It never blocks on the user while the review is open, for example by
+  waiting on a question tool, because a busy session's wake does not fire. It
+  asks in plain chat and ends its turn with the wake confirmed attached.
+- When the wake cannot run, because the session is archived or the app is
+  closed, the page waits for the next turn. After an app exit the page says
+  the server has stopped and keeps the typed note, and the next chat turn
+  brings the page and Spec Master back.
 - It never replies on the page, runs `pending` or `mark`, or handles comments
   itself, so each comment gets exactly one reply, from Spec Master.
 - It closes a review only when the user approves a revision in chat or asks in
