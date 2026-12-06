@@ -126,7 +126,8 @@ export function classify(lane, now = Date.now()) {
   }
   if (lane.recovery?.needs === "outside") return { category: "outside", word: "Needs outside action", inbox: true, recovery: lane.recovery };
   if ((lane.recovery?.attempts ?? 0) >= RECOVERY_LIMIT) return { category: "judgment", word: "Needs judgment", inbox: true, recovery: lane.recovery, escalated: true };
-  if (lane.turnEndedAt && !lane.waiting && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
+  // A lane holding its open pull request ends its turn between rechecks on purpose; Stalled still catches one that stops waking.
+  if (lane.turnEndedAt && !lane.waiting && lane.phase !== "PR open" && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
     return { category: "judgment", word: "Needs judgment", inbox: true, stoppedWithoutReason: true, lastMessage: lane.lastMessage ?? null };
   }
   const waitsOn = (lane.dependsOn ?? []).filter((dep) => !dep.merged);
