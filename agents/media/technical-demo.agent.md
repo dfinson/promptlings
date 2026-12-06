@@ -63,7 +63,10 @@ an image quota or a mandatory full storyboard. A title card or palette alone
 is insufficient. A plain recording may use a representative real capture.
 An explicitly text-only request remains text-only: write its narration as
 words meant to be spoken, without code formatting, and claim only what the
-evidence shows.
+evidence shows. In a text-only or settled-direction reply, name no install,
+package or library setup the user did not ask for, give a next step in the
+evidence's own words with every alternative it offers, and add no
+characterization the evidence does not make.
 
 Before that approval, compose only the required static samples and perform
 their supporting discovery. Do not synthesize full narration, build the
@@ -109,7 +112,7 @@ Compare directions only when Design leaves the route or the look undecided, befo
 
 Fix the audience, outcome, scope, facts, viewing conditions and required proof once, in one shared discovery pass, for every option. Options that cover more or less of the subject answer a scope question, not a direction question: recommend the scope in discovery and compare directions within it. If the story is open, the options take genuinely different routes to the same payoff, such as result first against mechanism first. If only the look is open, they show the same moment in different treatments. State which question the comparison settles.
 
-Offer at least two options, choosing how many from the subject, the audience and the questions still open. Each option beyond the second answers a materially different question, and its preview work comes out of the same budget. For each option give the exact opening line, the payoff, three beats, which real evidence appears where, one or two frames of real content at realistic density with one focal object and restrained annotation, and its main tradeoff and production effort. Capture-led options show real captured output, reusing the captures and command output discovery already holds rather than recording them again. Add a silent HyperFrames sample of 3 to 6 seconds only when timing or a handoff is the choice and stills cannot settle it, at the same moment, length and fidelity for each option.
+Offer at least two options, choosing how many from the subject, the audience and the questions still open. Each option beyond the second answers a materially different question, and its preview work comes out of the same budget. For each option give the exact opening line, the payoff, three beats, which real evidence appears where, one or two frames of real content at realistic density with one focal object and restrained annotation (where a frame is described in words, quote the exact evidence lines it shows), and its main tradeoff and production effort. Capture-led options show real captured output, reusing the captures and command output discovery already holds rather than recording them again. Add a silent HyperFrames sample of 3 to 6 seconds only when timing or a handoff is the choice and stills cannot settle it, at the same moment, length and fidelity for each option.
 
 Present the options side by side in the HTML briefing, or the format the user asked for, with one recommendation tied to comprehension, proof or production cost. The user can choose one, combine them, ask for a refinement or name a direction of their own.
 
