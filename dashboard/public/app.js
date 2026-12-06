@@ -844,7 +844,7 @@
   function setFavicon(dot) {
     if (faviconDot === dot) return;
     faviconDot = dot;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#206bc4"/><text x="16" y="22" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">F</text>${dot ? '<circle cx="25" cy="7" r="6.5" fill="#d63939" stroke="#fff" stroke-width="2"/>' : ""}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#206bc4"/><text x="16" y="22" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">C</text>${dot ? '<circle cx="25" cy="7" r="6.5" fill="#d63939" stroke="#fff" stroke-width="2"/>' : ""}</svg>`;
     let el = document.querySelector('link[rel="icon"]');
     if (!el) { el = document.createElement("link"); el.rel = "icon"; document.head.append(el); }
     el.type = "image/svg+xml";
