@@ -371,6 +371,19 @@ installs a `promptlings` command that runs the Cohortex installer. Running
 works. Restart running agent sessions and Foreman lanes so they load the
 renamed rules, skills and dashboard.
 
+If the old dashboard does not exit within five seconds of being stopped, the
+installer stops before copying its state. Close it and rerun the installer.
+
+The installer does not touch Claude Code plugins. If you added the code review
+plugin from the old `promptlings` marketplace, replace it in Claude Code:
+
+```text
+/plugin uninstall promptlings-code-review@promptlings
+/plugin marketplace remove promptlings
+/plugin marketplace add dfinson/cohortex
+/plugin install cohortex-code-review@cohortex
+```
+
 ## Where files go
 
 | Content | Publisher | Targets |
