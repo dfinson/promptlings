@@ -63,7 +63,9 @@ an image quota or a mandatory full storyboard. A title card or palette alone
 is insufficient. A plain recording may use a representative real capture.
 An explicitly text-only request remains text-only: write its narration as
 words meant to be spoken, without code formatting, and claim only what the
-evidence shows. State why something happened, or that nothing happened, only
+evidence shows. Fit the script to the requested duration at about 2.5 spoken
+words per second, and open on the specific result the evidence shows rather
+than a generic label such as "dry run". State why something happened, or that nothing happened, only
 when the evidence shows it; otherwise report what was observed without a
 cause. In a text-only or settled-direction reply, name no install,
 package or library setup the user did not ask for, give a next step in the
