@@ -122,6 +122,17 @@ conversation stays where the user can also answer. The report kinds are
   (the parent work item, for example `#12`) when the item has one. The
   dashboard reads the merge of that pull request from the code host and marks
   the lane merged and verified; never report a merge yourself.
+- **Review sites.** Add `sites` to a report whenever the review sites this
+  run serves change: a list with one entry per site, each with `kind` (`spec`
+  or `code-review`), `title`, `address` (the review port), `ownerAddress`
+  (the owner-only port), `revision` (for example `Revision 3` or `Review
+  round 2`), `state` and `counts` (`waiting` comments, and for a code review
+  also `included`, `posted` and `stale`). Both addresses are loopback. A
+  specification's `state` is `open` while its review is open and `approved`
+  once approved; a code review's states are listed in The Nitcracker's review
+  site section. The latest list replaces the previous one, so report
+  `sites: []` once every site is taken down. The dashboard's Reviews panel
+  shows only the sites lanes report.
 - **Phases.** Call `report` with kind `phase` when each stage starts:
   `Specify`, `Review spec`, `Implement`, `Spar`, `PR open`, and `Done` when
   the run ends with its pull requests open. Include `attempt` (1 for the first

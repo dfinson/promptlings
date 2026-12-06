@@ -18,7 +18,8 @@ record and project memory. Default to
 `%USERPROFILE%\Documents\spec-reviews\<spec-slug>\` (or the platform's
 documents folder), with `notes\` for annotations and threads, `answers\` for
 question answers, `share\` for share requests and status and `approvals\` for
-page approvals. Never use the
+page approvals. A code review site adds `posting\` for its Include choices
+and posting status (see "Code review sites" below). Never use the
 build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`.
 The review record names the review round. The commenting tutorial never shows
 that metadata, the store path, its expiry or other storage detail. The agent
@@ -556,6 +557,38 @@ approved revision is never left served or watched, and later turn starts do
 not restart it, because the watcher restarts a server only while the review
 is open. A revision
 materially changed after approval is a new review: freeze and serve it again.
+
+### Code review sites
+
+The same template, server, store and watcher serve a pull request review as a
+code review site, which The Nitcracker builds from Sparring Partner's findings
+record (see its "Review site" section). Its `hugo.yaml` sets
+`params.kind: code-review`, which draws the pages as tabs and the findings as
+cards from `data/record.json`. Such a site has no Approve: it closes when the
+review round ends, when the user says in chat that it is done or the pull
+request is merged or closed. The Nitcracker then writes the close note,
+`<store>/closed.json` with `time` and a `quote` of the user's message or of
+the pull request's merged or closed state, and takes the site down like an
+approved specification. Nothing else closes it.
+
+Include and Post exist only on the owner port, the loopback port one above the
+review port that is never tunnelled. A shared or review-port copy never draws
+them. Include records the user's choice in `posting\included.json` and wakes
+no one. Post shows every included comment's full text, its line and whether
+GitHub's head still matches the reviewed head, with Comment or Request changes
+and no Approve; confirming it writes `share\request-<id>.json` with `action`
+`post`, the `event`, each included finding's `id` and `bodySha256`, and the
+`reviewedHead`, and sets `posting\status.json` to `requested`. The server
+refuses a Post whose findings are not all included with the text the user saw.
+The watcher wakes the agent with the request like any share request. The page
+only records requests: The Nitcracker checks, posts and writes
+`posting\status.json` as `posted`, `partial` or `refused` with a message, then
+rebuilds. The page shows that status.
+
+Every served review site, specification or code review, is reported by the
+lane that serves it in its lane `sites` (Factory's lane reporting), so the
+Foreman dashboard's Reviews panel can list it. A site outside any lane keeps
+working on its own address.
 
 Record the local server, verified port and owned process/tunnel identities,
 stable shared URL, access policy and expiry in the existing session record.
