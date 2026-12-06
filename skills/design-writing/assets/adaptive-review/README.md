@@ -3,7 +3,7 @@
 Use these procedures when building an authorized external Hugo/Starlight review
 site from the stored template. This directory supplies authoring guidance and
 the authentic tutorial GIF and still, not an executable overlay. Copying these
-resources alone does not implement resizing, first-visit memory or comment
+resources alone does not implement resizing, on-demand help or comment
 placement. Adapt the existing template clients in the authorized site workspace,
 using its existing build and review server. Keep executable production code
 there, not in this repository or disguised as Markdown or another resource.
@@ -47,23 +47,25 @@ proportions when space returns. Ignore collapsed zero-width grid tracks.
 Reset widths clears only that group's preference. Malformed or unavailable
 storage must not prevent usable layout, reading or commenting.
 
-## Teach commenting once without interrupting return visits
+## Keep commenting help hidden until requested
 
 Use `static/review-help/commenting-tutorial.gif` and its matching still as local
-resources, not a CDN dependency. Place the compact single-play GIF above the
-title on the first visit by the existing browser-local review identity to
-that normalized page. Do not key first visit by revision, add accounts or
-introduce a tracking service. Mark it seen when shown. Close hides it and
-returns focus to quiet Commenting help; help reopens it and Replay restarts it.
-Keep all controls keyboard accessible.
+resources, not a CDN dependency. Keep the tutorial and How to comment panel
+hidden on every page load, including first visits, returning visits and new
+revisions. Do not automatically open help from missing or stored visit state.
+The quiet Commenting help control explicitly opens the compact single-play
+GIF above the title. Close hides it and returns focus to that control.
+Replay restarts it. Keep all controls keyboard accessible, and leave passage
+Comment controls available while help is hidden. No seen-state storage is
+needed to decide whether help opens.
 
 Reduced motion starts with the still until explicit replay. Failed animation
 falls back to the still. Print, assistive technology and static reading retain
 equivalent instructions: use Comment beside a passage or select text and
 choose Annotate, reply in the thread, and use Anything we missed for general
 discussion. State that feedback is not approval. Keep the overview reachable
-without a repeating instruction section. Storage failure must not block
-reading or commenting, even if first-visit memory cannot persist.
+without a repeating instruction section. Storage failure must not prevent
+reading or commenting or cause help to open automatically.
 
 ## Check the real site with existing tools
 
@@ -82,7 +84,9 @@ Use existing browser and shell tools, not new repository scripts or tests.
 Check 2560px, intermediate widths, 320px and native 200% browser zoom for
 document overflow, readable type and nearby controls. Exercise drag, arrows,
 reset, reload, leaving and returning, and narrow-to-wide restoration. Exercise
-first visit, returning visit, help/replay, reduced motion and blocked storage.
+first visit, returning visit, reload and a new revision with help hidden.
+Exercise explicit help opening, close and focus return, replay, reduced motion
+and blocked storage.
 Create a real note and reply, reload and verify persistence and unchanged
 identity through the existing API or store. Keep the actual working source,
 build identities and uninterrupted journey evidence outside Git.

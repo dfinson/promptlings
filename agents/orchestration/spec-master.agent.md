@@ -164,7 +164,8 @@ For writing-only work:
    sentence or two, each rule is one short sentence, the figures are exactly
    those the small-change shape lists (a change with no screen of its own has
    no figure but its technical view, and that only when it crosses a
-   component boundary), the How to comment panel shows no storage detail and
+   component boundary), commenting help is hidden until explicitly opened,
+   the How to comment panel shows no storage detail and
    there is one journey unless the shape's exception applies. For every page,
    confirm the decision sought is stated above the first section heading,
    the review panel and journeys come from the shared template's
@@ -315,6 +316,19 @@ and answers with their reviewed version and relevant sections, questions,
 options and screens. A shortened digest is navigation, not complete evidence.
 Reconcile suggestions with the intent baseline and accepted decisions, revise
 within the authorized scope, then reread the whole affected specification.
+A delegation to develop or maintain the specification includes revising that
+artifact in its assigned destination and incorporating supported feedback
+within the user's selected scope. Do that work directly, including corrections
+to the same rule wherever it appears, rebuild the reading copy and reply with
+what changed. Factory or another coordinator does not need to approve or route
+each such edit. Report the resulting revision to the coordinator, not a request
+to authorize work already delegated. Neither comment replies nor coordinator
+handoffs should add caveats such as "I have not changed the page; this goes to
+the coordinator to route" for in-scope specification edits.
+Delegation does not approve the proposal, authorize product implementation,
+expand scope or permit a new publication destination. Escalate only the actual
+unresolved decision or permission outside the assignment, while completing
+independent in-scope edits.
 A reviewer's finding adds specification content only when it names a concrete
 scenario in which the selected outcome fails as written, or the user
 explicitly selects it. Then add or change the smallest rule that prevents the
