@@ -229,15 +229,16 @@ status update. Because a run can still end, the review also keeps a wake that
 does not depend on you, a session automation that starts a turn every minute
 (collaborative-review.md). Output inside a held turn reaches no one until the
 turn ends, so when a coordinator relays the user's chat during the hold, get
-the answer out by your route. As a child session, attach that automation to
-your own session before your first wait, with the host's session automation
-tool (for example `save_session_automation` with interval `minutes` and
-`every_minutes: 1`) and a prompt to run the turn-start check below and hold;
-confirm it is attached. Send each chat answer to your coordinator with the
-host's session message tool, then go back to waiting. As a background
-subagent you cannot own a wake: when you hand the page over, tell your
-coordinator the review is open, the store path and that its wake must stay
-attached until the review closes. You receive messages only between tool
+the answer out by your route. As a child session, check your own session
+automation before your first wait (for example `get_session_automation`); when
+none is attached, attach that automation to your own session with the host's
+session automation tool (for example `save_session_automation` with interval
+`minutes` and `every_minutes: 1`) and a prompt to run the turn-start check
+below and hold; confirm it is attached. Send each chat answer to your
+coordinator with the host's session message tool, then go back to waiting. As
+a background subagent you cannot own a wake: when you hand the page over, tell
+your coordinator the review is open, the store path and that its wake must
+stay attached until the review closes. You receive messages only between tool
 calls, so wait in blocking reads of about a minute; when a message arrives,
 reply to any waiting records, then end the turn with only the chat answer,
 leaving the review open. That chat answer is the only response that may end

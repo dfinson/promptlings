@@ -274,9 +274,12 @@ grants no product or approval writes and promises no measured savings.
    tell the user the review cannot be held unattended. A child session
    sends each answer back as a session message during the hold; relay it to
    the user at once. A background subagent answers by ending its turn with the
-   review still open: read the answer as soon as the turn ends, relay it to the
-   user at once, then, while the review is open, message the same subagent to
-   keep holding; after an approval or a close, send only relays. Carry out that
+   review still open: read the answer as soon as the turn ends and, while the
+   review is open, message the same subagent to keep holding before you relay
+   the answer to the user; after an approval or a close, send only relays.
+   While the review is open, never block on the user, for example by waiting
+   on a question tool: ask in plain chat and end your turn with the wake
+   confirmed attached, so the wake and Spec Master keep running. Carry out that
    reference's coordinator duties while the review is open: how you launch and
    wake Spec Master, the check at every wake, turn start and resume, and
    closing the review only when the user approves in chat or asks in chat to

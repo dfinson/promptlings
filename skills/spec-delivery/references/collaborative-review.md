@@ -112,7 +112,7 @@ stays reachable, with no exception. Two mechanisms keep it so:
   a relay, after context compaction or for a status update. The only response
   that may end the turn is a background subagent's chat answer (below).
 - **The wake.** Holding depends on the agent, and an ended run does not come
-  back by itself. An idle child session can be started by its armed
+  back by itself. An idle child session may be started by its armed
   watcher's exit, but an idle background subagent is not, an idle session
   whose watcher is not armed has no exit to wait for, and neither a child's
   idle notice nor a background subagent's completion notice starts a turn in
@@ -198,24 +198,27 @@ a held turn reaches no one until the turn ends, so each route gets the answer
 out its own way:
 
 - A child session is created with the `spec-master` agent and the host's idle
-  notice set to always (for example `notify_on_idle: "always"`). Before its
-  first wait it attaches the wake to its own session. Where the host lets the
-  coordinator attach a schedule at creation (for example `create_session`
-  with a `schedule`), Factory attaches it there instead, so the wake exists
-  before the page is handed over. The child sends each chat answer to its
-  coordinator with the host's session message tool (for example
-  `send_session_message`), and Factory relays it to the user at once. Spec
-  Master keeps holding until the review closes.
+  notice set to always (for example `notify_on_idle: "always"`). Where the
+  host lets the coordinator attach a schedule at creation (for example
+  `create_session` with a `schedule`), Factory attaches the wake there, so it
+  exists before the page is handed over. Before its first wait the child
+  checks its own session automation (for example `get_session_automation`)
+  and attaches the wake only when none is attached, so the wake has one
+  owner. The child sends each chat answer to its coordinator with the host's
+  session message tool (for example `send_session_message`), and Factory
+  relays it to the user at once. Spec Master keeps holding until the review
+  closes.
 - A background subagent cannot own a wake, so Factory attaches the wake to its
   own session before the page is handed over, with a prompt to run the
   coordinator check below for the recorded agent ID and store. The subagent
   receives a message only between tool calls, so it waits on the watcher with
   blocking reads of about a minute each. When a relayed message arrives, it
   replies to any waiting records first, then ends the turn with its chat
-  answer, leaving the review open. Factory relays that answer, which carries
-  only the chat-side reply, and, while the review is open, messages the same
-  agent to keep holding. Spec Master starts that turn as above, arming the
-  watcher first, so notes saved during the gap are handed over at once.
+  answer, leaving the review open. While the review is open, Factory first
+  messages the same agent to keep holding, then relays that answer, which
+  carries only the chat-side reply. Spec Master starts that turn as above,
+  arming the watcher first, so notes saved during the gap are handed over at
+  once.
 
 The coordinator keeps the review answered while Spec Master is not holding:
 
@@ -240,10 +243,13 @@ The coordinator keeps the review answered while Spec Master is not holding:
   new Spec Master reports that and ends, and the coordinator records the
   earlier ID again. With the wake attached, a note left while Spec Master is
   stopped gets exactly one reply within about two minutes of the note.
-- When the wake cannot run, because the coordinator waits on the user's
-  answer, its session is archived or the app is closed, the page waits for the
-  next turn. After an app exit the page says the server has stopped and keeps
-  the typed note, and the next chat turn brings the page and Spec Master back.
+- It never blocks on the user while the review is open, for example by
+  waiting on a question tool, because a busy session's wake does not fire. It
+  asks in plain chat and ends its turn with the wake confirmed attached.
+- When the wake cannot run, because the session is archived or the app is
+  closed, the page waits for the next turn. After an app exit the page says
+  the server has stopped and keeps the typed note, and the next chat turn
+  brings the page and Spec Master back.
 - It never replies on the page, runs `pending` or `mark`, or handles comments
   itself, so each comment gets exactly one reply, from Spec Master.
 - It closes a review only when the user approves a revision in chat or asks in
