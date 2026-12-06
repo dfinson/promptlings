@@ -106,8 +106,12 @@ PR titles, descriptions, and review comments are written for people.
 an agent creates or edits a pull request. The installer also publishes a global
 rule that requires loading it before any PR title or description change, however
 small. The skill reads the repository's PR template
-and instructions first, shows user-visible changes with before/after screenshots
-(a video only when the user or template asks), and writes the description in plain English.
+and instructions first, requires real before/after screenshots or video whenever
+they give reviewers a clearer comparison, and writes the description in plain English.
+Still results use screenshots. Sequence, interaction or timing can require video
+without a separate request. Plain-text evidence is an exception only when neither
+medium would clarify the change or both are genuinely infeasible, with the reason
+recorded. Backend changes with rendered results are not exempt.
 [review-comment-writing](skills/review-comment-writing/SKILL.md) pairs every
 review finding with a proposed comment, anchored to the diff line it concerns,
 that the author can read without the review report. Both build on
