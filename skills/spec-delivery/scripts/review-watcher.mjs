@@ -20,7 +20,8 @@
 //   node review-watcher.mjs <store> status                     report the review, the watcher, the page server and the page's presence state
 //   node review-watcher.mjs <store> probe                      prove change notification on each channel
 //
-// --channels share wakes for share requests, page approvals and notes or answers that mention Spec Master.
+// --channels share wakes for share requests, page approvals and notes or answers that mention the review's agent
+// (Spec Master unless the page server was started with SPEC_AGENT_NAME).
 // A note or answer that mentions only people never wakes the agent: it is deferred for the next incorporation.
 //
 // Exit codes: 0 records printed, review closed or command done, 1 probe failed, 2 usage or unreadable store,
@@ -47,7 +48,7 @@ const STALE_MS = 20000;
 // How long a restarted page server gets to answer, and how long another restart's lock is honoured.
 const READY_MS = 10000;
 const LOCK_MS = 30000;
-const AGENT_NAME = 'spec master';
+const AGENT_DEFAULT = 'spec master';
 
 const fail = (message) => {
 	process.stderr.write(`review-watcher: ${message}\n`);
@@ -76,6 +77,10 @@ if (reopen) args.splice(args.indexOf('--reopen'), 1);
 const watched = channelOption === 'share' ? ['share', 'approvals'] : CHANNELS;
 // Share mode still reads notes and answers, but only those mentioning Spec Master count as new.
 const shareOnly = channelOption === 'share';
+// The agent this review mentions: the page server records SPEC_AGENT_NAME (for example The Nitcracker) in its recipe.
+const AGENT_NAME = await readFile(path.join(root, RECIPE), 'utf8')
+	.then((text) => JSON.parse(text)?.env?.SPEC_AGENT_NAME?.trim().toLowerCase() || AGENT_DEFAULT)
+	.catch(() => AGENT_DEFAULT);
 
 const isAlive = (pid) => {
 	if (!pid) return false;

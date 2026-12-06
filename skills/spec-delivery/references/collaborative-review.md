@@ -564,7 +564,9 @@ The same template, server, store and watcher serve a pull request review as a
 code review site, which The Nitcracker builds from Sparring Partner's findings
 record (see its "Review site" section). Its `hugo.yaml` sets
 `params.kind: code-review`, which draws the pages as tabs and the findings as
-cards from `data/record.json`. Such a site has no Approve: it closes when the
+cards from `data/record.json`. Its page server starts with `SPEC_AGENT_NAME`
+set to `The Nitcracker`, so agent replies carry that name and the watcher
+treats a mention of The Nitcracker as one for the agent. Such a site has no Approve: it closes when the
 review round ends, when the user says in chat that it is done or the pull
 request is merged or closed. The Nitcracker then writes the close note,
 `<store>/closed.json` with `time` and a `quote` of the user's message or of
