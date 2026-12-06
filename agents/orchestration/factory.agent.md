@@ -150,7 +150,8 @@ conversation stays where the user can also answer. The report kinds are
 - **Phases.** Call `report` with kind `phase` when each stage starts:
   `Specify`, `Review spec`, `Implement`, `Spar`, `PR open` (reported once when
   the pull requests open and kept while you hold them), and `Done` only once
-  every pull request has merged or the user ends the run. Include `attempt`
+  every pull request this run opened has merged or the user ends the run.
+  Include `attempt`
   (1 for the first
   try, one more for each repair round), the specification `revision` you are
   working from, and `testing` (true while checks or journeys run).
