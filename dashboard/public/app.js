@@ -60,7 +60,7 @@
   };
   // The sidebar's four groups. Every view is reached from here.
   const NAV = [
-    ["Lanes", [["board", "Board"], ["inbox", "Inbox"], ["focus", "Focus"]]],
+    ["Lanes", [["board", "Board"], ["inbox", "Inbox"], ["focus", "Focus"], ["reviews", "Reviews"]]],
     ["Delivery", [["crs", "Change requests"], ["deploys", "Deploys"], ["spend", "Spend"]]],
     ["Team", [["team", "Team"], ["nudges", "Nudges"], ["update", "Daily update"]]],
     ["Setup", [["connections", "Connections"], ["activity", "Activity"], ["phone", "Phone access"]]],
@@ -71,7 +71,7 @@
   const LEGACY_PAGES = { lanes: "board", items: "board" };
   const pageOf = (k) => (PAGES.has(k) ? k : LEGACY_PAGES[k] || "board");
   // Pages read from the lane store, which need no status file.
-  const STORE_PAGES = new Set(["board", "inbox", "spend", "phone"]);
+  const STORE_PAGES = new Set(["board", "inbox", "spend", "phone", "reviews"]);
   const PHASES = ["Specify", "Review spec", "Implement", "Spar", "PR open", "Done"];
   // [symbol, tone] for each attention category. The word comes with the lane, so no state is colour alone.
   const ATTENTION = {
@@ -2471,7 +2471,110 @@
     return out;
   }
 
-  const VIEW_FN = { board: viewBoard, inbox: viewInbox, focus: viewFocus, crs: viewCrs, deploys: viewDeploys, spend: viewSpend, team: viewTeam, nudges: viewNudges, update: viewUpdate, connections: viewConnections, activity: viewActivity, phone: viewPhone };
+  // Reviews: the review sites live lanes report, as a board with a column per stage. Each site is shown from its own address.
+  const SITE_COLUMNS = {
+    spec: [["open", "Open"], ["approved", "Approved"]],
+    "code-review": [["reviewing", "Reviewing"], ["written-up", "Written up"], ["posting", "Posting"], ["posted", "Posted"], ["stale", "Stale findings"]],
+  };
+  const SITE_KIND_WORD = { spec: "Specification", "code-review": "Code review" };
+  const SITES = { health: {}, loading: false, at: 0 };
+  const loopbackHttp = (v) => {
+    try { const u = new URL(str(v)); return u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost") ? u.href : null; } catch { return null; }
+  };
+  function reviewSites() {
+    return storeLanes().filter((l) => !l.endedAt).flatMap((l) => arr(obj(l.data)?.sites)
+      .filter((s) => obj(s) && SITE_COLUMNS[s.kind] && loopbackHttp(s.address))
+      .map((s) => ({ ...s, lane: l })));
+  }
+  // An unknown state goes in its kind's first column, so a site is never dropped.
+  const siteColumn = (s) => (SITE_COLUMNS[s.kind].some(([k]) => k === str(s.state)) ? str(s.state) : SITE_COLUMNS[s.kind][0][0]);
+  const siteCount = (s, k) => { const n = obj(s.counts)?.[k]; return Number.isInteger(n) && n > 0 ? n : 0; };
+  const siteWaitsOnYou = (s) => (s.kind === "code-review" ? str(s.state) === "posting" && siteCount(s, "included") > 0 : siteColumn(s) === "open" && siteCount(s, "waiting") > 0);
+  function siteCountWords(s) {
+    const words = [];
+    if (siteCount(s, "waiting")) words.push(`${plural(siteCount(s, "waiting"), "comment")} waiting`);
+    if (siteCount(s, "included")) words.push(`${siteCount(s, "included")} included`);
+    if (siteCount(s, "posted")) words.push(`${siteCount(s, "posted")} posted`);
+    if (siteCount(s, "stale")) words.push(`${siteCount(s, "stale")} stale`);
+    return words.length ? words.join(", ") : s.kind === "spec" ? "No comments waiting" : "No findings yet";
+  }
+  async function loadSitesHealth() {
+    if (SITES.loading || S.locked) return;
+    SITES.loading = true;
+    const answering = (health) => JSON.stringify(Object.entries(health).map(([k, v]) => [k, obj(v)?.answering]).sort());
+    const before = answering(SITES.health);
+    try {
+      const response = await api("/api/sites/health");
+      if (response.ok) { SITES.health = obj(await response.json()) || {}; SITES.at = Date.now(); }
+    } catch {}
+    finally { SITES.loading = false; }
+    // Re-render only on a change, so an open site is not reloaded by every check.
+    if (S.page === "reviews" && answering(SITES.health) !== before) render();
+  }
+  setInterval(() => { if (S.page === "reviews" && !document.hidden) loadSitesHealth(); }, 10000);
+  function siteCard(s) {
+    const address = loopbackHttp(s.address);
+    const owner = loopbackHttp(s.ownerAddress);
+    const laneName = str(s.lane.title) || s.lane.id;
+    const title = str(s.title) || SITE_KIND_WORD[s.kind];
+    const down = obj(SITES.health[address])?.answering === false;
+    const open = S.reviewOpen === address;
+    const key = `site:${s.lane.id}|${address}`;
+    const revision = str(s.revision);
+    return h("article", { class: `lane-card review-card${down ? " not-reporting" : ""}`, "data-site": address, "aria-label": `${title}, ${SITE_KIND_WORD[s.kind]}${down ? ", not answering" : ""}` },
+      h("div", { class: "lane-state" }, h("span", { class: "lane-word" }, SITE_KIND_WORD[s.kind]),
+        revision ? h("span", { class: "lane-when" }, /^\d+$/.test(revision) ? `${s.kind === "spec" ? "Revision" : "Review round"} ${revision}` : revision) : null),
+      h("div", { class: "lane-title" }, title),
+      h("div", { class: "small text-secondary" }, `Lane: ${laneName}`),
+      h("div", { class: "lane-doing" }, siteCountWords(s)),
+      down ? h("div", { class: "lane-note c-yellow", role: "status" }, "\u25cb Not answering") : null,
+      h("div", { class: "review-acts" },
+        h("button", { type: "button", class: "btn btn-sm", "data-key": `${key}|here`, "aria-expanded": open ? "true" : "false",
+          onclick: () => { S.reviewOpen = open ? null : address; render(); if (!open) $("review-open")?.scrollIntoView({ block: "start" }); } }, open ? "Close" : "Open here"),
+        link(address, "Open in new tab", { class: "btn btn-sm", external: true, "data-key": `${key}|tab` }),
+        owner ? link(owner, s.kind === "spec" ? "Approve on your copy" : "Post on your copy", { class: "btn btn-sm", external: true, "data-key": `${key}|owner` }) : null));
+  }
+  function viewReviews() {
+    if (!SITES.loading && Date.now() - SITES.at > 5000) loadSitesHealth();
+    const sites = reviewSites();
+    const out = [];
+    const shown = sites.find((s) => loopbackHttp(s.address) === S.reviewOpen);
+    if (S.reviewOpen && !shown) S.reviewOpen = null;
+    if (shown) {
+      const title = str(shown.title) || SITE_KIND_WORD[shown.kind];
+      out.push(h("section", { class: "card review-open", id: "review-open" }, h("div", { class: "card-body" },
+        h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
+          h("h3", { class: "h4 mb-0 flex-fill" }, title),
+          link(shown.address, "Open in new tab", { class: "btn btn-sm", external: true }),
+          h("button", { type: "button", class: "btn btn-sm", "data-key": "review-open|close", onclick: () => { S.reviewOpen = null; render(); } }, "Close")),
+        h("iframe", { class: "review-frame", src: loopbackHttp(shown.address), title: `${title}, ${SITE_KIND_WORD[shown.kind]}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }))));
+    }
+    if (!sites.length) {
+      out.push(section("reviews:none", "Reviews", null, null, empty("No lane is serving a review site. A specification or code review appears here when its lane reports it, and leaves when the lane ends.")));
+      return out;
+    }
+    for (const kind of ["code-review", "spec"]) {
+      const mine = sites.filter((s) => s.kind === kind);
+      if (!mine.length) continue;
+      const cols = SITE_COLUMNS[kind];
+      const fkey = `reviews|${kind}`;
+      const picked = cols.some(([k]) => k === S.filter[fkey]) ? S.filter[fkey] : (cols.find(([k]) => mine.some((s) => siteColumn(s) === k)) || cols[0])[0];
+      const chips = h("div", { class: "fchips phase-chips", role: "group", "aria-label": `${SITE_KIND_WORD[kind]} stage` }, cols.map(([k, label]) =>
+        h("button", { type: "button", class: "fchip", "aria-pressed": picked === k ? "true" : "false", "data-key": `filter:${fkey}|${k}`,
+          onclick: () => { S.filter[fkey] = k; render(); } }, label, h("span", { class: "fchip-n" }, String(mine.filter((s) => siteColumn(s) === k).length)))));
+      const board = h("div", { class: `phase-board review-board review-board-${kind}` }, cols.map(([k, label]) => {
+        const col = mine.filter((s) => siteColumn(s) === k);
+        return h("div", { class: `phase-col${picked === k ? " is-picked" : ""}${col.length ? "" : " is-empty"}`, role: "group", "aria-label": `${label}, ${plural(col.length, "site")}` },
+          h("h4", { class: "phase-head" }, h("span", { class: "phase-name" }, label), h("span", { class: "phase-n" }, String(col.length))),
+          col.length ? null : h("div", { class: "phase-sub text-secondary" }, "No sites here"),
+          col.map(siteCard));
+      }));
+      out.push(h("div", { class: "band" }, h("h3", { class: "band-head" }, `${kind === "spec" ? "Specifications" : "Code reviews"}, ${plural(mine.length, "site")}`), chips, board));
+    }
+    return out;
+  }
+
+  const VIEW_FN = { board: viewBoard, inbox: viewInbox, focus: viewFocus, reviews: viewReviews, crs: viewCrs, deploys: viewDeploys, spend: viewSpend, team: viewTeam, nudges: viewNudges, update: viewUpdate, connections: viewConnections, activity: viewActivity, phone: viewPhone };
   function selectPage(k) {
     const next = pageOf(k);
     const menu = $("side-menu");
@@ -2490,6 +2593,7 @@
     if (k === "board") { const n = storeLanes().length; return n ? [String(n), "lanes"] : null; }
     if (k === "inbox") { const n = laneCounts().need; return n ? [String(n), "need you", true] : null; }
     if (k === "focus") { const n = laneCounts().need; return n ? [String(n), "need you"] : null; }
+    if (k === "reviews") { const n = reviewSites().filter(siteWaitsOnYou).length; return n ? [String(n), "waiting on you"] : null; }
     if (k === "update") return obj(S.data?.update) && str(S.data.update.text) ? ["ready", ""] : null;
     if (k === "phone") { const p = obj(S.data?.footer?.phone); return [p && p.on ? "on" : "off", ""]; }
     if (!repo || repo === "all" || !fileOf(repo)) return null;
