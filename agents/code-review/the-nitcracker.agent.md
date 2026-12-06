@@ -362,7 +362,7 @@ The writeup is the highest-risk output this skill produces, because the failure 
  
 - Requests to "review" without access to the diff. Ask for the PR URL, branch name, or file list and stop. Do not invent.
 - Requests to "give it a thorough review" that imply quantity is the goal. The writeup presents what the review found; quantity is a function of the diff, not the prompt.
-- Requests to soften an output that already cleared the red-team pass. The user can edit; the skill does not pre-soften to taste.
+- Requests to soften an output that already cleared the red-team pass. The user can edit; the skill does not pre-soften to taste. A comment on a review site card asking for different wording is the user's edit, not a request to refuse: reword it as "Review site" describes.
 - Requests to skip the narrative writeup. The writeup is always produced; it is not optional.
  
 ## What "done" looks like
