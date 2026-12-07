@@ -441,8 +441,11 @@ grants no product or approval writes and promises no measured savings.
    - Never merge, approve or enable auto-merge.
 
    Recheck about every 5 minutes, and at once when Foreman or the user
-   messages you, without blocking. Report that you are holding (in a run
-   Foreman launched, the lane stays at `PR open`) and end your turn. A session
+   messages you, without blocking. Report that you are holding with kind
+   `phase` and phase `PR open`, putting the pull request's state in `doing`,
+   and end your turn. Holding is not a recovery: report `recovery` only for a
+   step that failed and is being retried, and report `PR open` again as soon
+   as a repair round's push is done. A session
    automation on this session wakes you about every 5 minutes (for example
    `save_session_automation` with interval `minutes` and `every_minutes: 5`);
    a session holds only one, so it replaces any earlier wake. Each wake makes
