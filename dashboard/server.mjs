@@ -1,24 +1,24 @@
 #!/usr/bin/env node
-// Foreman dashboard server: shows ~/.promptlings/foreman/status/*.json on one local page, joined with
+// Foreman dashboard server: shows ~/.cohortex/foreman/status/*.json on one local page, joined with
 // what its collector (collector.mjs) reads from the code host, tracker and deploys the profile names, and
 // with what lanes report through the lane tools (lane-tools.mjs) into the event and decision store (store.mjs).
 // Node built-ins only. Listens on 127.0.0.1. The collector reads only while a page is open: it runs the gh,
 // az and git CLIs for credentials and remotes, calls those platforms' read APIs, and reads lane sessions
 // under ~/.copilot/session-state and ~/.claude/projects. It never writes to any platform. Its writes are
 // dashboard.json, the viewer heartbeat that tells Foreman a page is open, the read cache under
-// ~/.promptlings/foreman/cache, which holds no credentials, and foreman.db, the store of lane events and decisions.
+// ~/.cohortex/foreman/cache, which holds no credentials, and foreman.db, the store of lane events and decisions.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync, mkdirSync, chmodSync, readdirSync, statSync, writeFileSync, renameSync, unlinkSync, appendFileSync, existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
+import { foremanBase } from "./paths.mjs";
 import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 import { createSpend } from "./cost.mjs";
 
-const SERVICE = "promptlings-foreman-dashboard";
+const SERVICE = "cohortex-foreman-dashboard";
 const SCHEMA = 2;
 const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
@@ -29,7 +29,7 @@ const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
-const base = join(homedir(), ".promptlings", "foreman");
+const base = foremanBase();
 const statusDir = join(base, "status");
 const cacheDir = join(base, "cache");
 const profileDir = join(base, "profiles");

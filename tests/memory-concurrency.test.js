@@ -7,7 +7,7 @@ import test from "node:test";
 import { deps, installMemoryRuntime } from "../lib/memory.js";
 import { pins } from "../lib/pins.js";
 
-const artifactRoot = process.env.PROMPTLINGS_MEMORY_ACCEPTANCE_DIR;
+const artifactRoot = process.env.COHORTEX_MEMORY_ACCEPTANCE_DIR;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function memoryClient(port) {
   const url = `http://127.0.0.1:${port}/mcp`;
@@ -28,7 +28,7 @@ export async function memoryClient(port) {
     if (!response.ok || result?.error) throw new Error(`MCP ${response.status}: ${JSON.stringify(result || text)}`);
     return result?.result;
   }
-  const initialized = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "promptlings-concurrency", version: "1" } });
+  const initialized = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "cohortex-concurrency", version: "1" } });
   headers["MCP-Protocol-Version"] = initialized.protocolVersion;
   await rpc("notifications/initialized", {}, true);
   return {
@@ -132,11 +132,11 @@ test("real installed SQLite concurrency and materialization worker measurements"
   const configPath = join(homedir(), ".basic-memory", "config.json");
   const original = JSON.parse(readFileSync(configPath, "utf8"));
   assert.equal(original.database_backend, "sqlite");
-  const workers = process.env.PROMPTLINGS_MEMORY_ACCEPTANCE_WORKERS ?
-    process.env.PROMPTLINGS_MEMORY_ACCEPTANCE_WORKERS.split(",").map(Number) : [1, 2, 4];
+  const workers = process.env.COHORTEX_MEMORY_ACCEPTANCE_WORKERS ?
+    process.env.COHORTEX_MEMORY_ACCEPTANCE_WORKERS.split(",").map(Number) : [1, 2, 4];
   assert.ok(workers.length && workers.every((count) => [1, 2, 4].includes(count)), "Worker selector must contain 1, 2 or 4.");
   const report = { date: new Date().toISOString(), version: pins.memory, proxyVersion: pins.memoryProxy, runs: [] };
-  const projectName = `promptlings-concurrency-${randomUUID()}`;
+  const projectName = `cohortex-concurrency-${randomUUID()}`;
   report.projectName = projectName;
   let projectId;
   let client;

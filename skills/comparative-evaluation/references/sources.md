@@ -35,7 +35,7 @@ install anything. Verify current capabilities and local adapters before use.
   studies self-recognition and self-preference. Different judges can help
   assess sensitivity, but diversity alone does not establish unbiased grading.
 
-This is original Promptlings instruction text informed by these sources.
+This is original Cohortex instruction text informed by these sources.
 No upstream agent prompts, runner implementation or benchmark dataset is
 vendored. Findings from one task set, model or execution profile do not
 establish general superiority.

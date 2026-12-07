@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Foreman on your phone</title>
+<title>Cohortex on your phone</title>
 <style nonce="{{nonce}}">
 :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #1d2125; --muted: #5e6670; --line: #d8dde3; --accent: #1f6feb; --warn: #9a6700; --warn-bg: #fff4d6; --bad: #b42318; --ok: #1a7f37; }
 @media (prefers-color-scheme: dark) { :root { --bg: #111418; --card: #1b2026; --text: #e6e9ed; --muted: #9aa4ae; --line: #2e353d; --accent: #4c8dff; --warn: #f2c14e; --warn-bg: #3a2f10; --bad: #ff7b72; --ok: #56d364; } }
@@ -48,7 +48,7 @@ dl.spend dd { margin: 0; }
 <body>
 <header>
   <button class="menu-btn" id="menu" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">Menu<span class="count" id="menu-count" hidden></span></button>
-  <h1 id="title">Foreman</h1>
+  <h1 id="title">Cohortex</h1>
   <span class="from" id="from">From your phone</span>
 </header>
 <div class="scrim" id="scrim" hidden></div>
@@ -400,7 +400,7 @@ dl.spend dd { margin: 0; }
     if (ended || !state) return;
     sidebar();
     const titles = { inbox: "Inbox", board: "Board", spend: "Spend", lane: "Lane" };
-    $("title").textContent = titles[current.name] || "Foreman";
+    $("title").textContent = titles[current.name] || "Cohortex";
     const ticket = ++rendering;
     const nodes = current.name === "lane" ? await laneView(current.lane)
       : current.name === "board" ? boardView() : current.name === "spend" ? spendView() : inboxView();

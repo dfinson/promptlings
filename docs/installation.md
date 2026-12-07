@@ -2,16 +2,16 @@
 
 ## Choose what to install
 
-Run `npx promptlings` as shown in the [README](../README.md#install). Node.js
+Run `npx cohortex` as shown in the [README](../README.md#install). Node.js
 22.20 or later is the only prerequisite. The default installation includes all
-ten agents, bundled Promptlings skills, and the supporting toolchain.
+ten agents, bundled Cohortex skills, and the supporting toolchain.
 
 | Command | Effect |
 | --- | --- |
-| `npx promptlings` | Same as `install`: tools, then agents and skills, then Basic Memory |
-| `npx promptlings publish` | Agents and bundled skills only. Needs nothing beyond Node.js |
-| `npx promptlings memory` | Basic Memory, its skills, MCP registration, and login startup |
-| `npx promptlings tools` | System packages, applications, and external skills |
+| `npx cohortex` | Same as `install`: tools, then agents and skills, then Basic Memory |
+| `npx cohortex publish` | Agents and bundled skills only. Needs nothing beyond Node.js |
+| `npx cohortex memory` | Basic Memory, its skills, MCP registration, and login startup |
+| `npx cohortex tools` | System packages, applications, and external skills |
 
 Agent selection and component selection are separate: `--review` selects three
 agents but `install` still installs the default tools.
@@ -84,7 +84,7 @@ read failures up to 30 times, ten seconds apart. Each metadata fetch has a
 Rerun failed jobs after a verification failure without publishing again.
 Verification reads back `latest`, downloads the exact package from npm, checks
 its archive hashes, and retains the tarball plus registry/package metadata in
-a `promptlings-release-<RUN_ID>` workflow artifact for 14 days. That downloaded
+a `cohortex-release-<RUN_ID>` workflow artifact for 14 days. That downloaded
 tarball supports local installation when direct npm access is unavailable.
 Dependencies still use the configured registry.
 
@@ -117,7 +117,7 @@ execution is restricted.
 | Technical Demo | Pinned upstream motion-art-direction and animation-principles skills (HyperFrames skills come from the HyperFrames row) and Markdown production/writing/capture guidance. A reusable user-local runtime for the opt-in Remotion route includes Remotion 4.0.539 (CLI, Player, bundler, renderer and media), React, TypeScript and matching Chrome Headless Shell |
 | Demo capture | VS Code when missing, pinned Demo Time extension and skills, vscode-playwright skill, document-rendering tools, and diff2html CLI |
 | CodeBurn | When Foreman and its dashboard are selected: pinned global npm application that the dashboard's Spend view reads for token cost |
-| Interactive Presentation | When the agent is selected: Playwright CLI with its browser and skill, the frontend-design and HyperFrames skills, and the pinned experience toolkit (esbuild, Shiki, Magic Move, Flubber, Rough.js, D3, dagre, Lucide, Tabler Icons, Fontsource fonts and axe-core) as global npm packages. These install regardless of opt-outs. Under `npx promptlings publish`, the default selection leaves the agent out, and naming it with `--agents` fails |
+| Interactive Presentation | When the agent is selected: Playwright CLI with its browser and skill, the frontend-design and HyperFrames skills, and the pinned experience toolkit (esbuild, Shiki, Magic Move, Flubber, Rough.js, D3, dagre, Lucide, Tabler Icons, Fontsource fonts and axe-core) as global npm packages. These install regardless of opt-outs. Under `npx cohortex publish`, the default selection leaves the agent out, and naming it with `--agents` fails |
 
 Document rendering uses Microsoft Word or LibreOffice. LibreOffice is installed
 only when neither is found. On Windows, its program directory is added to the
@@ -145,7 +145,7 @@ pinned package dependencies.
 | `--no-playwright` | Skip Playwright CLI, its browser, and skill. Linux Chrome is still required by HyperFrames |
 | `--no-hyperframes` | Skip HyperFrames, media binaries, and skills |
 | `--no-demo` | Skip VS Code, Demo Time, vscode-playwright, motion-art-direction, animation-principles, the Remotion runtime and Headless Shell, LibreOffice, Poppler, and diff2html |
-| `--no-skills` | Skip external published skills, not bundled Promptlings skills |
+| `--no-skills` | Skip external published skills, not bundled Cohortex skills |
 | `--no-readside` | Skip the global memory read-side rule |
 | `--no-dashboard` | Skip Foreman's dashboard, its lane tools MCP server, and its settings file |
 | `--no-codeburn` | Skip CodeBurn. The dashboard's Spend view then shows how to install it |
@@ -178,7 +178,7 @@ the upstream toolchain is already installed. No upstream skill checkout is bundl
 this package.
 
 With demo tools enabled, installation also prepares the opt-in Remotion runtime at
-`~/.promptlings/runtimes/remotion-4.0.539` under the user's home directory on every
+`~/.cohortex/runtimes/remotion-4.0.539` under the user's home directory on every
 OS. Exact package pins live in [`lib/pins.js`](../lib/pins.js).
 Matching packages and the browser cache are reused on subsequent installs.
 Remotion's own CLI prepares Headless Shell with `browser ensure`. `--no-demo`
@@ -223,7 +223,7 @@ Existing managed-toolchain failure procedures still apply.
 
 Experiment Director and its `ab-testing` routing and `comparative-evaluation`
 method skills are discovered through the same publication path. To select only
-that agent, use `npx promptlings publish --agents experiment-director --no-readside`.
+that agent, use `npx cohortex publish --agents experiment-director --no-readside`.
 This publishes instructions, including the method's protocol template and
 research references, plus `reasoning-first-writing` for proposals and results
 explanations by the director and caller.
@@ -263,22 +263,22 @@ worktrees and events. The dashboard server owns the state updates: while the
 page is open, its collector reads GitHub change requests, merges and
 deployments, and Azure DevOps or GitHub Issues work items, through the `gh` and
 `az` sign-ins you already have, each on its own interval, and caches the
-results under `~/.promptlings/foreman/cache/`. It joins them with the lanes
+results under `~/.cohortex/foreman/cache/`. It joins them with the lanes
 recorded from lane tools reports, the status file Foreman keeps and each lane's
 session history.
 Foreman only sets up the connections: it detects the code host from the git
 remote, imports an existing Team PRs dashboard configuration when one is
 present, writes a profile per repository under
-`~/.promptlings/foreman/profiles/`, checks each sign-in and repairs a failed
+`~/.cohortex/foreman/profiles/`, checks each sign-in and repairs a failed
 one when you choose Set up connections on the page. The profile holds no
 credentials. For a code host or tracker the server does not read, Foreman
 reads it with the tool your session has connected and writes the records into
 the status file. Foreman's poll also observes each changed lane: what changed,
 the evidence for it, and, when the profile names a preview command, a loopback
-preview with screenshots under `~/.promptlings/foreman/screenshots/`.
+preview with screenshots under `~/.cohortex/foreman/screenshots/`.
 The installer copies:
 
-- The page and its server to `~/.promptlings/foreman-dashboard/`, with the
+- The page and its server to `~/.cohortex/foreman-dashboard/`, with the
   installed version in `version.json`. The page uses [Tabler](https://tabler.io)
   1.7.5 (MIT), shipped prebuilt with its licence, so it needs no package
   installation or network connection. The server, its collector and the
@@ -293,8 +293,8 @@ The installer copies:
   lane state and wait for the page's requests. Each wait returns within 40
   seconds, below the harnesses' default tool time limits, and the caller waits
   again. It talks only to the dashboard on this PC and keeps reports on disk
-  under `~/.promptlings/foreman/spool/` while the dashboard is down.
-- `~/.promptlings/foreman/settings.json` with `{"pollMinutes": 5}`, only when
+  under `~/.cohortex/foreman/spool/` while the dashboard is down.
+- `~/.cohortex/foreman/settings.json` with `{"pollMinutes": 5}`, only when
   that file does not exist. `pollMinutes` (1 to 120) sets how often Foreman
   refreshes the status file while lanes are active or the page is open. The
   server reads the sources it covers on its own schedule while the page is
@@ -312,12 +312,12 @@ never sent.
 Foreman starts the server at the end of its briefing when nothing answers at
 its recorded address (`http://127.0.0.1:4747` by default) and reports the
 page's address. That address carries a key the server creates each time it
-starts and records only in `~/.promptlings/foreman/dashboard.json`. The server
-keeps `~/.promptlings/foreman/` readable only by you, so other users on the
+starts and records only in `~/.cohortex/foreman/dashboard.json`. The server
+keeps `~/.cohortex/foreman/` readable only by you, so other users on the
 machine cannot read the page or send requests through it. Open the address
 once and the browser remembers the key until the server restarts; after a
 restart, open the address from Foreman's next briefing. `--no-dashboard` leaves
-existing copies in place; delete `~/.promptlings/foreman-dashboard/` and the
+existing copies in place; delete `~/.cohortex/foreman-dashboard/` and the
 `foreman-lane-tools` entry in each harness's MCP settings to remove them.
 
 Opt-outs skip installation. They do not uninstall tools, stop existing services,
@@ -326,29 +326,63 @@ successful package installations remain available for retry.
 
 ### Install from source
 
-`npx promptlings` resolves through your configured npm registry, including
+`npx cohortex` resolves through your configured npm registry, including
 corporate mirrors of the public registry. When the package is not yet available
 there, run it directly from GitHub. Both source routes need Git, and behind a
 proxy both Git (`http.proxy`) and npm (`proxy`, `https-proxy`) must be set:
 
 ```bash
-npx github:dfinson/promptlings
+npx github:dfinson/cohortex
 ```
 
 Or from a clone, which also works for local changes:
 
 ```bash
-git clone https://github.com/dfinson/promptlings
-cd promptlings
+git clone https://github.com/dfinson/cohortex
+cd cohortex
 npm install
-node bin/promptlings.js
+node bin/cohortex.js
 ```
 
-The published package ships `npm-shrinkwrap.json`, so `npx promptlings` installs
+The published package ships `npm-shrinkwrap.json`, so `npx cohortex` installs
 the exact dependency versions that CI tested. A source install uses the same
 lockfile through `npm install`.
 
 Both forms take the same commands and options.
+
+### Upgrading from Promptlings
+
+Cohortex was published as `promptlings` up to 0.1.0-alpha.14. The package still
+installs a `promptlings` command that runs the Cohortex installer. Running
+`npx cohortex` over an earlier install retires what it left behind:
+
+- `publish` removes rule files and `promptlings-memory-capture` skill copies
+  that carry a Promptlings managed name and marker. It also stops the running
+  Promptlings dashboard after its `/health` endpoint confirms the recorded
+  instance.
+- The first Foreman publish copies `~/.promptlings/foreman` to
+  `~/.cohortex/foreman` when the new folder does not exist yet.
+- `memory` stops and unregisters the Promptlings login service (Windows
+  scheduled task, launchd agent or systemd unit). After the service releases
+  its lock, it copies the write journal to `~/.cohortex/memory` so accepted
+  writes that were not delivered yet are kept.
+
+`~/.promptlings` stays in place as a backup. Delete it after the new install
+works. Restart running agent sessions and Foreman lanes so they load the
+renamed rules, skills and dashboard.
+
+If the old dashboard does not exit within five seconds of being stopped, the
+installer stops before copying its state. Close it and rerun the installer.
+
+The installer does not touch Claude Code plugins. If you added the code review
+plugin from the old `promptlings` marketplace, replace it in Claude Code:
+
+```text
+/plugin uninstall promptlings-code-review@promptlings
+/plugin marketplace remove promptlings
+/plugin marketplace add dfinson/cohortex
+/plugin install cohortex-code-review@cohortex
+```
 
 ## Where files go
 
@@ -375,10 +409,10 @@ its title or description by any route, including one-paragraph patches, and to
 reload it after context compaction. Hosts can list a skill by name only or drop
 its full text after compaction, so a skill trigger alone does not reliably
 activate it. **This applies to future sessions across repositories.** The rule
-lives in a dedicated `promptlings-pr-description-writing` file per supported
+lives in a dedicated `cohortex-pr-description-writing` file per supported
 harness, such as
-`~/.copilot/instructions/promptlings-pr-description-writing.instructions.md` or
-`~/.claude/rules/promptlings-pr-description-writing.md`, and each publish
+`~/.copilot/instructions/cohortex-pr-description-writing.instructions.md` or
+`~/.claude/rules/cohortex-pr-description-writing.md`, and each publish
 rewrites it. Copilot's copy uses `applyTo: '**/*'`, which Copilot treats as
 always on. Claude Code's copy has no `paths` frontmatter, because Claude Code
 loads a path-scoped rule only after reading a matching file, and a PR edit can
@@ -399,8 +433,8 @@ for a security review. Risky or consequential work goes to Sparring Partner too.
 A delegating coordinator must
 launch the reviewer as the `sparring-partner` agent rather than restating a
 review checklist in its kickoff. It lives in
-`~/.copilot/instructions/promptlings-code-review-routing.instructions.md`,
-`~/.claude/rules/promptlings-code-review-routing.md` and the matching file for
+`~/.copilot/instructions/cohortex-code-review-routing.instructions.md`,
+`~/.claude/rules/cohortex-code-review-routing.md` and the matching file for
 other supported harnesses, with the same always-on Copilot scope and unscoped
 Claude Code copy as the PR description rule. Its source is
 [`rules/code-review-routing.md`](../rules/code-review-routing.md).
@@ -408,7 +442,7 @@ Claude Code copy as the PR description rule. Its source is
 ## Basic Memory setup
 
 Basic Memory 0.24.1 uses its unchanged SQLite backend on `127.0.0.1:8000`.
-All MCP clients register the Promptlings-managed `basic-memory` server at
+All MCP clients register the Cohortex-managed `basic-memory` server at
 `http://127.0.0.1:8001/mcp`, the shared queue proxy, rather than the backend
 port. The installer does not register the backend port directly with supported
 client harnesses. The backend remains the proxy's upstream dependency.
@@ -416,7 +450,7 @@ FastMCP 4.1.3 owns protocol forwarding, tool
 discovery, typed results, sessions and HTTP/SSE transport. It is explicitly
 pinned in Basic Memory's existing uv environment, without patching Basic Memory.
 The installer copies `memory-proxy.py` and the Node service supervisor to
-`~/.promptlings/memory/`, outside disposable npm download paths. The existing
+`~/.cohortex/memory/`, outside disposable npm download paths. The existing
 service starts the supervisor, which owns one FastMCP gateway child and one
 Basic Memory child. The gateway binds before the backend starts. Readiness
 requires discovering the backend's tools through the gateway, not merely
@@ -436,7 +470,7 @@ initialization response before reporting success.
 
 ### Agent access and write serialization
 
-Agents and skills must use only the Promptlings-managed `basic-memory` MCP
+Agents and skills must use only the Cohortex-managed `basic-memory` MCP
 registration, which routes through the shared queue proxy. Do not select another
 Basic Memory MCP registration or connect directly to the backend. Running
 `basic-memory` or `bm`, starting another MCP server, opening `memory.db`, or
@@ -569,7 +603,7 @@ This preserves FIFO dependencies without guessing canonical identities.
 Client disconnection does not cancel accepted queued or active work.
 
 The gateway uses a separate SQLite write journal at
-`~/.promptlings/memory/write-queue.sqlite3`, not Basic Memory's database.
+`~/.cohortex/memory/write-queue.sqlite3`, not Basic Memory's database.
 SQLite WAL mode and `synchronous=FULL` durably record admission, dispatch and
 the complete decoded result. An OS-held lock prevents two gateway processes
 from owning the same journal. The managed installer preserves this file
@@ -713,7 +747,7 @@ To repeat acceptance against the shared installed server, pause other memory
 writers and use an external artifact directory:
 
 ```powershell
-$env:PROMPTLINGS_MEMORY_ACCEPTANCE_DIR = 'C:\agent-artifacts\<session-id>'
+$env:COHORTEX_MEMORY_ACCEPTANCE_DIR = 'C:\agent-artifacts\<session-id>'
 node --test tests\memory-concurrency.test.js
 ```
 
@@ -721,7 +755,7 @@ This opt-in test restarts the shared service, tries workers 1, 2 and 4, removes
 its throwaway project and restores the installer-selected worker count.
 It does not open SQLite or operate on note files directly.
 For a transport-only regression with the existing worker choice, set
-`PROMPTLINGS_MEMORY_ACCEPTANCE_WORKERS=2`. It still compares ten concurrent
+`COHORTEX_MEMORY_ACCEPTANCE_WORKERS=2`. It still compares ten concurrent
 direct writes/edits at four workers against ten gateway writes/edits at two
 workers. Reports include the FastMCP pin so historical Node-proxy measurements
 remain distinguishable.
@@ -808,8 +842,8 @@ Run it only with explicit authorization, pause other memory writers and select a
 already installed, isolated Python containing the pinned FastMCP dependency:
 
 ```powershell
-$env:PROMPTLINGS_MEMORY_CRASH_DIR = 'C:\agent-artifacts\<session-id>\crash'
-$env:PROMPTLINGS_MEMORY_PYTHON = 'C:\path\to\isolated\Scripts\python.exe'
+$env:COHORTEX_MEMORY_CRASH_DIR = 'C:\agent-artifacts\<session-id>\crash'
+$env:COHORTEX_MEMORY_PYTHON = 'C:\path\to\isolated\Scripts\python.exe'
 node --test tests\memory-crash.test.js
 ```
 
@@ -898,19 +932,19 @@ appends timestamped startup and exit records, retry decisions, stdout, and stder
 final exit record. Inspect the task's Last Run Result for that case.
 
 Once a release includes this repair, run
-`npx promptlings@latest memory --no-skills --yes` to apply it to an existing
+`npx cohortex@latest memory --no-skills --yes` to apply it to an existing
 installation. From a source checkout with dependencies installed, use
-`node .\bin\promptlings.js memory --no-skills --yes` on Windows.
+`node .\bin\cohortex.js memory --no-skills --yes` on Windows.
 Include your usual `--memory-port` and `--memory-proxy-port` if different. Both use the same stop, install,
 replace-task, start, and MCP readiness sequence. The stop step captures the
 managed environment's process trees before stopping the task, then terminates
 those captured processes without opening command windows. It replaces the fixed
-`Promptlings Basic Memory` task rather than adding a second task and leaves
+`Cohortex Basic Memory` task rather than adding a second task and leaves
 project data intact. Updating the package or repository alone does not update
 the registered task. No separate updater is required.
 
 For recovery, start the existing task with
-`Start-ScheduledTask -TaskName 'Promptlings Basic Memory'` instead of launching
+`Start-ScheduledTask -TaskName 'Cohortex Basic Memory'` instead of launching
 a detached server. Check server health with a fresh MCP initialization request.
 If that succeeds while an assistant retains an initialization error, reconnect
 that client. Multiple MCP registrations pointing at the endpoint do not by
@@ -920,7 +954,7 @@ themselves establish a server failure or require removal.
 
 The focused Windows wrapper test requires `pythonw.exe` rather than silently
 skipping. CI supplies Python 3.12. To exercise the installed Basic Memory
-environment locally, set `PROMPTLINGS_TEST_PYTHONW` to its
+environment locally, set `COHORTEX_TEST_PYTHONW` to its
 `Scripts\pythonw.exe` and run:
 
 ```powershell
@@ -928,7 +962,7 @@ node --test --test-name-pattern='Windows|memory installs' tests\installer.test.j
 ```
 
 For real scheduled-task acceptance, also set
-`PROMPTLINGS_MEMORY_ACCEPTANCE_DIR` to an absolute disposable artifact directory
+`COHORTEX_MEMORY_ACCEPTANCE_DIR` to an absolute disposable artifact directory
 outside the repository, then run:
 
 ```powershell
@@ -960,9 +994,9 @@ read-side rule that tells future sessions to retrieve relevant context and save
 decisions and outcomes. **This applies to future sessions across repositories.**
 Use `--no-readside` to omit it, including with the `publish` command.
 
-The rule lives in a dedicated `promptlings-memory` file per supported harness,
-such as `~/.copilot/instructions/promptlings-memory.instructions.md` or
-`~/.claude/rules/promptlings-memory.md`. A memory reinstall refreshes existing
+The rule lives in a dedicated `cohortex-memory` file per supported harness,
+such as `~/.copilot/instructions/cohortex-memory.instructions.md` or
+`~/.claude/rules/cohortex-memory.md`. A memory reinstall refreshes existing
 managed blocks, including legacy blocks in `copilot-instructions.md` and
 `CLAUDE.md`, preserving text outside their markers. Unmanaged instructions
 are not rewritten.
@@ -1005,7 +1039,7 @@ SQLite remains the default. To provision a separate Postgres backend, first
 install and start Docker, then run:
 
 ```sh
-npx promptlings memory --memory-backend postgres --yes
+npx cohortex memory --memory-backend postgres --yes
 ```
 
 The installer uses the `pgvector/pgvector:pg17` image tag, a persistent named
@@ -1061,7 +1095,7 @@ resources, and repeats the full rebuild. Switching an existing dedicated
 container to another port is not automated.
 
 Installer-owned CLI use is limited to setup and maintenance. Agents must
-continue using the Promptlings-managed Basic Memory MCP proxy, never the CLI.
+continue using the Cohortex-managed Basic Memory MCP proxy, never the CLI.
 
 ## Manual installation
 
@@ -1097,11 +1131,11 @@ end-to-end evaluation behavior.
 The plugin contains only the two review agents:
 
 ```text
-/plugin marketplace add dfinson/promptlings
-/plugin install promptlings-code-review
+/plugin marketplace add dfinson/cohortex
+/plugin install cohortex-code-review
 ```
 
-Use `npx promptlings` or manual installation for the other agents and
+Use `npx cohortex` or manual installation for the other agents and
 skills, including Sparring Partner, which supplies the-nitcracker's findings, forks and
-bets. See the [plugin guide](../plugins/promptlings-code-review/README.md)
+bets. See the [plugin guide](../plugins/cohortex-code-review/README.md)
 for scoped agent names and runtime behavior.

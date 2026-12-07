@@ -14,9 +14,9 @@ import { adaptMemorySkill, installMemorySkillContracts } from "../lib/memory-ski
 import { capture, packageBin, quoteForCmd, runBuffered, which } from "../lib/run.js";
 import { launchAgentPlist, systemdUnit, windowsServerScript, windowsStopScript, windowsTaskName, windowsTaskScript, windowsTaskSettings } from "../lib/services.js";
 
-const cli = join(packageRoot, "bin", "promptlings.js");
+const cli = join(packageRoot, "bin", "cohortex.js");
 const temporary = (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "promptlings-test-"));
+  const directory = mkdtempSync(join(tmpdir(), "cohortex-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 };
@@ -30,7 +30,7 @@ const environment = (t, values) => {
   });
   Object.assign(process.env, values);
 };
-const promptlings = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+const cohortex = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
 
 test("Windows task keeps Normal priority and bounded failure recovery without an execution limit", { skip: process.platform !== "win32" }, () => {
   const script = `$ErrorActionPreference = 'Stop'; $settings = ${windowsTaskSettings}; ` +
@@ -81,7 +81,7 @@ test("Windows service resolves pythonw from the installed uv environment", { ski
       "--fastmcp-version", pins.memoryProxy.split("==")[1]]));
 });
 
-const pythonw = process.env.PROMPTLINGS_TEST_PYTHONW || which("pythonw");
+const pythonw = process.env.COHORTEX_TEST_PYTHONW || which("pythonw");
 
 test("memory configuration follows explicit and XDG directories and preserves project settings", (t) => {
   const home = temporary(t);
@@ -149,7 +149,7 @@ test("Postgres options are explicit, scoped to memory and never use 5432 or serv
     ["--memory-backend", "sqlite", "--memory-postgres-port", "6543"],
     ...["5432", "8000", "8001", "0", "65536"].map((port) => ["--memory-backend", "postgres", "--memory-postgres-port", port]),
   ]) assert.throws(() => parseArgs(args, all), /backend|port|require/);
-  const result = promptlings("memory", "--memory-backend", "postgres", "--dry-run");
+  const result = cohortex("memory", "--memory-backend", "postgres", "--dry-run");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Dedicated pgvector Postgres container: loopback port=5433/);
   assert.doesNotMatch(result.stdout, /postgresql\+asyncpg:|POSTGRES_PASSWORD=/);
@@ -285,7 +285,7 @@ test("memory skill adaptation reads external publisher state and preserves local
 test("Windows command helpers suppress child consoles at process creation", {
   skip: process.platform !== "win32",
 }, async () => {
-  assert.ok(pythonw, "Windows tests require pythonw on PATH or PROMPTLINGS_TEST_PYTHONW.");
+  assert.ok(pythonw, "Windows tests require pythonw on PATH or COHORTEX_TEST_PYTHONW.");
   const python = join(dirname(pythonw), "python.exe");
   const args = ["-c", "import ctypes;print(ctypes.windll.kernel32.GetConsoleWindow())"];
   assert.equal(capture(python, args, { quiet: true }), "0");
@@ -297,7 +297,7 @@ test("Windows command helpers suppress child consoles at process creation", {
 test("Windows server wrapper retries failures within its bound and never allocates a console", {
   skip: process.platform !== "win32",
 }, (t) => {
-  assert.ok(pythonw, "Windows tests require pythonw on PATH or PROMPTLINGS_TEST_PYTHONW.");
+  assert.ok(pythonw, "Windows tests require pythonw on PATH or COHORTEX_TEST_PYTHONW.");
   for (const [failures, attempts, code, missing] of [[0, 1, 0, false], [1, 2, 0, false], [9, 4, 37, false], [9, 4, 1, true]]) {
     const directory = temporary(t);
     const metadata = join(directory, "basic_memory-0.0.dist-info");
@@ -347,7 +347,7 @@ time.sleep = delay
 
 test("macOS launch agent runs the HTTP server interactively", (t) => {
   const plist = launchAgentPlist("/Users/me/memory bin/basic-memory", 8123, "/Users/me");
-  assert.match(plist, /<key>Label<\/key><string>com\.promptlings\.basic-memory<\/string>/);
+  assert.match(plist, /<key>Label<\/key><string>com\.cohortex\.basic-memory<\/string>/);
   assert.match(plist, /<key>ProcessType<\/key><string>Interactive<\/string>/);
   assert.match(plist, /<array><string>\/Users\/me\/memory bin\/basic-memory<\/string><string>mcp<\/string><string>--transport<\/string><string>streamable-http<\/string><string>--host<\/string><string>127\.0\.0\.1<\/string><string>--port<\/string><string>8123<\/string><\/array>/);
   assert.match(plist, /<key>KeepAlive<\/key><dict><key>SuccessfulExit<\/key><false\/><\/dict>/);
@@ -373,7 +373,7 @@ test("Linux user service keeps normal scheduling", (t) => {
     mkdirSync(join(directory, "memory bin"));
     writeFileSync(executable, "#!/bin/sh\nexit 0\n");
     chmodSync(executable, 0o755);
-    const path = join(directory, "promptlings-memory.service");
+    const path = join(directory, "cohortex-memory.service");
     writeFileSync(path, systemdUnit(executable, 8123));
     const result = spawnSync("systemd-analyze", ["--user", "verify", path], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -385,8 +385,8 @@ test("agents and skills are discovered from the package", () => {
   for (const name of [...reviewAgents, "memory-manager", "spec-master", "experiment-director"]) assert.ok(agents.has(name), name);
   const withMemory = skillFiles({ includeMemory: true });
   const withoutMemory = skillFiles({ includeMemory: false });
-  assert.ok(withMemory.includes("promptlings-memory-capture/SKILL.md"));
-  assert.ok(!withoutMemory.some((path) => path.startsWith("promptlings-memory-capture/")));
+  assert.ok(withMemory.includes("cohortex-memory-capture/SKILL.md"));
+  assert.ok(!withoutMemory.some((path) => path.startsWith("cohortex-memory-capture/")));
   assert.ok(withoutMemory.includes("spec-delivery/references/spec-template.md"));
   assert.ok(withoutMemory.includes("intent-alignment/SKILL.md"));
   for (const path of ["ab-testing/SKILL.md", "comparative-evaluation/SKILL.md", "reasoning-first-writing/SKILL.md",
@@ -400,7 +400,7 @@ test("frontmatter gains rulesync targets", () => {
   assert.equal(withTargets("---\r\nname: x\r\n---\r\nbody\r\n", "x"), '---\ntargets: ["*"]\nname: x\n---\nbody\n');
   assert.throws(() => withTargets("name: x", "x"), /No frontmatter/);
   assert.match(readSideRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- memory-manager-read-side-start -->/);
-  assert.match(prDescriptionRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- promptlings-pr-description-writing-start -->/);
+  assert.match(prDescriptionRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- cohortex-pr-description-writing-start -->/);
 });
 
 test("options select agents and phases", () => {
@@ -585,6 +585,7 @@ test("memory installs, starts, waits, then registers clients", async (t) => {
     which: (name) => (name === "basic-memory" ? "/bin/basic-memory" : `/bin/${name}`),
     run: (command) => log.push(`run ${command}`),
     stopPreviousServer: () => log.push("stop"),
+    migrateLegacyMemory: () => log.push("migrate"),
     uvToolInstall: (spec, extra) => {
       assert.equal(spec, pins.memory);
       assert.deepEqual(extra, [pins.memoryProxy]);
@@ -603,11 +604,11 @@ test("memory installs, starts, waits, then registers clients", async (t) => {
     retargetMemoryAliases: () => log.push("aliases"),
   });
   await installMemory({ skills: false, startup: true, memoryPort: 8123 }, {});
-  assert.deepEqual(log, ["stop", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["stop", "migrate", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
 
   log.length = 0;
   await installMemory({ skills: false, startup: true, memoryPort: 8123 }, {});
-  assert.deepEqual(log, ["stop", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["stop", "migrate", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
 
   log.length = 0;
   deps.waitUntilReady = async () => { throw new Error("not ready"); };
@@ -642,13 +643,13 @@ test("memory installs, starts, waits, then registers clients", async (t) => {
     ["reindex", "--full", "--project", "legacy notes"],
     ["reindex", "--full", "--project", "mirrored"],
   ]);
-  assert.deepEqual(log, ["postgres", "stop", "configure", "install", "run basic-memory", "reindex", "reindex", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["postgres", "stop", "migrate", "configure", "install", "run basic-memory", "reindex", "reindex", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
   log.length = 0;
   reindexes.length = 0;
   projects = { remote: { mode: "cloud" } };
   await installMemory({ skills: false, startup: true, memoryPort: 8123, memoryBackend: "postgres" }, {});
   assert.deepEqual(reindexes, [["reindex", "--full"]]);
-  assert.deepEqual(log, ["postgres", "stop", "configure", "install", "run basic-memory", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["postgres", "stop", "migrate", "configure", "install", "run basic-memory", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
   log.length = 0;
   reindexes.length = 0;
   projects = undefined;
@@ -720,15 +721,15 @@ test("which honors PATHEXT on Windows", { skip: process.platform !== "win32" }, 
 });
 
 test("CLI lists agents and prints a dry-run plan", () => {
-  const list = promptlings("--list");
+  const list = cohortex("--list");
   assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), [...discoverAgents().keys()].sort());
-  const plan = promptlings("publish", "--review", "--dry-run");
+  const plan = cohortex("publish", "--review", "--dry-run");
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /Agents: the-nitcracker, sparring-partner\r?\n/);
   assert.match(plan.stdout, /Dry run\. Nothing was downloaded or written\./);
   assert.doesNotMatch(plan.stdout, /Basic Memory:/);
-  const invalid = promptlings("--bogus");
+  const invalid = cohortex("--bogus");
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /^Installation incomplete: Unknown option: --bogus/);
 });
@@ -759,7 +760,7 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
     HERMES_HOME: "", KIMI_CODE_HOME: "", DEEPAGENTS_HOME: "" });
   publish({ agents: [...reviewAgents, "experiment-director"], memory: false, readside: true, dashboard: false }, home);
   assert.deepEqual(readdirSync(join(home, "rulesync", "rules")).sort(),
-    ["promptlings-code-review-routing.md", "promptlings-pr-description-writing.md"]);
+    ["cohortex-code-review-routing.md", "cohortex-pr-description-writing.md"]);
   assert.ok(existsSync(join(home, ".claude", "agents", "sparring-partner.md")));
   assert.ok(existsSync(join(home, ".claude", "agents", "the-nitcracker.md")));
   assert.ok(!existsSync(join(home, ".claude", "agents", "pr-walkthrough.md")));
@@ -779,11 +780,11 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
     instructionBody(join(packageRoot, "skills", "reasoning-first-writing", "SKILL.md")));
   assert.ok(existsSync(join(home, ".claude", "skills", "comparative-evaluation", "references", "protocol-template.md")));
   assert.ok(existsSync(join(home, ".claude", "skills", "comparative-evaluation", "references", "sources.md")));
-  assert.ok(!existsSync(join(home, ".claude", "skills", "promptlings-memory-capture")));
-  const claudeRule = join(home, ".claude", "rules", "promptlings-pr-description-writing.md");
+  assert.ok(!existsSync(join(home, ".claude", "skills", "cohortex-memory-capture")));
+  const claudeRule = join(home, ".claude", "rules", "cohortex-pr-description-writing.md");
   assert.ok(readFileSync(claudeRule, "utf8").startsWith(prRuleStart), "Claude Code rule must not be path-scoped");
   assert.equal(instructionBody(claudeRule), instructionBody(join(packageRoot, "rules", "pr-description-writing.md")));
-  const copilotRule = join(home, ".copilot", "instructions", "promptlings-pr-description-writing.instructions.md");
+  const copilotRule = join(home, ".copilot", "instructions", "cohortex-pr-description-writing.instructions.md");
   assert.match(readFileSync(copilotRule, "utf8").replace(/\r\n/g, "\n"), /^---\napplyTo: '\*\*\/\*'\n---\n/);
-  assert.ok(!existsSync(join(home, ".claude", "rules", "promptlings-memory.md")));
+  assert.ok(!existsSync(join(home, ".claude", "rules", "cohortex-memory.md")));
 });

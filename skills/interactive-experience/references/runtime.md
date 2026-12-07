@@ -1,6 +1,6 @@
 # Runtime contract
 
-The experience is a folder the presenter runs from their own machine with no internet. Write it as source files in the production workspace and assemble the folder with a project-local Node build script. The build script loads esbuild from the global install and resolves every bundled import there (see Bundling below), so the workspace installs nothing. The promptlings repository holds no runtime code.
+The experience is a folder the presenter runs from their own machine with no internet. Write it as source files in the production workspace and assemble the folder with a project-local Node build script. The build script loads esbuild from the global install and resolves every bundled import there (see Bundling below), so the workspace installs nothing. The cohortex repository holds no runtime code.
 
 ## Select only the required capabilities
 
@@ -130,7 +130,7 @@ Stepping backward through a simulation replays from the preset to tick N-1, whic
 
 ## Assets and toolkit
 
-The promptlings installer installs this toolkit globally with the agent, at these exact versions. Use nothing outside it.
+The cohortex installer installs this toolkit globally with the agent, at these exact versions. Use nothing outside it.
 
 | Job | Package | License |
 | --- | --- | --- |

@@ -27,7 +27,7 @@ export async function collect(record, task, ctx) {
 export async function scoreRun(ctx) {
   calls.scoreRun.push(ctx);
   const entries = [];
-  for (const arm of ['stock', 'promptlings']) {
+  for (const arm of ['stock', 'cohortex']) {
     for (const repeat of ['0', '1']) {
       for (const task of ['owner_repo_1-aaaaaaaa', 'owner_repo_2-bbbbbbbb']) {
         if (arm === 'stock' && repeat === '0' && task === 'owner_repo_2-bbbbbbbb') continue;

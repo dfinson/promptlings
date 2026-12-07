@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Feedback watcher for a Promptlings specification review store.
+// Feedback watcher for a Cohortex specification review store.
 // Waits on a recursive file-change watch plus a rescan every 5 seconds, prints every record not yet in
 // handled.json and exits. It has no time limit: it leaves only when records arrive or the review closes.
 // Only one watcher runs per store.

@@ -343,7 +343,7 @@ for the site and its feedback routes. Its browser client is plain DOM
 JavaScript and its server has no framework dependency, so it runs without
 Astro. Verify the installed version and its storage and auth adapter. Do not
 invent exports, assume browser-local storage is shared, or copy a task-specific
-server into Promptlings. Question answers and screen discussions may use
+server into Cohortex. Question answers and screen discussions may use
 purpose-built components that write to the same store.
 
 A verified local setup (starlight-annotations 0.5.1, Hugo 0.170 extended):

@@ -13,9 +13,9 @@ on, so a film rests on tested code rather than motion the agent invents.
 
 A shot a registry block covers still uses the block. A shot a listed library
 covers uses that library: hand-written animation code for it does not pass
-acceptance, even when it is original. Promptlings adds no
+acceptance, even when it is original. Cohortex adds no
 package for any entry: a film loads only the libraries it uses, pinned, in its
-own production workspace outside the Promptlings repository.
+own production workspace outside the Cohortex repository.
 
 ## Runtime adapters
 

@@ -796,7 +796,7 @@
     const e = S.view && S.view !== "all" ? entry(S.view) : null;
     const laneRepos = [...new Set(storeLanes().map((l) => str(l.repo)).filter(Boolean))];
     const scopeName = !S.view || S.view === "all" ? (entriesList.length <= 1 && laneRepos.length === 1 ? laneRepos[0] : entriesList.length === 1 && !laneRepos.length ? nameOf(entriesList[0]) : "All repositories") : e ? nameOf(e) : S.view;
-    if (S.locked || !S.data) { pre.textContent = ""; head.textContent = "Foreman"; }
+    if (S.locked || !S.data) { pre.textContent = ""; head.textContent = "Cohortex"; }
     else if (!entries().length && !storeLanes().length) { pre.textContent = ""; head.textContent = "No Foreman briefings yet"; }
     else if (e && e.status !== "ok" && !STORE_PAGES.has(S.page)) { pre.textContent = scopeName; head.textContent = e.status === "newer" ? "Needs a newer dashboard" : "Status file could not be read"; }
     else {
@@ -805,7 +805,7 @@
       head.textContent = `${decisions ? `${plural(decisions, "decision needs", "decisions need")} you` : "No decisions need you"} \u00b7 ${plural(moving, "lane", "lanes")} moving on their own`;
     }
     const total = S.data && !S.locked ? laneCounts().need : 0;
-    document.title = total ? `(${total}) Foreman` : "Foreman";
+    document.title = total ? `(${total}) Cohortex` : "Cohortex";
     setFavicon(total > 0);
 
     const fresh = $("freshness");
@@ -844,7 +844,7 @@
   function setFavicon(dot) {
     if (faviconDot === dot) return;
     faviconDot = dot;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#206bc4"/><text x="16" y="22" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">F</text>${dot ? '<circle cx="25" cy="7" r="6.5" fill="#d63939" stroke="#fff" stroke-width="2"/>' : ""}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="7" fill="#206bc4"/><text x="16" y="22" font-family="Arial,sans-serif" font-size="17" font-weight="700" fill="#fff" text-anchor="middle">C</text>${dot ? '<circle cx="25" cy="7" r="6.5" fill="#d63939" stroke="#fff" stroke-width="2"/>' : ""}</svg>`;
     let el = document.querySelector('link[rel="icon"]');
     if (!el) { el = document.createElement("link"); el.rel = "icon"; document.head.append(el); }
     el.type = "image/svg+xml";
@@ -901,7 +901,7 @@
     if (e && e.status === "error") {
       out.push(banner(true, `The status file for ${e.key} could not be read: ${str(e.error).replace(/\.?$/, ".")} Foreman rewrites it at its next briefing.`));
     } else if (e && e.status === "newer") {
-      out.push(banner(false, "This status file was written by a newer Foreman. Update Promptlings to read it."));
+      out.push(banner(false, "This status file was written by a newer Foreman. Update Cohortex to read it."));
     } else if (e && e.status === "ok") {
       const file = e.file;
       const stale = staleness(file);
@@ -1627,7 +1627,7 @@
           h("td", null, g.blocked ? chip(["", "\u00d7", "bad"], String(g.blocked)) : "0"),
           h("td", null, laneText),
           h("td", null, h("span", { class: stale ? "c-yellow" : null }, stale ? "! " : "", when(r.at))),
-        ] : h("td", { colspan: "6", class: "text-warning" }, e.status === "newer" ? "Written by a newer Foreman. Update Promptlings to read it." : `Could not be read: ${str(e.error)}`));
+        ] : h("td", { colspan: "6", class: "text-warning" }, e.status === "newer" ? "Written by a newer Foreman. Update Cohortex to read it." : `Could not be read: ${str(e.error)}`));
     });
     main.append(col(section("all:repos", "Repositories", repos.length, null,
       h("div", { class: "table-responsive" }, h("table", { class: "table card-table table-vcenter table-hover dense-table" },
@@ -2322,7 +2322,7 @@
       h("span", { class: "small text-secondary ms-auto" }, src));
     if (!d) return section("spend", "Spend", null, refresh, empty(SPEND.error || "Reading spend\u2026"));
     if (d.status === "missing") return section("spend", "Spend", null, refresh, h("p", { class: "mb-1 fw-medium" }, "CodeBurn not installed"),
-      empty("Spend reads CodeBurn's export on this PC. Run npx promptlings tools, then open Spend again. The first read can take a couple of minutes."));
+      empty("Spend reads CodeBurn's export on this PC. Run npx cohortex tools, then open Spend again. The first read can take a couple of minutes."));
     const p = obj(obj(d.periods)?.[period]);
     const notes = [
       SPEND.error ? h("p", { class: "small c-red mb-2" }, SPEND.error) : null,

@@ -11,6 +11,6 @@ export const suitesRoot = process.env.EVALS_SUITES_ROOT ? resolve(process.env.EV
 export function artifactRoot(env = process.env) {
   if (env.EVALS_ARTIFACT_ROOT) return resolve(env.EVALS_ARTIFACT_ROOT);
   return process.platform === "win32"
-    ? "C:\\agent-artifacts\\promptlings-evals"
-    : join(homedir(), "agent-artifacts", "promptlings-evals");
+    ? "C:\\agent-artifacts\\cohortex-evals"
+    : join(homedir(), "agent-artifacts", "cohortex-evals");
 }
