@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const python = process.env.PROMPTLINGS_MEMORY_PYTHON || "python";
+const python = process.env.COHORTEX_MEMORY_PYTHON || "python";
 const proxyPath = fileURLToPath(new URL("../lib/memory-proxy.py", import.meta.url));
 const fixture = String.raw`
 import asyncio
@@ -27,7 +27,7 @@ try:
 except ImportError as exc:
     raise SystemExit(
         "Proxy validation requires the pinned FastMCP dependency. Install pins.memoryProxy "
-        "with this Python interpreter, or set PROMPTLINGS_MEMORY_PYTHON to that interpreter. "
+        "with this Python interpreter, or set COHORTEX_MEMORY_PYTHON to that interpreter. "
         f"Missing dependency: {exc}"
     ) from exc
 

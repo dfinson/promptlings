@@ -14,13 +14,15 @@ Use the upstream tools directly. Choose task-specific commands or ad hoc product
 Use the project's existing production notes and shot list as one production record. Do not add a competing brief, tracker or template. At a new task, record the request time. At continuation, retrieve the record before rediscovering tools, inputs or decisions. It should contain:
 
 - Audience, central idea, creative treatment, scope and selected route.
+- When a direction election ran, the shared brief, each candidate with its stance, the map from anonymous labels to candidates, every judge's scores and defect notes, the winner with its rubric rationale, the runner-up, the fix applied to the winning frame or why it was set aside, and any user override. Record the chosen direction as an editable record: why it was chosen, the audience, the governing claim, the exact opening and payoff, the scope, the evidence with its source revision, the route, the representative frame, and the treatment decisions later shots must follow.
+- Acceptance criteria for legibility, evidence fidelity, pacing and delivery. The user's accepted decisions survive later edits.
 - Exact script, treatment and representative-still revisions, script SHA-256, user approval words and conditions.
 - Accepted voice/provider/settings, listening sample and unchanged audio references.
 - Source locators and revisions, evidence status, required real interactions and artifact paths.
 - Asset paths, measured durations, cue bindings, composition IDs and native dimensions/fps.
 - Moving-reference timecodes and the directing behavior transferred into the shot list.
 - Each beat's evidence object, visible change, native region, attention move, handoff and non-speech inspection purpose.
-- Selected component versions, licenses, imported resources and production dependency lockfile.
+- Selected component versions, licenses, imported resources and production dependency lockfile, with each library's upstream address, revision, path, SPDX license and notices.
 - Working platform-specific commands, retained results, bundle inputs and invalidated outputs.
 - Request-to-draft elapsed time, approval waits, stage durations and final artifact path/hash.
 
@@ -38,7 +40,7 @@ views, not a complete timeline, working experience or soundtrack. Reuse the
 accepted direction and sample source after approval. Rejection of the palette
 revises the affected samples without discarding an unchanged script.
 
-On the HyperFrames route, start from the selected frame preset and search the registry (`npx hyperframes catalog`) before writing a scene, then follow the `hyperframes` skill's composition contract. Write a new block only when the approved visual behavior is missing.
+On the HyperFrames route, start from the selected frame preset and search the registry (`npx hyperframes catalog`) before writing a scene, then follow the `hyperframes` skill's composition contract. When no registry block or runtime adapter provides the behavior, read [the library reference](references/libraries.md) and use a listed library at its pinned revision, with its license and notices, in the production workspace. Write a new block only when the approved visual behavior is still missing, and check every library shot with that reference's frame-equality check before accepting it.
 
 On the explicitly selected Remotion route, read [the component catalog](references/components.md) when selecting visuals. Keep a thin React composition and use props for content, assets, styling and timing. Reuse the code across unrelated subjects. Write a new component only when the approved visual behavior is missing.
 
@@ -58,7 +60,7 @@ After the director's script-and-still approval, build one complete previewable c
 
 On the HyperFrames route, follow the `hyperframes` skill's `references/review.md`: run `npx hyperframes check --json` and resolve its craft warnings, review `snapshot --review` sheets, render with the HyperFrames CLI, then run `npx hyperframes audio <rendered file> --json` on the output and resolve what it reports. The runtime, Headless Shell and tuning guidance below applies to the explicitly selected Remotion route. Process ownership, live progress, versioned output filenames, evidence retention, verification of the encoded file and native-size review apply to every route; their Remotion-specific details (Chrome's separate process group, the cancellation promise, `serveUrl` reuse) apply only there.
 
-On the Remotion route, use the project's existing Remotion CLI/configuration or public renderer APIs. The installer prepares standard packages in `~/.promptlings/runtimes/remotion-4.0.539` under the user home, including React, TypeScript, Remotion CLI/Player, bundler, renderer, media and matching Headless Shell. Exact pins live in the installer's `lib/pins.js`. Check the package versions actually used by the production before rendering. Keep Remotion packages and add-ons version-matched rather than silently mixing local and installed versions.
+On the Remotion route, use the project's existing Remotion CLI/configuration or public renderer APIs. The installer prepares standard packages in `~/.cohortex/runtimes/remotion-4.0.539` under the user home, including React, TypeScript, Remotion CLI/Player, bundler, renderer, media and matching Headless Shell. Exact pins live in the installer's `lib/pins.js`. Check the package versions actually used by the production before rendering. Keep Remotion packages and add-ons version-matched rather than silently mixing local and installed versions.
 
 Resolve packages and assets from explicit locations. An installed runtime is not automatically on a production project's module search path. When using its bundler API from an external production, include that runtime's `node_modules` in webpack module resolution while preserving project aliases and Remotion's React aliases. Some add-ons, including `@remotion/transitions`, install `remotion` without the renderer or bundler. Check the complete selected toolchain rather than treating that package's presence as readiness. Keep the managed runtime installer-owned, with compositions, additional dependencies, assets, bundles and renders in the external production workspace.
 

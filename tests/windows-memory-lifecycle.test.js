@@ -9,8 +9,8 @@ import test from "node:test";
 import { psLiteral, windowsServerScript, windowsStopScript, windowsTaskName, windowsTaskScript } from "../lib/services.js";
 
 // Explicit opt-in: this needs an installed Basic Memory environment and creates only isolated resources.
-const artifactRoot = process.env.PROMPTLINGS_MEMORY_ACCEPTANCE_DIR;
-const installedPythonw = process.env.PROMPTLINGS_TEST_PYTHONW;
+const artifactRoot = process.env.COHORTEX_MEMORY_ACCEPTANCE_DIR;
+const installedPythonw = process.env.COHORTEX_TEST_PYTHONW;
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 function powershell(script) {
   const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-OutputFormat", "Text",
@@ -24,11 +24,11 @@ test("isolated Windows task recovers real MCP, replaces safely and exhausts its 
   skip: process.platform !== "win32" || !artifactRoot,
   timeout: 900_000,
 }, async () => {
-  assert.ok(installedPythonw && existsSync(installedPythonw), "Set PROMPTLINGS_TEST_PYTHONW to the installed Basic Memory environment's pythonw.exe.");
+  assert.ok(installedPythonw && existsSync(installedPythonw), "Set COHORTEX_TEST_PYTHONW to the installed Basic Memory environment's pythonw.exe.");
   assert.ok(isAbsolute(artifactRoot), "Use an absolute artifact directory outside the repository.");
   mkdirSync(artifactRoot, { recursive: true });
   const root = mkdtempSync(join(artifactRoot, "memory-lifecycle-"));
-  const name = `Promptlings Memory Test ${randomUUID()}`;
+  const name = `Cohortex Memory Test ${randomUUID()}`;
   const environment = join(root, "tools", "basic-memory");
   const pythonw = join(environment, "Scripts", "pythonw.exe");
   const sitePackages = join(dirname(dirname(installedPythonw)), "Lib", "site-packages");
@@ -49,7 +49,7 @@ $task = Get-ScheduledTask -TaskName ${psLiteral(windowsTaskName)} -ErrorAction S
   const stop = () => powershell(replaceName(windowsStopScript(join(root, "basic-memory.exe"), environment)));
   const initialize = {
     jsonrpc: "2.0", id: 1, method: "initialize",
-    params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "promptlings-acceptance", version: "1" } },
+    params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "cohortex-acceptance", version: "1" } },
   };
   const socket = createServer();
   await new Promise((resolve, reject) => {
@@ -87,7 +87,7 @@ from pathlib import Path
 os.environ.update(${JSON.stringify({
   USERPROFILE: targetHome, BASIC_MEMORY_CONFIG_DIR: join(targetHome, ".basic-memory"),
   BASIC_MEMORY_HOME: join(targetHome, "notes"), PYTHONPATH: pythonPath,
-  PROMPTLINGS_CONSOLE_AUDIT: audit,
+  COHORTEX_CONSOLE_AUDIT: audit,
   PYTHONDONTWRITEBYTECODE: "1",
 })})
 Path(${JSON.stringify(audit)}, f"wrapper-{os.getpid()}.json").write_text(json.dumps({"pid": os.getpid(), "console": ctypes.windll.kernel32.GetConsoleWindow()}))
@@ -103,7 +103,7 @@ ${source}`;
 from pathlib import Path
 site.addsitedir(${JSON.stringify(sitePackages)})
 console = ctypes.windll.kernel32.GetConsoleWindow()
-Path(os.environ["PROMPTLINGS_CONSOLE_AUDIT"], f"child-{os.getpid()}.json").write_text(json.dumps({"pid": os.getpid(), "console": console}))
+Path(os.environ["COHORTEX_CONSOLE_AUDIT"], f"child-{os.getpid()}.json").write_text(json.dumps({"pid": os.getpid(), "console": console}))
 if console:
     os._exit(99)
 `);

@@ -7,10 +7,10 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classify } from "./store.mjs";
+import { foremanBase } from "./paths.mjs";
 
 export const PHONE_PORT = 4894;
 // A second dashboard on the same PC, such as one under test, names its own phone port here; 0 picks a free one.
@@ -120,7 +120,7 @@ export function readJsonBody(request, limit = BODY_LIMIT) {
 
 export function startPhoneListener(context, options = {}) {
   const clock = options.clock ?? Date.now;
-  const dataDir = options.dataDir ?? join(homedir(), ".promptlings", "foreman");
+  const dataDir = options.dataDir ?? foremanBase();
   const file = join(dataDir, "phone.json");
   const tunnel = { ...defaultDevtunnel(), ...(options.devtunnel ?? {}) };
   const store = context.store;

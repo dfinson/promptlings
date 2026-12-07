@@ -10,10 +10,10 @@ import test from "node:test";
 import { deps } from "../lib/memory.js";
 import { memoryClient } from "./memory-concurrency.test.js";
 
-// Opt in with PROMPTLINGS_MEMORY_CRASH_DIR under C:\agent-artifacts and an
-// already installed PROMPTLINGS_MEMORY_PYTHON containing FastMCP 4.1.3.
+// Opt in with COHORTEX_MEMORY_CRASH_DIR under C:\agent-artifacts and an
+// already installed COHORTEX_MEMORY_PYTHON containing FastMCP 4.1.3.
 // This acceptance restarts the installed service; run it without other writers.
-const artifactRoot = process.env.PROMPTLINGS_MEMORY_CRASH_DIR;
+const artifactRoot = process.env.COHORTEX_MEMORY_CRASH_DIR;
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const text = (result) => result?.content?.filter((item) => item.type === "text").map((item) => item.text).join("\n") || "";
 function checked(result) {
@@ -173,9 +173,9 @@ test("opt-in real Basic Memory crash recovery retains accepted FIFO and lost ack
   const stableSource = join(runRoot, "memory-proxy.py");
   copyFileSync(source, stableSource);
   report.gatewaySHA256 = createHash("sha256").update(readFileSync(stableSource)).digest("hex");
-  const python = process.env.PROMPTLINGS_MEMORY_PYTHON ||
+  const python = process.env.COHORTEX_MEMORY_PYTHON ||
     join(dirname(artifactRoot), "fastmcp-only-20261123", "Scripts", "python.exe");
-  assert.ok(existsSync(python), "Select the already installed isolated FastMCP Python via PROMPTLINGS_MEMORY_PYTHON.");
+  assert.ok(existsSync(python), "Select the already installed isolated FastMCP Python via COHORTEX_MEMORY_PYTHON.");
   const installedEnvironment = join(homedir(), "AppData", "Roaming", "uv", "tools", "basic-memory");
   assert.ok(!resolve(python).toLowerCase().startsWith(installedEnvironment.toLowerCase() + "\\"),
     "Use a separate installed fixture Python: managed backend maintenance stops its own environment processes.");
@@ -194,7 +194,7 @@ test("opt-in real Basic Memory crash recovery retains accepted FIFO and lost ack
   report.backendVersion = "0.24.1";
   report.materializationWorkers = 2;
   const memoryCommand = deps.which("basic-memory");
-  const managedRuntime = join(homedir(), ".promptlings", "memory", "memory-service.mjs");
+  const managedRuntime = join(homedir(), ".cohortex", "memory", "memory-service.mjs");
   assert.ok(memoryCommand && existsSync(managedRuntime));
   const originalCapture = deps.capture;
   const originalPowershell = deps.powershell;
@@ -214,7 +214,7 @@ test("opt-in real Basic Memory crash recovery retains accepted FIFO and lost ack
   let serviceStopped = false;
   const connections = [];
   const pending = [];
-  const projectName = `promptlings-crash-${randomUUID()}`;
+  const projectName = `cohortex-crash-${randomUUID()}`;
   const projectPath = join(runRoot, projectName);
   report.projectName = projectName;
   report.projectPath = projectPath;

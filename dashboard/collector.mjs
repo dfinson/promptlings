@@ -13,12 +13,13 @@ import { existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, c
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveConfig } from "./config.mjs";
+import { foremanBase } from "./paths.mjs";
 import { githubClient } from "./providers/github.mjs";
 import { adoClient } from "./providers/azure-devops.mjs";
 import { jiraClient } from "./providers/jira.mjs";
 import { SourceError, backoffMs, firstLine, unique } from "./providers/common.mjs";
 
-const base = join(homedir(), ".promptlings", "foreman");
+const base = foremanBase();
 const cacheDir = join(base, "cache");
 const sessionDir = join(homedir(), ".copilot", "session-state");
 const claudeDir = join(homedir(), ".claude", "projects");

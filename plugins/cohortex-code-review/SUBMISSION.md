@@ -39,18 +39,18 @@ Derived from real accepted entries in the official catalog and from the shared v
 
 ```json
 {
-  "name": "promptlings-code-review",
+  "name": "cohortex-code-review",
   "description": "...",
   "author": { "name": "dfinson" },
   "category": "development",
   "source": {
     "source": "git-subdir",
-    "url": "https://github.com/dfinson/promptlings.git",
-    "path": "plugins/promptlings-code-review",
+    "url": "https://github.com/dfinson/cohortex.git",
+    "path": "plugins/cohortex-code-review",
     "ref": "main",
     "sha": "<40-character commit sha, set and bumped by Anthropic CI>"
   },
-  "homepage": "https://github.com/dfinson/promptlings"
+  "homepage": "https://github.com/dfinson/cohortex"
 }
 ```
 
@@ -61,21 +61,21 @@ The entry is written by Anthropic's pipeline, not by the submitter, but the valu
 `claude plugin validate` is the canonical schema check. The documentation states the review pipeline runs the same check on every submission. Run it before submitting:
 
 ```bash
-claude plugin validate ./plugins/promptlings-code-review --strict
+claude plugin validate ./plugins/cohortex-code-review --strict
 ```
 
 Beyond that, the shared validation action used by the Anthropic catalogs enforces numbered invariants. The ones that constrain this package:
 
 | Invariant | Requirement | Status here |
 | --- | --- | --- |
-| I2 | No duplicate plugin names in the catalog | `promptlings-code-review` is not currently in either catalog |
+| I2 | No duplicate plugin names in the catalog | `cohortex-code-review` is not currently in either catalog |
 | I3 | Description is 10 to 2000 characters with no leading or trailing whitespace | Passes |
 | I4 | Source URLs are HTTPS | The repository clone URL is HTTPS |
 | I5 | External sources carry a 40-character commit SHA | Set by Anthropic CI, not by the submitter |
 | I8 | The source path contains `.claude-plugin/plugin.json` | Passes |
 | I9 | No shell metacharacters in source string fields | Passes |
 | I10 | No zero-width or bidirectional control characters in name or description | Passes |
-| I11 | Name matches `^[a-z0-9][a-z0-9-]{1,63}$` | `promptlings-code-review` passes |
+| I11 | Name matches `^[a-z0-9][a-z0-9-]{1,63}$` | `cohortex-code-review` passes |
 
 ## Quality and security criteria
 
@@ -111,10 +111,10 @@ Where a reviewer will reasonably look, and what to be ready for:
 
 ## Decisions to make before submitting
 
-1. **The name is effectively immutable once someone else's catalog owns it.** The official directory README is explicit that a published plugin's `name` should not change, because users have it installed under that slug. It also documents an escape hatch: a `renames` map at the top of the marketplace file migrates existing installs, and the official catalog carries live entries using it. That hatch is available in `.claude-plugin/marketplace.json` here, since this repository owns that file. It is not available once an entry lands in a catalog controlled by someone else. Treat `promptlings-code-review` as the commitment for any submitted entry, and use `displayName` for cosmetic relabeling.
+1. **The name is effectively immutable once someone else's catalog owns it.** The official directory README is explicit that a published plugin's `name` should not change, because users have it installed under that slug. It also documents an escape hatch: a `renames` map at the top of the marketplace file migrates existing installs, and the official catalog carries live entries using it. That hatch is available in `.claude-plugin/marketplace.json` here, since this repository owns that file. It is not available once an entry lands in a catalog controlled by someone else. Treat `cohortex-code-review` as the commitment for any submitted entry, and use `displayName` for cosmetic relabeling.
 2. **Version discipline.** `plugin.json` pins `version` to `0.2.0`. While that field is set, users receive an update only when it changes, so every release needs a bump.
 3. **Author contact.** `author` currently carries a name and a GitHub URL, with no email. Add `author.email` if the form or the reviewer wants a reachable contact.
 4. **Copy drift.** The packaged agent is a copy of the repository's `.agent.md` source. If the source changes and the copy does not, the distributed plugin silently falls behind. The drift check is documented in the plugin README; run it before every release, and treat a mismatch as a release blocker.
 5. **Example outputs.** Unedited runs of the-nitcracker and the retired PR Walkthrough against a real pull request are committed in `examples/`. Nothing in the stated criteria requires them, but they let a reviewer judge output quality without running the agent.
-6. **A plugin-local LICENSE file.** Not required for an external submission: the Apache 2.0 check in the official directory's CI applies only to Anthropic's own `plugins/**` tree, and the repository root LICENSE ships with the clone. Add `plugins/promptlings-code-review/LICENSE` only if Anthropic asks to vendor the plugin into that tree.
+6. **A plugin-local LICENSE file.** Not required for an external submission: the Apache 2.0 check in the official directory's CI applies only to Anthropic's own `plugins/**` tree, and the repository root LICENSE ships with the clone. Add `plugins/cohortex-code-review/LICENSE` only if Anthropic asks to vendor the plugin into that tree.
 7. **Which account submits.** The claude.ai form needs a Team or Enterprise organization with directory management access. If the owner does not have one, the Console form at <https://platform.claude.com/plugins/submit> is the documented path.

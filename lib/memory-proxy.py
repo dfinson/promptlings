@@ -33,8 +33,8 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from starlette.middleware import Middleware as HTTPMiddleware
 from starlette.responses import JSONResponse
 
-LOG = logging.getLogger("promptlings.memory")
-READY = "PROMPTLINGS_MEMORY_PROXY_READY"
+LOG = logging.getLogger("cohortex.memory")
+READY = "COHORTEX_MEMORY_PROXY_READY"
 CONTROL_TOOLS = frozenset({"memory_queue_status", "memory_queue_resolve"})
 RECEIPT = "promptlings_operation_id"
 # Basic Memory's SQLite busy_timeout is 10 seconds. Leave time for lock recovery.
@@ -978,7 +978,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--proxy-port", type=int, required=True)
     parser.add_argument("--fastmcp-version", required=True)
-    parser.add_argument("--journal-path", default=str(Path.home() / ".promptlings" / "memory" / "write-queue.sqlite3"))
+    parser.add_argument("--journal-path", default=str(Path.home() / ".cohortex" / "memory" / "write-queue.sqlite3"))
     args = parser.parse_args()
     if not (0 < args.port <= 65535 and 0 < args.proxy_port <= 65535 and args.port != args.proxy_port):
         parser.error("Backend and proxy require distinct valid ports.")

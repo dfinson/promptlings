@@ -178,7 +178,7 @@ export function githubClient({ host = "github.com", owner, name }) {
   const gate = makeGate(label);
   const limit = limiter(4);
   let chosen = null;
-  const headers = (token) => ({ authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "promptlings-foreman-dashboard", "x-github-api-version": "2022-11-28" });
+  const headers = (token) => ({ authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "cohortex-foreman-dashboard", "x-github-api-version": "2022-11-28" });
 
   async function candidates() {
     const list = [];

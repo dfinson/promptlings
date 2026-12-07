@@ -27,7 +27,7 @@ function lockHash(dir) {
   return createHash("sha256").update(`${name}\n${text}`).digest("hex");
 }
 
-// Extracts the Promptlings tree at `ref` into a cached, read-only source directory with its dependencies.
+// Extracts the Cohortex tree at `ref` into a cached, read-only source directory with its dependencies.
 export function prepareSource(ref, { root = artifactRoot() } = {}) {
   const sha = resolveRef(ref);
   const target = join(root, "sources", sha);
@@ -95,13 +95,13 @@ function installerEnv(home) {
 }
 
 /**
- * Runs `promptlings publish --dry-run` with the arm's selection against the given source checkout, so a
+ * Runs `cohortex publish --dry-run` with the arm's selection against the given source checkout, so a
  * selection the installer rejects fails once, before any trial starts. Writes nothing and needs no network.
  * Returns the installer arguments and its printed plan.
  */
 export function preflightInstall(arm, { sourceDir = repoRoot, home = sourceDir } = {}) {
   const args = [...publishArgs(arm), "--dry-run"];
-  const result = spawnSync(process.execPath, [join(sourceDir, "bin", "promptlings.js"), ...args], {
+  const result = spawnSync(process.execPath, [join(sourceDir, "bin", "cohortex.js"), ...args], {
     cwd: sourceDir,
     env: installerEnv(home),
     encoding: "utf8",
@@ -109,7 +109,7 @@ export function preflightInstall(arm, { sourceDir = repoRoot, home = sourceDir }
   });
   if (result.error || result.status !== 0) {
     const detail = (result.error?.message || result.stderr || result.stdout || "").trim();
-    throw new Error(`Arm ${arm.id} selection ${JSON.stringify(arm.selection ?? null)} is rejected by the installer (promptlings ${args.join(" ")}): ${detail}`);
+    throw new Error(`Arm ${arm.id} selection ${JSON.stringify(arm.selection ?? null)} is rejected by the installer (cohortex ${args.join(" ")}): ${detail}`);
   }
   return { args: args.filter((a) => a !== "--dry-run"), plan: result.stdout.trim() };
 }
@@ -154,7 +154,7 @@ export function resolveArmRefs(arms, { candidateRef, previousRef } = {}) {
   return { refs, arms: resolved };
 }
 
-// Installs the arm's Promptlings ref into the isolated home and returns the hashes of every file it wrote.
+// Installs the arm's Cohortex ref into the isolated home and returns the hashes of every file it wrote.
 // A stock arm installs nothing.
 export function installArm(arm, { home, env, root }) {
   if (isStockArm(arm)) return { installedHashes: {}, sourceSha: null };
@@ -162,10 +162,10 @@ export function installArm(arm, { home, env, root }) {
   const ref = arm.resolvedRef ?? (arm.ref === "candidate" ? "HEAD" : arm.ref);
   const source = prepareSource(ref, { root });
   const before = hashTree(home);
-  const args = [join(source.dir, "bin", "promptlings.js"), ...publishArgs(arm), "--yes"];
+  const args = [join(source.dir, "bin", "cohortex.js"), ...publishArgs(arm), "--yes"];
   const result = spawnSync(process.execPath, args, { cwd: home, env, encoding: "utf8", windowsHide: true });
   if (result.error || result.status !== 0) {
-    throw new Error(`Promptlings publish failed (${result.status}): ${(result.error?.message || result.stderr || result.stdout || "").trim()}`);
+    throw new Error(`Cohortex publish failed (${result.status}): ${(result.error?.message || result.stderr || result.stdout || "").trim()}`);
   }
   const after = hashTree(home);
   const installedHashes = {};

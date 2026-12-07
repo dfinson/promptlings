@@ -1,16 +1,17 @@
 {
-  "name": "promptlings",
+  "name": "cohortex",
   "version": "0.1.0-alpha.5",
-  "description": "Install the promptlings agents, skills, Basic Memory and supporting toolchain on any OS.",
+  "description": "Install the Cohortex agents, skills, Basic Memory and supporting toolchain on any OS.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dfinson/promptlings.git"
+    "url": "git+https://github.com/dfinson/cohortex.git"
   },
-  "homepage": "https://github.com/dfinson/promptlings#readme",
+  "homepage": "https://github.com/dfinson/cohortex#readme",
   "type": "module",
   "bin": {
-    "promptlings": "bin/promptlings.js"
+    "cohortex": "bin/cohortex.js",
+    "promptlings": "bin/cohortex.js"
   },
   "files": [
     "bin/",

@@ -1,8 +1,8 @@
 {
-  "name": "promptlings-evals",
+  "name": "cohortex-evals",
   "version": "0.0.0",
   "private": true,
-  "description": "Maintainer evaluation tooling for Promptlings agents and skills. Not published.",
+  "description": "Maintainer evaluation tooling for Cohortex agents and skills. Not published.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

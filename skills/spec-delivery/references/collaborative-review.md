@@ -18,7 +18,8 @@ record and project memory. Default to
 `%USERPROFILE%\Documents\spec-reviews\<spec-slug>\` (or the platform's
 documents folder), with `notes\` for annotations and threads, `answers\` for
 question answers, `share\` for share requests and status and `approvals\` for
-page approvals. Never use the
+page approvals. A code review site adds `posting\` for its Include choices
+and posting status (see "Code review sites" below). Never use the
 build output, the spec source tree or an expiring artifact directory such as `C:\agent-artifacts`.
 The review record names the review round. The commenting tutorial never shows
 that metadata, the store path, its expiry or other storage detail. The agent
@@ -93,7 +94,10 @@ until the next wait. Only one watcher runs per store: a second start exits with
 code 3 and `"reason": "running"`, naming the one already running. Only record
 files in the channel folders wake it. Each printed record carries its channel,
 ID, page or question, thread root, `inReplyTo`, quote, body, author and
-mentions, plus a `reply` request to send for a reply on that exact thread. An
+mentions, plus a `reply` request to send for a reply on that exact thread. The
+request names its `port`: the private owner port (`SPEC_SHARE_PORT`, or the
+loopback port one above the review port). Send it there, because the public
+review port refuses the agent token. An
 approval record carries the approved revision's full hash, its label, the time
 and the approver, and its `reply` request posts the acknowledgement to the
 closing discussion. `status` reports whether the review is open and what
@@ -154,7 +158,8 @@ same turn, never from earlier shell output.
    request. Replying to a reply nests under it.
 4. Run `node <skill>/scripts/review-watcher.mjs <store> mark <ids...>` with
    the handled record IDs and the `annotation.id` of each note reply you
-   posted. Your note replies show the name Spec Master with a bot marker,
+   posted. Your note replies show the agent's name (Spec Master, or the
+   `SPEC_AGENT_NAME` the page server was started with) with a bot marker,
    never the owner's name, and the commenter's name always shows. Send each
    reply with the `X-Spec-Agent` header set to the contents of
    `<store>/agent-token`, which the page server writes once and keeps
@@ -338,7 +343,7 @@ for the site and its feedback routes. Its browser client is plain DOM
 JavaScript and its server has no framework dependency, so it runs without
 Astro. Verify the installed version and its storage and auth adapter. Do not
 invent exports, assume browser-local storage is shared, or copy a task-specific
-server into Promptlings. Question answers and screen discussions may use
+server into Cohortex. Question answers and screen discussions may use
 purpose-built components that write to the same store.
 
 A verified local setup (starlight-annotations 0.5.1, Hugo 0.170 extended):
@@ -556,6 +561,40 @@ approved revision is never left served or watched, and later turn starts do
 not restart it, because the watcher restarts a server only while the review
 is open. A revision
 materially changed after approval is a new review: freeze and serve it again.
+
+### Code review sites
+
+The same template, server, store and watcher serve a pull request review as a
+code review site, which The Nitcracker builds from Sparring Partner's findings
+record (see its "Review site" section). Its `hugo.yaml` sets
+`params.kind: code-review`, which draws the pages as tabs and the findings as
+cards from `data/record.json`. Its page server starts with `SPEC_AGENT_NAME`
+set to `The Nitcracker`, so agent replies carry that name and the watcher
+treats a mention of The Nitcracker as one for the agent. Such a site has no Approve: it closes when the
+review round ends, when the user says in chat that it is done or the pull
+request is merged or closed. The Nitcracker then writes the close note,
+`<store>/closed.json` with `time` and a `quote` of the user's message or of
+the pull request's merged or closed state, and takes the site down like an
+approved specification. Nothing else closes it.
+
+Include and Post exist only on the owner port, the loopback port one above the
+review port that is never tunnelled. A shared or review-port copy never draws
+them. Include records the user's choice in `posting\included.json` and wakes
+no one. Post shows every included comment's full text, its line and whether
+GitHub's head still matches the reviewed head, with Comment or Request changes
+and no Approve; confirming it writes `share\request-<id>.json` with `action`
+`post`, the `event`, each included finding's `id` and `bodySha256`, and the
+`reviewedHead`, and sets `posting\status.json` to `requested`. The server
+refuses a Post whose findings are not all included with the text the user saw.
+The watcher wakes the agent with the request like any share request. The page
+only records requests: The Nitcracker checks, posts and writes
+`posting\status.json` as `posted`, `partial` or `refused` with a message, then
+rebuilds. The page shows that status.
+
+Every served review site, specification or code review, is reported by the
+lane that serves it in its lane `sites` (Factory's lane reporting), so the
+Foreman dashboard's Reviews panel can list it. A site outside any lane keeps
+working on its own address.
 
 Record the local server, verified port and owned process/tunnel identities,
 stable shared URL, access policy and expiry in the existing session record.

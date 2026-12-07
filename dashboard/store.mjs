@@ -45,6 +45,7 @@ export function validateReport(report) {
   if (!KINDS.includes(r.kind)) missing.push(`kind: one of ${KINDS.join(", ")}`);
   if (r.kind === "phase" && !PHASES.includes(r.phase)) missing.push(`phase: one of ${PHASES.join(", ")}`);
   if (r.kind === "applied" && !text(r.decision)) missing.push("decision: the id of the decision applied");
+  if (r.sites !== undefined && !Array.isArray(r.sites)) missing.push("sites: a list of the review sites the lane serves (an empty list when it serves none)");
   if (r.kind === "decision") {
     for (const field of ["question", "why", "recommendation", "reasoning"]) if (!text(r[field])) missing.push(`${field}: ${INBOX_FIELDS[field]}`);
     if (!list(r.alternatives) || !r.alternatives.every((a) => a && text(a.option) && text(a.consequence))) missing.push(`alternatives: ${INBOX_FIELDS.alternatives}`);
@@ -56,6 +57,41 @@ export function validateReport(report) {
     if (!CATEGORIES.includes(r.category)) missing.push(`category: ${INBOX_FIELDS.category}`);
   }
   return missing.length ? { ok: false, missing, message: `Report refused. Add: ${missing.join("; ")}.` } : { ok: true };
+}
+
+// ---------- review sites ----------
+
+export const SITE_KINDS = ["spec", "code-review"];
+const MAX_SITES = 20;
+const SITE_COUNTS = ["waiting", "included", "posted", "stale"];
+// A review site runs on this PC, so only a loopback http address is kept; anything else is dropped.
+export function loopbackAddress(value) {
+  if (typeof value !== "string" || value.length > 300) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname) ? url.href : null;
+  } catch { return null; }
+}
+// The review sites a lane serves, as it last reported them. Entries with an unknown kind or an address away from this PC are dropped.
+export function cleanSites(sites) {
+  const out = [];
+  for (const site of Array.isArray(sites) ? sites : []) {
+    if (out.length >= MAX_SITES) break;
+    if (!site || typeof site !== "object" || !SITE_KINDS.includes(site.kind)) continue;
+    const address = loopbackAddress(site.address);
+    if (!address) continue;
+    const counts = {};
+    for (const key of SITE_COUNTS) {
+      const n = site.counts?.[key];
+      if (Number.isInteger(n) && n >= 0) counts[key] = n;
+    }
+    const clip = (value, n) => (typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, n) : "");
+    out.push({
+      kind: site.kind, title: clip(site.title, 200), address, ownerAddress: loopbackAddress(site.ownerAddress),
+      revision: clip(site.revision, 40), state: clip(site.state, 40).toLowerCase(), counts,
+    });
+  }
+  return out;
 }
 
 // ---------- harness and launching ----------
@@ -362,6 +398,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     if (text(report.reviewer)) Object.assign(data, { reviewer: report.reviewer.trim().slice(0, 100) }), (dataChanged = true);
     // The parent work item groups the lane under it, whichever tracker holds it.
     if (text(report.parent)) Object.assign(data, { parent: report.parent.trim().slice(0, 200) }), (dataChanged = true);
+    // The latest list of review sites replaces the earlier one; an empty list clears it.
+    if (Array.isArray(report.sites)) Object.assign(data, { sites: cleanSites(report.sites), sitesAt: at }), (dataChanged = true);
     if (report.kind === "phase") {
       const attempt = Number.isInteger(report.attempt) ? report.attempt : lane.attempt;
       set.phase = report.phase;

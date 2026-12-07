@@ -48,7 +48,7 @@ full-film setup for ordinary stills.
 The caller's existing installation owns managed runtimes. Additional selected
 production dependencies require a version-pinned manifest in the external
 workspace before installation. Preserve notices. Do not add a renderer,
-maintained script or fixture to Promptlings.
+maintained script or fixture to Cohortex.
 
 ## Inspect the delivered representation
 

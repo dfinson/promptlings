@@ -1,24 +1,24 @@
 #!/usr/bin/env node
-// Foreman dashboard server: shows ~/.promptlings/foreman/status/*.json on one local page, joined with
+// Foreman dashboard server: shows ~/.cohortex/foreman/status/*.json on one local page, joined with
 // what its collector (collector.mjs) reads from the code host, tracker and deploys the profile names, and
 // with what lanes report through the lane tools (lane-tools.mjs) into the event and decision store (store.mjs).
 // Node built-ins only. Listens on 127.0.0.1. The collector reads only while a page is open: it runs the gh,
 // az and git CLIs for credentials and remotes, calls those platforms' read APIs, and reads lane sessions
 // under ~/.copilot/session-state and ~/.claude/projects. It never writes to any platform. Its writes are
 // dashboard.json, the viewer heartbeat that tells Foreman a page is open, the read cache under
-// ~/.promptlings/foreman/cache, which holds no credentials, and foreman.db, the store of lane events and decisions.
+// ~/.cohortex/foreman/cache, which holds no credentials, and foreman.db, the store of lane events and decisions.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync, mkdirSync, chmodSync, readdirSync, statSync, writeFileSync, renameSync, unlinkSync, appendFileSync, existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
-import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { foremanBase } from "./paths.mjs";
+import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 import { createSpend } from "./cost.mjs";
 
-const SERVICE = "promptlings-foreman-dashboard";
+const SERVICE = "cohortex-foreman-dashboard";
 const SCHEMA = 2;
 const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
@@ -29,7 +29,7 @@ const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
-const base = join(homedir(), ".promptlings", "foreman");
+const base = foremanBase();
 const statusDir = join(base, "status");
 const cacheDir = join(base, "cache");
 const profileDir = join(base, "profiles");
@@ -946,6 +946,42 @@ function send(response, status, body, type = "application/json; charset=utf-8") 
   response.end(typeof body === "string" ? body : JSON.stringify(body));
 }
 
+// Whether each review site a live lane reports is answering. Only loopback http addresses are probed, each at most
+// once every few seconds, so an open Reviews page never reaches beyond this PC or floods a site.
+const SITE_PROBE_MS = 1500;
+const SITE_FRESH_MS = 5000;
+const siteChecks = new Map();
+async function probeSite(address) {
+  const known = siteChecks.get(address);
+  if (known && Date.now() - known.at < SITE_FRESH_MS) return known.pending ?? known.result;
+  const pending = (async () => {
+    let answering = false;
+    try {
+      const reply = await fetch(address, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(SITE_PROBE_MS) });
+      answering = true;
+      await reply.body?.cancel().catch(() => {});
+    } catch {}
+    const result = { answering, checkedAt: new Date().toISOString() };
+    siteChecks.set(address, { at: Date.now(), result });
+    return result;
+  })();
+  siteChecks.set(address, { at: Date.now(), pending, result: known?.result });
+  return pending;
+}
+async function sitesHealth() {
+  const addresses = new Set();
+  for (const lane of store.lanes()) {
+    if (lane.endedAt) continue;
+    for (const site of Array.isArray(lane.data?.sites) ? lane.data.sites : []) {
+      const address = loopbackAddress(site?.address);
+      if (address) addresses.add(address);
+    }
+  }
+  for (const address of siteChecks.keys()) if (!addresses.has(address)) siteChecks.delete(address);
+  const entries = await Promise.all([...addresses].map(async (address) => [address, await probeSite(address)]));
+  return Object.fromEntries(entries);
+}
+
 // The page's state: the status files and what the collector read, the lanes with their attention, the Inbox and the sidebar footer.
 function pageState() {
   const lanes = lanesView();
@@ -1026,6 +1062,10 @@ async function pageRoute(path, request, response, target) {
   }
   if (path === "/api/spend-context") {
     send(response, 200, spendContext());
+    return;
+  }
+  if (path === "/api/sites/health") {
+    send(response, 200, await sitesHealth());
     return;
   }
   if (path === "/api/phone") {

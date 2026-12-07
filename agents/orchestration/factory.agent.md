@@ -114,8 +114,8 @@ the lane tools. Keep the review held as stage 2 describes, and continue at
 stage 3 only once the user approves the served revision.
 
 Factory runs the stages and gates in every repository and takes precedence
-over a repository's own delivery skill, such as `promptlings-delivery` in the
-Promptlings checkout. Such a skill only adds the repository's own steps after
+over a repository's own delivery skill, such as `cohortex-delivery` in the
+Cohortex checkout. Such a skill only adds the repository's own steps after
 Factory's stages, and never restates or overrides a stage or gate.
 
 ## Environment rules
@@ -147,6 +147,17 @@ conversation stays where the user can also answer. The report kinds are
   (the parent work item, for example `#12`) when the item has one. The
   dashboard reads the merge of that pull request from the code host and marks
   the lane merged and verified; never report a merge yourself.
+- **Review sites.** Add `sites` to a report whenever the review sites this
+  run serves change: a list with one entry per site, each with `kind` (`spec`
+  or `code-review`), `title`, `address` (the review port), `ownerAddress`
+  (the owner-only port), `revision` (for example `Revision 3` or `Review
+  round 2`), `state` and `counts` (`waiting` comments, and for a code review
+  also `included`, `posted` and `stale`). Both addresses are loopback. A
+  specification's `state` is `open` while its review is open and `approved`
+  once approved; a code review's states are listed in The Nitcracker's review
+  site section. The latest list replaces the previous one, so report
+  `sites: []` once every site is taken down. The dashboard's Reviews panel
+  shows only the sites lanes report.
 - **Phases.** Call `report` with kind `phase` when each stage starts:
   `Specify`, `Review spec`, `Implement`, `Spar`, `PR open` (reported once when
   the pull requests open and kept while you hold them), and `Done` only once

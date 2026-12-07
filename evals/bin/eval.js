@@ -20,8 +20,8 @@ const usage = `Usage: npm --prefix evals run eval -- <suite> --stage <stage> [op
 Options:
   --stage <name>          Stage (or split) to run. Required unless --list.
   --artifact-root <dir>   Run output root. Default: EVALS_ARTIFACT_ROOT, else
-                          C:\\agent-artifacts\\promptlings-evals on Windows and
-                          ~/agent-artifacts/promptlings-evals elsewhere.
+                          C:\\agent-artifacts\\cohortex-evals on Windows and
+                          ~/agent-artifacts/cohortex-evals elsewhere.
   --run-id <id>           Run identifier. Default: <suite>-<stage>-<timestamp>.
   --candidate-ref <ref>   Git ref installed for arms with ref "candidate". Default: HEAD.
   --previous-ref <ref>    Git ref installed for arms with ref "previous". Required when used.

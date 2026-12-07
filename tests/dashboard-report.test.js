@@ -68,7 +68,7 @@ test("a lane record with a malformed repository key is refused and records nothi
     assert.throws(() => store.registerLane({ id: "core", repo }), /repository key/, `repo ${JSON.stringify(repo)}`);
   }
   assert.equal(store.lane("core"), undefined);
-  for (const repo of ["promptlings", "a.b-c", "local-e9922e4821d5"]) assert.equal(store.registerLane({ id: "core", repo }).repo, repo);
+  for (const repo of ["cohortex", "a.b-c", "local-e9922e4821d5"]) assert.equal(store.registerLane({ id: "core", repo }).repo, repo);
   assert.equal(store.registerLane({ id: "docs" }).repo, null);
 });
 

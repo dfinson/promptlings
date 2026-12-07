@@ -4,13 +4,13 @@
 // Foreman uses the same tools with the lane name "foreman" to record the lanes it starts and to wait for requests.
 // Everything goes to the dashboard on this PC only; reports are kept on disk while it is down and sent in order later.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { validateReport, KINDS, LANE_ID, WAIT_LIMIT_MS } from "./store.mjs";
+import { foremanBase } from "./paths.mjs";
 
 const VERSION = "1.0.0";
-const base = join(homedir(), ".promptlings", "foreman");
+const base = foremanBase();
 const infoFile = join(base, "dashboard.json");
 const spoolDir = join(base, "spool");
 const BEAT_MS = 30 * 1000;
@@ -196,6 +196,23 @@ const TOOLS = [
         pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane verified once the code host shows it open, and merged once it merges." },
         parent: { type: "string", description: "Optional. The parent work item, for grouping by parent." },
         specNote: { type: "string", description: "Optional, for a specification approval: the review's state in one short phrase, such as 3 comments, all answered, review passed." },
+        sites: {
+          type: "array",
+          description: "Optional. Every review site the lane serves now, shown on the dashboard's Reviews board. The latest list replaces the earlier one; send an empty list when the lane serves none.",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["spec", "code-review"] },
+              title: { type: "string" },
+              address: { type: "string", description: "The site's own loopback address, such as http://127.0.0.1:4801/." },
+              ownerAddress: { type: "string", description: "Your own copy's address, where Approve or Post happens." },
+              revision: { type: ["integer", "string"] },
+              state: { type: "string", description: "spec: open or approved. code-review: reviewing, written-up, posting, posted or stale." },
+              counts: { type: "object", description: "Whole numbers: waiting, included, posted, stale.", additionalProperties: { type: "integer", minimum: 0 } },
+            },
+            required: ["kind", "address"],
+          },
+        },
         seq: { type: "integer", description: "Optional. Leave it out and the lane tools number the report." },
       },
       required: ["lane", "kind"],

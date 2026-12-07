@@ -34,7 +34,7 @@ export async function resolveCopilotApiBase(token, fetchImpl = fetch) {
   let res;
   try {
     res = await fetchImpl(COPILOT_USER_URL, {
-      headers: { Authorization: `token ${token}`, Accept: 'application/json', 'User-Agent': 'promptlings-evals' },
+      headers: { Authorization: `token ${token}`, Accept: 'application/json', 'User-Agent': 'cohortex-evals' },
       signal: AbortSignal.timeout(30_000),
     });
   } catch (err) {
