@@ -177,6 +177,24 @@ export function classify(lane, now = Date.now()) {
   return { category: "moving", word: "Moving", inbox: false };
 }
 
+// The board's attention, folded into the few states the sidebar footer names, in this order.
+const COUNT_STATES = ["need you", "working", "stalled", "queued", "done"];
+export function laneCounts(lanes) {
+  const counts = Object.fromEntries(COUNT_STATES.map((state) => [state, 0]));
+  for (const lane of lanes) {
+    const attention = lane.attention ?? {};
+    const state = attention.inbox ? "need you"
+      : attention.category === "done" ? "done"
+        : attention.category === "dependency" ? "queued"
+          : attention.stalled ? "stalled"
+            : "working";
+    counts[state] += 1;
+  }
+  const parts = COUNT_STATES.filter((state) => counts[state]).map((state) => `${counts[state]} ${state}`);
+  const text = `${lanes.length} ${lanes.length === 1 ? "lane" : "lanes"}${parts.length ? `: ${parts.join(", ")}` : ""}`;
+  return { total: lanes.length, ...counts, text };
+}
+
 // ---------- tracker ----------
 
 export const STAGES = ["Doing", "Testing", "Accepting"];

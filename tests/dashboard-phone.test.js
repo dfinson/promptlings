@@ -298,6 +298,28 @@ test("lane tools, store files and setup actions are refused on the phone port", 
   assert.equal((await listener.setup("status")).body.on, true, "nothing on the phone port changed access");
 });
 
+test("when another program holds the phone port, phone access listens on a free port and says which one it moved from", async (t) => {
+  const { phone, context } = await setup(t);
+  const blocker = createServer();
+  await new Promise((done) => blocker.listen(0, "127.0.0.1", done));
+  const busy = blocker.address().port;
+  const dir = mkdtempSync(join(tmpdir(), "foreman-phone-busy-"));
+  const moved = phone.startPhoneListener(context, { port: busy, dataDir: dir, clock: () => Date.parse("2026-11-20T10:00:00Z"), devtunnel: { ...fakeDevtunnel(), restartDelay: 0 } });
+  t.after(async () => {
+    await moved.stop();
+    await new Promise((done) => blocker.close(done));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await moved.ready;
+  assert.ok(moved.port && moved.port !== busy, "a free port was chosen");
+  const status = (await moved.setup("status")).body;
+  assert.equal(status.portError, null);
+  assert.equal(status.preferredPort, busy);
+  assert.deepEqual(status.portMoved, { from: busy, to: moved.port, reason: "in-use" });
+  assert.deepEqual(moved.footer().portMoved, { from: busy, to: moved.port, reason: "in-use" });
+  assert.equal((await request(moved.port, "GET", "/")).status, 200, "the moved port serves the phone page");
+});
+
 test("a pairing survives a dashboard restart, and the persistent tunnel is hosted again", async (t) => {
   const { listener, start, devtunnel, store } = await setup(t);
   await listener.setup("start");

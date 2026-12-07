@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
 import { foremanBase } from "./paths.mjs";
-import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { openStore, classify, itemMove, laneStage, laneCounts, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
 import { createSpend } from "./cost.mjs";
 
 const SERVICE = "cohortex-foreman-dashboard";
@@ -247,7 +247,16 @@ function scan() {
 // The lane tools beat every 30 seconds; a lane whose tools fall silent for 90 seconds counts as stopped.
 const BEAT_LOST_MS = 90 * 1000;
 const beats = new Map();
-let foremanSeenAt = 0;
+// Foreman's last check-in is kept with the dashboard's state, so a restarted dashboard still knows it.
+let foremanSeenAt = Number(Date.parse(store.meta("foreman-seen-at") ?? "")) || 0;
+let foremanSavedAt = 0;
+function foremanSeen(now = Date.now()) {
+  foremanSeenAt = now;
+  // Writes at most every five seconds; a burst of calls needs only one.
+  if (now - foremanSavedAt < 5000) return;
+  foremanSavedAt = now;
+  try { store.meta("foreman-seen-at", new Date(now).toISOString()); } catch {}
+}
 let foremanWaits = 0;
 let lastObserved = 0;
 
@@ -424,6 +433,7 @@ function footerOf(lanes) {
   for (const lane of lanes) if (lane.connected && !lane.endedAt) hosts[lane.harness ?? "unknown"] = (hosts[lane.harness ?? "unknown"] ?? 0) + 1;
   return {
     hosts,
+    counts: laneCounts(lanes),
     foreman: { online: foremanOnline(), lastChecked: foremanSeenAt ? new Date(foremanSeenAt).toISOString() : null, ...(store.meta("foreman") ?? {}) },
     // Filled by the spend and phone lanes; absent until then.
     cost: null,
@@ -607,7 +617,8 @@ function validateRequest(body) {
   const spec = REQUESTS[body.request];
   if (!spec || !Object.hasOwn(REQUESTS, body.request)) return `Unknown request ${JSON.stringify(body.request)}.`;
   // A lane request for a lane in Foreman's store needs no status file; such a lane may have no repository.
-  const stored = spec.lane && typeof body.lane === "string" && LANE_ID.test(body.lane) ? store.lane(body.lane) : null;
+  // A reply to Foreman about one lane, sent from that lane's Inbox row, is accepted on the same terms.
+  const stored = (spec.lane || body.request === "ask") && typeof body.lane === "string" && LANE_ID.test(body.lane) ? store.lane(body.lane) : null;
   if (stored && (body.repo === undefined || body.repo === null || body.repo === "")) body.repo = stored.repo ?? "";
   else if (typeof body.repo !== "string" || !KEY.test(body.repo)) return "The repository key is not valid.";
   // Connect is how a repository gets its first connections, so it may arrive before any status file exists.
@@ -806,7 +817,7 @@ async function laneRoute(path, request, response, target) {
   const pathName = path.slice("/lane/".length);
   if (request.method === "GET" && pathName === "state") {
     const id = target.searchParams.get("lane") || "";
-    if (id === "foreman") { const lanes = lanesView(); send(response, 200, { agenda: agendaOf(lanes), footer: footerOf(lanes) }); return; }
+    if (id === "foreman") { foremanSeen(); const lanes = lanesView(); send(response, 200, { agenda: agendaOf(lanes), footer: footerOf(lanes) }); return; }
     const state = LANE_ID.test(id) ? laneState(id) : null;
     if (state) send(response, 200, state); else send(response, 404, { error: `Foreman has no record of a lane named ${id}. Use the lane identity from your kickoff.` });
     return;
@@ -816,7 +827,7 @@ async function laneRoute(path, request, response, target) {
   if (error) { send(response, 400, { ok: false, error }); return; }
   const lane = typeof body.lane === "string" ? body.lane : "";
   const now = Date.now();
-  if (lane === "foreman") foremanSeenAt = now;
+  if (lane === "foreman") foremanSeen(now);
   // A beat for a queued lane that has not reported yet comes from another session's tools, not the lane, so it neither connects nor keeps it alive.
   else if (LANE_ID.test(lane) && store.lane(lane) && !(pathName === "beat" && notStarted(store.lane(lane)))) beats.set(lane, now);
   if (lane === "foreman") { await foremanRoute(pathName, body, request, response); return; }
@@ -911,7 +922,7 @@ async function foremanRoute(pathName, body, request, response) {
       const agenda = await waitFor(response, waitLimit(body.timeoutMs), () => { const value = agendaOf(); return value.signature !== since ? value : undefined; });
       // A wait whose caller left is not a sign of life: Foreman stopped or was interrupted.
       if (agenda !== undefined) {
-        foremanSeenAt = Date.now();
+        foremanSeen();
         send(response, 200, agenda ?? { ...agendaOf(), unchanged: true });
       }
     } finally {
@@ -923,13 +934,20 @@ async function foremanRoute(pathName, body, request, response) {
   send(response, 404, { error: "Not found." });
 }
 
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
-const assets = {
-  "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/theme.js": "theme.js", "/favicon.svg": "favicon.svg",
-  "/vendor/tabler/tabler.min.css": "vendor/tabler/tabler.min.css",
-  "/vendor/tabler/tabler.min.js": "vendor/tabler/tabler.min.js",
-  "/vendor/tabler/LICENSE": "vendor/tabler/LICENSE",
+const types = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8",
 };
+// The page is a prebuilt single-page app: index.html, the favicon and the hashed files Vite writes to assets/.
+const ASSET_PATH = /^\/assets\/[A-Za-z0-9_.-]+$/;
+function staticFile(path) {
+  if (path === "/" || path === "/index.html") return "index.html";
+  if (path === "/favicon.svg") return "favicon.svg";
+  if (ASSET_PATH.test(path) && !path.includes("..")) return path.slice(1);
+  return null;
+}
+// Any other page address without a file extension is one of the app's own views, so it gets the app.
+const appRoute = (path) => !path.startsWith("/api/") && !path.startsWith("/lane/") && path !== "/events" && path !== "/health" && !/\.[A-Za-z0-9]+$/.test(path);
 
 function headers(type) {
   return {
@@ -937,13 +955,14 @@ function headers(type) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*",
+    // Panels lock page scrolling with a generated style element, so inline styles are allowed while scripts stay same-origin only.
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*",
   };
 }
 
 function send(response, status, body, type = "application/json; charset=utf-8") {
   response.writeHead(status, headers(type));
-  response.end(typeof body === "string" ? body : JSON.stringify(body));
+  response.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
 // Whether each review site a live lane reports is answering. Only loopback http addresses are probed, each at most
@@ -985,7 +1004,9 @@ async function sitesHealth() {
 // The page's state: the status files and what the collector read, the lanes with their attention, the Inbox and the sidebar footer.
 function pageState() {
   const lanes = lanesView();
-  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), feedId: store.lastFeedId() };
+  // Requests Foreman has not taken yet, so an Inbox row can say its reply is waiting.
+  const requests = (store.meta("requests") ?? []).map(({ id, at, request, repo, lane, displayPrompt }) => ({ id, at, request, repo, lane: lane ?? null, displayPrompt }));
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, feedId: store.lastFeedId() };
 }
 
 // Phone access setup: started, extended and stopped, and phones paired and unpaired, from this PC page
@@ -1167,17 +1188,20 @@ const server = createServer((request, response) => {
     laneRoute(path, request, response, target).catch(failed);
     return;
   }
-  if (request.method === "GET" && Object.hasOwn(assets, path)) {
-    const name = assets[path];
+  if (request.method === "GET" && (staticFile(path) || appRoute(path))) {
+    const name = staticFile(path) ?? "index.html";
     try {
-      send(response, 200, readFileSync(join(publicDir, name), "utf8"), types[name.slice(name.lastIndexOf("."))] || "text/plain; charset=utf-8");
+      send(response, 200, readFileSync(join(publicDir, name)), types[name.slice(name.lastIndexOf("."))] || "application/octet-stream");
     } catch {
       send(response, 404, { error: "Not found." });
     }
     return;
   }
   if (request.method === "GET" && path === "/health") {
-    send(response, 200, { service: SERVICE, version, schema: SCHEMA, ...(authorized(request, target) ? { instance } : {}) });
+    // Only Foreman asks for /health with the key, when it opens the dashboard, so that call is a check-in too.
+    const signedIn = authorized(request, target);
+    if (signedIn) foremanSeen();
+    send(response, 200, { service: SERVICE, version, schema: SCHEMA, ...(signedIn ? { instance } : {}) });
     return;
   }
   if (path.startsWith("/api/") || path === "/events") {

@@ -279,9 +279,12 @@ preview with screenshots under `~/.cohortex/foreman/screenshots/`.
 The installer copies:
 
 - The page and its server to `~/.cohortex/foreman-dashboard/`, with the
-  installed version in `version.json`. The page uses [Tabler](https://tabler.io)
-  1.7.5 (MIT), shipped prebuilt with its licence, so it needs no package
-  installation or network connection. The server, its collector and the
+  installed version in `version.json`. The page is a React app built with
+  [shadcn/ui](https://ui.shadcn.com) components. Its source is in
+  `dashboard/web/` in this repository, and only the prebuilt files under
+  `dashboard/public/` ship, so it needs no package installation or network
+  connection. Each install replaces the folder's contents, so files an older
+  version left behind are removed. The server, its collector and the
   GitHub and Azure DevOps readers need only Node.js and the `gh` or `az` CLI
   for the sources they read.
 - The lane tools, `lane-tools.mjs` in the same folder, a local stdio MCP
