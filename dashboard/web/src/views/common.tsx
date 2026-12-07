@@ -7,6 +7,7 @@ import { VERBS, laneStateBadge } from "@/lib/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/sheet";
+import { Tip } from "@/components/ui/tooltip";
 
 const ICONS: Record<string, React.ElementType> = {
   pause: PauseCircle,
@@ -64,7 +65,7 @@ export function RequestButton({ verb, body, items, label, reason, variant = "out
   const off = offline ? OFFLINE_REASON : reason || null;
   return (
     <>
-      <Button variant={variant} size={size} reason={off} tip={v ? `${v.writes} ${v.never}` : undefined} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+      <Button variant={variant} size={size} reason={off} tip={v ? `${v.writes} ${v.never}` : "Sends this request to Foreman after you confirm it"} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
         {text}
       </Button>
       <Dialog
@@ -74,9 +75,10 @@ export function RequestButton({ verb, body, items, label, reason, variant = "out
         description={v?.writes}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" tip="Closes this without sending anything" onClick={() => setOpen(false)}>Cancel</Button>
             <Button
-              disabled={busy}
+              reason={busy ? "Sending this request now" : null}
+              tip="Sends this request to Foreman"
               onClick={async () => {
                 setBusy(true);
                 const ok = await send(body);
@@ -104,7 +106,7 @@ const TONE: Record<string, string> = { authorization: "text-blue-300", judgment:
 
 // One list row. With onClick it is a button with a hover state and a chevron; without, it is plain text.
 // Lead (a checkbox) and action (a button) sit beside the row, never inside its own button.
-export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, action, label }: { icon?: React.ElementType; tone?: string; title: React.ReactNode; meta: React.ReactNode[]; onClick?: () => void; lead?: React.ReactNode; action?: React.ReactNode; label?: string }) {
+export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, action, label, tip = "Opens its details beside this list" }: { icon?: React.ElementType; tone?: string; title: React.ReactNode; meta: React.ReactNode[]; onClick?: () => void; lead?: React.ReactNode; action?: React.ReactNode; label?: string; tip?: string }) {
   const body = (
     <>
       {Icon ? <Icon className={cn("mt-0.5 size-5 shrink-0", TONE[tone])} aria-hidden /> : null}
@@ -118,10 +120,12 @@ export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, ac
     <li className="flex flex-wrap items-center gap-x-2 sm:flex-nowrap">
       {lead ? <span className="flex shrink-0 items-center self-stretch pl-4">{lead}</span> : null}
       {onClick ? (
-        <button type="button" onClick={onClick} aria-label={label} className="tap flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-          {body}
-          <ChevronRight className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-        </button>
+        <Tip content={tip}>
+          <button type="button" onClick={onClick} aria-label={label} className="tap flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+            {body}
+            <ChevronRight className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        </Tip>
       ) : (
         <div className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3">{body}</div>
       )}
@@ -130,11 +134,13 @@ export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, ac
   );
 }
 
-export function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Check({ checked, onChange, label, tip }: { checked: boolean; onChange: (v: boolean) => void; label: string; tip?: string }) {
   return (
-    <label className="tap flex cursor-pointer items-center justify-center">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="size-5 cursor-pointer accent-[hsl(var(--primary))]" />
-    </label>
+    <Tip content={tip || (checked ? "Removes it from the selection" : "Adds it to the selection, so one request covers several")}>
+      <label className="tap flex cursor-pointer items-center justify-center">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="size-5 cursor-pointer accent-[hsl(var(--primary))]" />
+      </label>
+    </Tip>
   );
 }
 

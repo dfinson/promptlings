@@ -106,7 +106,7 @@ function Group({ e, g }: { e: Entry; g: FocusGroup }) {
               ? `${picked.length} of ${MAX_TARGETS} selected. The group button applies only to the selected rows.`
               : `Select up to ${MAX_TARGETS} rows, or the group button applies to every row.`}
           </span>
-          {picked.length ? <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setChosen([])}>Clear selection</Button> : null}
+          {picked.length ? <Button variant="ghost" size="sm" className="ml-auto" tip="Unticks every selected item" onClick={() => setChosen([])}>Clear selection</Button> : null}
         </div>
       ) : null}
       <ul className="divide-y divide-border overflow-hidden rounded-lg border bg-card">
@@ -133,7 +133,7 @@ function Group({ e, g }: { e: Entry; g: FocusGroup }) {
         })}
       </ul>
       {g.rows.length > SHOWN ? (
-        <Button variant="link" onClick={() => setAll((v) => !v)} aria-expanded={all}>
+        <Button variant="link" tip={all ? "Lists only the first items" : "Lists every item in this group"} onClick={() => setAll((v) => !v)} aria-expanded={all}>
           {all ? "Show fewer" : `Show all ${g.rows.length}`}
         </Button>
       ) : null}

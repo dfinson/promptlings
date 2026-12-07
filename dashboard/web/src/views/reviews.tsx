@@ -6,6 +6,7 @@ import { arr, cn, obj, plural, str } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, Section, Segmented } from "@/components/ui/misc";
+import { Tip } from "@/components/ui/tooltip";
 
 type Kind = "spec" | "code-review";
 const COLUMNS: Record<Kind, { value: string; label: string }[]> = {
@@ -127,7 +128,7 @@ export function ReviewsView() {
                             {down ? <Badge tone="amber">Not answering</Badge> : null}
                           </div>
                           <div className="text-base font-medium">{x.title}</div>
-                          <button type="button" className="text-left text-sm text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: x.laneId })}>Lane: {x.laneName}</button>
+                          <Tip content="Opens the panel of the lane serving this site"><button type="button" className="text-left text-sm text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: x.laneId })}>Lane: {x.laneName}</button></Tip>
                           <p className="text-sm text-muted-foreground">{countWords(x)}</p>
                           <div className="flex flex-wrap gap-2">
                             <Button size="sm" variant={isShown ? "secondary" : "default"} aria-expanded={isShown} reason={down ? "The site is not answering. Its lane may have stopped serving it." : null} tip="Shows the site on this page" onClick={() => setShown(isShown ? null : x.address)}>

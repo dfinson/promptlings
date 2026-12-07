@@ -89,7 +89,7 @@ export function App() {
     return () => { events.close(); window.clearTimeout(timer); window.clearTimeout(offline); window.clearInterval(tick); };
   }, [locked, reload, setOffline]);
 
-  if (locked) return <Locked onKey={(k) => { setKey(k); try { localStorage.setItem("foreman-page-key", k); } catch {} setLocked(false); }} />;
+  if (locked) return <TooltipProvider><Locked onKey={(k) => { setKey(k); try { localStorage.setItem("foreman-page-key", k); } catch {} setLocked(false); }} /></TooltipProvider>;
 
   return (
     <AppCtx.Provider value={value}>
@@ -116,7 +116,7 @@ function Locked({ onKey }: { onKey: (k: string) => void }) {
       <p className="text-muted-foreground">Open the dashboard from the address Foreman gave you, or paste the page key from Foreman's dashboard settings.</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (v.trim()) onKey(v.trim()); }}>
         <Input aria-label="Page key" value={v} onChange={(e) => setV(e.target.value)} placeholder="Page key" />
-        <Button type="submit">Open</Button>
+        <Button type="submit" tip="Opens the dashboard with this key">Open</Button>
       </form>
     </main>
   );
@@ -256,36 +256,44 @@ function BellButton() {
         <ul className="scroll-thin max-h-[60vh] overflow-y-auto">
           {moved ? (
             <li>
-              <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
-                {moved}
-              </button>
+              <Tip content="Opens Phone access" side="left">
+                <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
+                  {moved}
+                </button>
+              </Tip>
             </li>
           ) : null}
           {items.map((i) => {
             const lane = laneById(s, i.lane);
             return (
               <li key={i.lane}>
-                <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "need", lane: i.lane }); }}>
-                  <span className="text-base text-foreground">{str(i.title) || str(lane?.title) || i.lane}</span>
-                  <span className="text-sm text-muted-foreground">{str(i.word)}, {ago(i.at)}</span>
-                </button>
+                <Tip content="Opens this item with its actions" side="left">
+                  <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "need", lane: i.lane }); }}>
+                    <span className="text-base text-foreground">{str(i.title) || str(lane?.title) || i.lane}</span>
+                    <span className="text-sm text-muted-foreground">{str(i.word)}, {ago(i.at)}</span>
+                  </button>
+                </Tip>
               </li>
             );
           })}
           {own.map((x) => (
             <li key={x.key}>
-              <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "file", key: x.key }); }}>
-                <span className="text-base text-foreground">{str(x.item.title) || str(x.item.lane)}</span>
-                <span className="text-sm text-muted-foreground">{str(x.item.word) || str(x.item.kind)}</span>
-              </button>
+              <Tip content="Opens this item with its actions" side="left">
+                <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "file", key: x.key }); }}>
+                  <span className="text-base text-foreground">{str(x.item.title) || str(x.item.lane)}</span>
+                  <span className="text-sm text-muted-foreground">{str(x.item.word) || str(x.item.kind)}</span>
+                </button>
+              </Tip>
             </li>
           ))}
           {!n ? <li className="px-4 py-6 text-base text-muted-foreground">Nothing needs you.</li> : null}
         </ul>
         {items.length + own.length ? (
-          <button type="button" className="tap flex w-full items-center justify-between border-t border-border px-4 py-3 text-base text-primary hover:bg-accent" onClick={() => { setShown(false); go("inbox"); }}>
-            Open the Inbox <ChevronRight className="h-4 w-4" />
-          </button>
+          <Tip content="Shows everything that needs you" side="left">
+            <button type="button" className="tap flex w-full items-center justify-between border-t border-border px-4 py-3 text-base text-primary hover:bg-accent" onClick={() => { setShown(false); go("inbox"); }}>
+              Open the Inbox <ChevronRight className="h-4 w-4" />
+            </button>
+          </Tip>
         ) : null}
       </PopoverContent>
     </Popover>

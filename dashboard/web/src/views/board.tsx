@@ -114,13 +114,15 @@ export function BoardView() {
         />
         <label className="flex items-center gap-2 text-base text-muted-foreground">
           Group by
-          <select
-            className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground"
-            value={by}
-            onChange={(e) => { const v = e.target.value as GroupKey; setBy(v); remember("foreman-group-by", v); }}
-          >
-            {GROUP_BY.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
-          </select>
+          <Tip content="Splits the board into one section per repository, work item or host">
+            <select
+              className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground"
+              value={by}
+              onChange={(e) => { const v = e.target.value as GroupKey; setBy(v); remember("foreman-group-by", v); }}
+            >
+              {GROUP_BY.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+            </select>
+          </Tip>
         </label>
       </div>
 
@@ -131,6 +133,7 @@ export function BoardView() {
             className="flex w-full overflow-x-auto"
             value={picked}
             onChange={setPhase}
+            tip="Which phase column to show on a narrow screen"
             options={PHASES.map((p) => ({ value: p, label: p, count: lanes.filter((l) => columnOf(l) === p).length }))}
           />
         </div>
@@ -161,9 +164,11 @@ export function BoardView() {
                         {!total ? <p className="text-sm text-muted-foreground">{PHASE_EMPTY[p]}</p> : null}
                         {col.map((l) => <LaneCard key={l.id} lane={l} />)}
                         {p === "Done" && total > DONE_SHOWN ? (
-                          <button type="button" className="tap self-start text-base text-primary hover:underline" aria-expanded={moreDone} onClick={() => setMoreDone(!moreDone)}>
-                            {moreDone ? `Show the latest ${DONE_SHOWN}` : `and ${total - DONE_SHOWN} more`}
-                          </button>
+                          <Tip content={moreDone ? "Shows only the most recently finished lanes" : "Shows every finished lane"}>
+                            <button type="button" className="tap self-start text-base text-primary hover:underline" aria-expanded={moreDone} onClick={() => setMoreDone(!moreDone)}>
+                              {moreDone ? `Show the latest ${DONE_SHOWN}` : `and ${total - DONE_SHOWN} more`}
+                            </button>
+                          </Tip>
                         ) : null}
                       </div>
                     );
@@ -184,6 +189,7 @@ export function LaneCard({ lane: l }: { lane: any }) {
   const cost = laneSpend(spend, l.id);
   const deps = arr(l.dependsOn).filter((d: any) => !d.merged);
   return (
+    <Tip content="Opens the lane panel with its status, history and actions">
     <button
       type="button"
       onClick={() => open({ kind: "lane", id: l.id })}
@@ -205,6 +211,7 @@ export function LaneCard({ lane: l }: { lane: any }) {
         {cost ? <span className="inline-flex items-center gap-1"><Coins className="size-4" aria-hidden />{cost}</span> : null}
       </span>
     </button>
+    </Tip>
   );
 }
 
@@ -240,6 +247,7 @@ function HistoryRow({ lane: l }: { lane: any }) {
   const title = str(l.title) || l.id;
   return (
     <li>
+      <Tip content="Opens the lane panel with its status, history and actions">
       <button
         type="button"
         onClick={() => open({ kind: "lane", id: l.id })}
@@ -267,6 +275,7 @@ function HistoryRow({ lane: l }: { lane: any }) {
           <span key={i} className="text-sm text-amber-300">From {x.from}: back to {x.to}{x.attempt ? `, attempt ${x.attempt}` : ""}{x.by ? ` (${x.by})` : ""}</span>
         ))}
       </button>
+      </Tip>
     </li>
   );
 }

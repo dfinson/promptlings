@@ -535,8 +535,23 @@ async function startDashboard(t) {
   const page = () => fetch(`${base}/api/state`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
   const agenda = () => fetch(`${base}/lane/state?lane=foreman`, { headers: { "x-foreman-lane-key": info.laneKey } }).then((r) => r.json()).then((body) => body.agenda);
   const spend = () => fetch(`${base}/api/spend-context`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
-  return { lane, page, agenda, spend, home };
+  const api = (path, body) => fetch(`${base}/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-key": key }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.json().catch(() => null)]);
+  return { lane, page, agenda, spend, api, home };
 }
+
+test("an Inbox item from a lane's own files can be deferred by its key and brought back, though the store holds no such lane", { timeout: 30000 }, async (t) => {
+  const { page, api } = await startDashboard(t);
+  const need = "files/repo|decision|ghost|Pick a schema";
+  const [status, body] = await api("defer", { need, minutes: 60 });
+  assert.equal(status, 200);
+  const until = Date.parse(body.deferredUntil);
+  assert.ok(until > Date.now() + 59 * 60000 && until <= Date.now() + 60 * 60000, `deferred for an hour: ${body.deferredUntil}`);
+  assert.equal((await page()).deferredNeeds[need], body.deferredUntil);
+  assert.equal((await api("defer", { need, minutes: 0 }))[0], 200);
+  assert.equal((await page()).deferredNeeds[need], undefined, "Bring back now removes the deferral");
+  assert.equal((await api("defer", { lane: "ghost", minutes: 60 }))[0], 404, "a lane deferral still needs a lane the store holds");
+  assert.equal((await api("defer", { need, minutes: 5000 }))[0], 400);
+});
 
 // The lane tools as a harness runs them: one MCP server over stdio, answering one JSON-RPC line at a time.
 function laneTools(t, home, env = {}) {

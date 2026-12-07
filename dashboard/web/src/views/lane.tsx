@@ -125,7 +125,7 @@ export function LanePanel({ id }: { id: string }) {
           <Textarea id={`ask-${id}`} maxLength={1000} value={ask} onChange={(ev) => setAsk(ev.target.value)} placeholder="For example: why is this lane stalled?" />
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <OpenInSession lane={id} repo={str(lane.repo)} primary={!item} />
-            <Button type="submit" variant="outline" reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
+            <Button type="submit" variant="outline" tip="Sends your question to Foreman. The answer appears in this lane's history." reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
               <MessageSquare aria-hidden />Ask Foreman
             </Button>
             <Button

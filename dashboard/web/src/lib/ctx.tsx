@@ -104,7 +104,7 @@ export function useProvider(go: (r: string) => void, panel: Panel, setPanel: (p:
   }, [toast, reload]);
 
   const defer = React.useCallback(async (item: any, minutes: number) => {
-    const { status, json } = await postJson("/api/defer", { lane: item.lane, minutes });
+    const { status, json } = await postJson("/api/defer", item.needKey ? { need: item.needKey, minutes } : { lane: item.lane, minutes });
     if (status === 200) {
       toast(minutes ? `Deferred until ${untilText(new Date(Date.now() + minutes * 60000).toISOString())}. Nothing was sent.` : "Back in the Inbox.");
       reload();

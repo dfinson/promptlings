@@ -129,6 +129,7 @@ export type State = {
   moves: any[];
   update: any;
   requests: any[];
+  deferredNeeds?: Record<string, string>;
   feedId?: number;
 };
 
@@ -201,13 +202,18 @@ export const RED = new Set(["blocked", "lane-failed", "ci-failing"]);
 export const kindOf = (item: any): [string, number] => KINDS[str(item.kind)] || [str(item.kind) || "Item", 4];
 export const needKey = (repo: string, item: any) => `${repo}|${str(item.kind)}|${str(item.lane)}|${str(item.title)}`;
 
-// Items only Foreman's status file knows about, for lanes the store does not hold.
-export function fileNeeds(s: State | null) {
+// Items only Foreman's status file knows about, for lanes the store does not hold. Each carries its key and any deferral the server keeps for it.
+export function allFileNeeds(s: State | null) {
   const held = new Set(arr(s?.lanes).map((l) => l.id));
   const out: { repo: string; item: any; key: string }[] = [];
-  for (const e of entries(s)) for (const item of arr(fileOf(e)?.attention)) if (!held.has(item.lane)) out.push({ repo: e.key, item, key: needKey(e.key, item) });
+  for (const e of entries(s)) for (const item of arr(fileOf(e)?.attention)) {
+    if (held.has(item.lane)) continue;
+    const key = needKey(e.key, item);
+    out.push({ repo: e.key, key, item: { ...item, needKey: key, deferredUntil: s?.deferredNeeds?.[key] ?? null } });
+  }
   return out.sort((a, b) => kindOf(a.item)[1] - kindOf(b.item)[1] || (parse(a.item.since || a.item.at) ?? Infinity) - (parse(b.item.since || b.item.at) ?? Infinity));
 }
+export const fileNeeds = (s: State | null, deferred = false) => allFileNeeds(s).filter((x) => isDeferred(x.item) === deferred);
 export const needGroup = (item: any) => (RED.has(str(item.kind)) ? "outside" : "judgment");
 
 // Requests the page queued for Foreman about one lane or one status-file item, still waiting to be read.

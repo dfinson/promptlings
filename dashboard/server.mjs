@@ -1006,7 +1006,7 @@ function pageState() {
   const lanes = lanesView();
   // Requests Foreman has not taken yet, so an Inbox row can say its reply is waiting.
   const requests = (store.meta("requests") ?? []).map(({ id, at, request, repo, lane, displayPrompt }) => ({ id, at, request, repo, lane: lane ?? null, displayPrompt }));
-  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, feedId: store.lastFeedId() };
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, deferredNeeds: store.deferredNeeds(), feedId: store.lastFeedId() };
 }
 
 // Phone access setup: started, extended and stopped, and phones paired and unpaired, from this PC page
@@ -1053,9 +1053,13 @@ async function pageRoute(path, request, response, target) {
     }
     if (path === "/api/defer") {
       const minutes = Number(body.minutes);
-      if (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane)) { send(response, 404, { ok: false, error: "No such lane." }); return; }
+      // A status-file item has no lane in the store, so the page defers it by its item key instead.
+      const need = typeof body.need === "string" && body.need.length > 0 && body.need.length <= 600 ? body.need : null;
+      if (!need && (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane))) { send(response, 404, { ok: false, error: "No such lane." }); return; }
       if (!(minutes >= 0 && minutes <= 24 * 60)) { send(response, 400, { ok: false, error: "Defer takes 0 to 1,440 minutes." }); return; }
-      const until = store.defer(body.lane, minutes ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null);
+      const at = minutes ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null;
+      const until = need ? store.deferNeed(need, at) : store.defer(body.lane, at);
+      if (need) broadcast("state");
       send(response, 200, { ok: true, deferredUntil: until });
       return;
     }

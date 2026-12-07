@@ -108,9 +108,11 @@ export function SpendView() {
     const text = str(r.label) || str(r.lane) || "Unnamed";
     if (!lane) return <span>{text}</span>;
     return (
-      <button type="button" className="text-left text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: lane.id })}>
-        {text}
-      </button>
+      <Tip content="Opens this lane's panel">
+        <button type="button" className="text-left text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: lane.id })}>
+          {text}
+        </button>
+      </Tip>
     );
   };
   const items = (r: any) => arr(r.workItems).map(str).filter(Boolean).join(", ") || "No work item";

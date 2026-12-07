@@ -672,6 +672,19 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const until = (meta("deferred") ?? {})[laneId];
     return until && Date.parse(until) > clock() ? until : null;
   };
+  // Items only Foreman's status file knows about have no lane in the store, so they are deferred by the page's item key.
+  const deferNeed = (key, until) => {
+    const all = meta("deferred-needs") ?? {};
+    const now = clock();
+    for (const [k, value] of Object.entries(all)) if (Date.parse(value) <= now) delete all[k];
+    if (until) all[key] = until; else delete all[key];
+    meta("deferred-needs", all);
+    return until ?? null;
+  };
+  const deferredNeeds = () => {
+    const now = clock();
+    return Object.fromEntries(Object.entries(meta("deferred-needs") ?? {}).filter(([, until]) => Date.parse(until) > now));
+  };
 
   const recordMove = tx(({ item, lane = null, from = null, to, by = "Foreman" }) => {
     const at = iso();
@@ -721,7 +734,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   return {
     db, registerLane, report, decide, take, received, setWaiting, connection, observe, markMerged, markVerified, vanish, restarted, recordMove,
-    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil,
+    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil, deferNeed, deferredNeeds,
     feed: (type, laneId, body) => feed(type, laneId, body),
     close: () => db.close(),
   };
