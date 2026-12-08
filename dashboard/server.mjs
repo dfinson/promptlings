@@ -523,10 +523,9 @@ function laneDetail(key, id) {
 // ---------- requests to Foreman ----------
 
 // The page's buttons queue requests here, and Foreman's wait on the lane tools returns them. Nothing is sent into a session.
-const MAX_BODY = 4096;
+const MAX_BODY = 64 * 1024;
 // A lane's decision request carries its question, reasoning, alternatives and links.
 const MAX_LANE_BODY = 64 * 1024;
-const MAX_TEXT = 1000;
 const MAX_TARGETS = 5;
 const REPEAT_MS = 15000;
 const REFRESH_MS = 20000;
@@ -644,10 +643,8 @@ function validateRequest(body) {
   }
   if (body.request === "ask") {
     if (typeof body.text !== "string" || !body.text.trim()) return "Ask Foreman needs some words.";
-    if (body.text.length > MAX_TEXT) return "Ask Foreman takes at most 1,000 characters.";
   } else if (body.request === "connect" && body.text !== undefined) {
     if (typeof body.text !== "string") return "The note must be text.";
-    if (body.text.length > MAX_TEXT) return "The note takes at most 1,000 characters.";
   } else if (body.text !== undefined) {
     return `${body.request} takes no text.`;
   }
@@ -1048,7 +1045,7 @@ async function pageRoute(path, request, response, target) {
     const { body, error } = await readJson(request);
     if (error) { send(response, 400, { ok: false, error }); return; }
     if (path === "/api/decide") {
-      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, escalation: body.escalation, answer: body.answer, note: typeof body.note === "string" ? body.note.slice(0, MAX_TEXT) : null, source: "pc" });
+      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, escalation: body.escalation, answer: body.answer, note: typeof body.note === "string" ? body.note : null, source: "pc" });
       const lane = result.decision ? store.lane(result.decision.lane) : null;
       send(response, result.ok ? 200 : result.error === "stale" ? 409 : result.error === "unknown-lane" ? 404 : 403, result.decision ? { ...result, delivery: store.delivery(result.decision, lane) } : result);
       return;
@@ -1068,7 +1065,7 @@ async function pageRoute(path, request, response, target) {
     if (path === "/api/update-template") {
       // Saving null or an empty template returns to the default.
       if (body.template !== null && typeof body.template !== "string") { send(response, 400, { ok: false, error: "The template must be text." }); return; }
-      if (typeof body.template === "string" && body.template.length > MAX_TEXT * 4) { send(response, 400, { ok: false, error: "The template takes at most 4,000 characters." }); return; }
+      if (typeof body.template === "string" && body.template.length > 4000) { send(response, 400, { ok: false, error: "The template takes at most 4,000 characters." }); return; }
       store.meta("update-template", body.template && body.template.trim() ? body.template : null);
       broadcast("state");
       send(response, 200, { ok: true, update: updateOf(lanesView()) });

@@ -145,7 +145,7 @@ export function BoardView() {
       {lanes.length
         ? groups.map(([name, ls]) => (
             <section key={name || "all"} className="space-y-3">
-              {name ? <h2 className="text-lg font-semibold">{name} <Hint tip="Lanes in this group that match the filter" className="font-normal text-muted-foreground">{plural(ls.length, "lane")}</Hint></h2> : null}
+              {name ? <h2 className="text-lg font-semibold">{name} <span className="font-normal text-muted-foreground">{plural(ls.length, "lane")}</span></h2> : null}
               {layout === "lifecycle" ? (
                 <ul className="space-y-3">{ls.map((l) => <HistoryRow key={l.id} lane={l} />)}</ul>
               ) : (
@@ -159,17 +159,15 @@ export function BoardView() {
                       <div key={p} role="group" aria-label={`${p}, ${plural(total, "lane")}`} className={cn("min-w-0 flex-col gap-3", picked === p ? "flex" : "hidden md:flex")}>
                         <div className="flex items-baseline justify-between border-b border-border pb-2">
                           <h3 className="text-base font-semibold"><Hint tip={PHASE_EMPTY[p]}>{p}</Hint></h3>
-                          <Hint tip={`Lanes in ${p} that match the filter`} className="tabular-nums text-muted-foreground">{total}</Hint>
+                          <span className="tabular-nums text-muted-foreground">{total}</span>
                         </div>
                         {need ? <p className="text-base text-red-300"><Hint tip="Lanes in this phase waiting for your approval or decision. Answer them in the Inbox.">{need} need{need === 1 ? "s" : ""} you</Hint></p> : null}
                         {!total ? <p className="text-sm text-muted-foreground">{PHASE_EMPTY[p]}</p> : null}
                         {col.map((l) => <LaneCard key={l.id} lane={l} />)}
                         {p === "Done" && total > DONE_SHOWN ? (
-                          <Tip content={moreDone ? "Shows only the most recently finished lanes" : "Shows every finished lane"}>
-                            <button type="button" className="tap self-start text-base text-primary hover:underline" aria-expanded={moreDone} onClick={() => setMoreDone(!moreDone)}>
-                              {moreDone ? `Show the latest ${DONE_SHOWN}` : `and ${total - DONE_SHOWN} more`}
-                            </button>
-                          </Tip>
+                          <button type="button" className="tap self-start text-base text-primary hover:underline" aria-expanded={moreDone} onClick={() => setMoreDone(!moreDone)}>
+                            {moreDone ? `Show the latest ${DONE_SHOWN}` : `and ${total - DONE_SHOWN} more`}
+                          </button>
                         ) : null}
                       </div>
                     );
@@ -199,37 +197,35 @@ export function LaneCard({ lane: l }: { lane: any }) {
   const prText = `${pr?.number ? `PR #${pr.number}` : "Pull request"}${pr?.merged ? ", merged" : ""}`;
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-border bg-card transition-colors hover:border-primary focus-within:border-primary">
-      <Tip content="Opens the lane panel with its status, history and actions">
         <button
           type="button"
           onClick={() => open({ kind: "lane", id: l.id })}
           aria-label={`${title}. Open the lane panel`}
           className="flex w-full min-w-0 flex-col gap-2 rounded-lg p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <Hint tip={title} focusable={false} className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</Hint>
+          <span className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</span>
           <span className="flex flex-wrap gap-1.5">
             <StateBadge lane={l} focusable={false} />
             {foundByScan(l) ? <ScanBadge /> : null}
           </span>
           {!str(l.phase) ? <Hint tip="The lane has not reported a phase yet, so the board shows it at the start" focusable={false} className="text-sm text-muted-foreground">{phaseText(l)}</Hint> : null}
-          <Hint tip={laneDoing(l)} focusable={false} className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}{d.doingAt && str(l.doing) ? `, since ${ago(d.doingAt)}` : ""}</Hint>
+          <span className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}{d.doingAt && str(l.doing) ? `, since ${ago(d.doingAt)}` : ""}</span>
           {cause ? <Hint tip="Why Foreman shows this state" focusable={false} className="line-clamp-2 break-words text-sm text-amber-300">{cause}</Hint> : null}
           {tries ? <Hint tip={`Foreman retries a failed step up to ${limit} times before it asks you`} focusable={false} className="text-sm text-amber-300">Retry {tries} of {limit}</Hint> : null}
-          {branch ? <Hint tip={`Branch: ${branch}`} focusable={false} className="min-w-0 truncate font-mono text-sm text-muted-foreground">{branch}</Hint> : null}
+          {branch ? <Hint tip="The git branch this lane works on" focusable={false} className="min-w-0 truncate font-mono text-sm text-muted-foreground">{branch}</Hint> : null}
           {num(l.attempt) && num(l.attempt)! > 1 ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try." focusable={false} className="text-sm text-amber-300">Attempt {l.attempt}</Hint> : null}
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <Hint tip="The tool running this lane's session" focusable={false}>{hostName(l.harness)}</Hint>
             {l.lastEventAt ? <Time at={l.lastEventAt} focusable={false} className="font-mono">{ago(l.lastEventAt)}</Time> : <span className="font-mono">not reported yet</span>}
-            {helpers ? <Hint tip={`Helper agents this lane started: ${helpers}`} focusable={false} className="inline-flex items-center gap-1"><Users className="size-4" aria-hidden />{helpers}</Hint> : null}
+            {helpers ? <Hint tip="Helper agents this lane started" focusable={false} className="inline-flex items-center gap-1"><Users className="size-4" aria-hidden />{helpers}</Hint> : null}
             {cost ? <Hint tip="What this lane has cost so far, from CodeBurn" focusable={false} className="inline-flex items-center gap-1"><Coins className="size-4" aria-hidden />{cost}</Hint> : null}
           </span>
         </button>
-      </Tip>
       {pr || deps.length ? (
         <div className="flex min-w-0 flex-col gap-1 border-t border-border px-4 py-2 text-sm text-muted-foreground">
           {pr ? (
             pr.url ? (
-              <ExtLink href={pr.url} tip={pr.merged ? "Opens the lane's merged pull request on the code host" : "Opens the lane's pull request on the code host"}>{prText}</ExtLink>
+              <ExtLink href={pr.url}>{prText}</ExtLink>
             ) : (
               <Hint tip={pr.merged ? "The lane's pull request has merged" : "The lane reported a pull request without a link"} className={pr.merged ? "text-emerald-300" : undefined}>{prText}</Hint>
             )
@@ -286,7 +282,6 @@ function HistoryRow({ lane: l }: { lane: any }) {
   const title = str(l.title) || l.id;
   return (
     <li>
-      <Tip content="Opens the lane panel with its status, history and actions">
       <button
         type="button"
         onClick={() => open({ kind: "lane", id: l.id })}
@@ -316,7 +311,6 @@ function HistoryRow({ lane: l }: { lane: any }) {
           <Hint key={i} tip="The lane returned to an earlier phase, for example after a review asked for changes" focusable={false} className="text-sm text-amber-300">From {x.from}: back to {x.to}{x.attempt ? `, attempt ${x.attempt}` : ""}{x.by ? ` (${x.by})` : ""}</Hint>
         ))}
       </button>
-      </Tip>
     </li>
   );
 }

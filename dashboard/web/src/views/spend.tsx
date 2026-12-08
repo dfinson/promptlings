@@ -7,7 +7,6 @@ import { arr, cn, num, obj, plural, str } from "@/lib/utils";
 import { laneById } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { Empty, Section, Segmented } from "@/components/ui/misc";
-import { Tip } from "@/components/ui/tooltip";
 import { Hint, Time } from "./common";
 
 const PERIODS = [{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }] as const;
@@ -109,11 +108,9 @@ export function SpendView() {
     const text = str(r.label) || str(r.lane) || "Unnamed";
     if (!lane) return <span>{text}</span>;
     return (
-      <Tip content="Opens this lane's panel">
-        <button type="button" className="text-left text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: lane.id })}>
+      <button type="button" className="text-left text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: lane.id })}>
           {text}
         </button>
-      </Tip>
     );
   };
   const items = (r: any) => arr(r.workItems).map(str).filter(Boolean).join(", ") || "No work item";
@@ -218,12 +215,10 @@ function DayChart({ title, days, field, fmt }: { title: string; days: any[]; fie
         {days.map((d, i) => {
           const est = Boolean(d[`${field}Estimated`]);
           return (
-            <Tip key={str(d.day)} content={`${str(d.day)}: ${fmt(vals[i])}${est ? " estimated" : ""}`}>
-              <div tabIndex={-1} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+              <div key={str(d.day)} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
                 <div className={cn("w-full rounded-t-sm", est ? "bg-primary/50" : "bg-primary")} style={{ height: `${max ? Math.max(vals[i] ? 2 : 0, (vals[i] / max) * 100) : 0}%` }} />
                 <span aria-hidden className="text-sm text-muted-foreground">{!many || i % 5 === 0 || i === days.length - 1 ? dayName(str(d.day)) : "\u00a0"}</span>
               </div>
-            </Tip>
           );
         })}
       </div>

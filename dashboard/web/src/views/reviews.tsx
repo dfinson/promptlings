@@ -6,7 +6,6 @@ import { arr, cn, obj, plural, str } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, Section, Segmented } from "@/components/ui/misc";
-import { Tip } from "@/components/ui/tooltip";
 import { Hint } from "./common";
 
 type Kind = "spec" | "code-review";
@@ -115,10 +114,10 @@ export function ReviewsView() {
         <section ref={frameRef} aria-label={`${current.title}, open here`} className="space-y-3 rounded-lg border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="min-w-0 flex-1 text-lg font-semibold">{current.title}</h2>
-            <Button variant="outline" asChild tip={current.kind === "spec" ? "Opens your own copy in a new browser tab, where you comment and approve" : "Opens your own copy in a new browser tab, where findings are posted"}>
+            <Button variant="outline" asChild tip={current.kind === "spec" ? "Your own copy is where you comment and approve" : "Your own copy is where findings are posted"}>
               <a href={current.owner as string} target="_blank" rel="noreferrer" referrerPolicy="no-referrer"><ExternalLink className="size-4" aria-hidden />Open in new tab</a>
             </Button>
-            <Button variant="ghost" onClick={() => setShown(null)} tip="Closes the site on this page"><X className="size-4" aria-hidden />Close</Button>
+            <Button variant="ghost" onClick={() => setShown(null)}><X className="size-4" aria-hidden />Close</Button>
           </div>
           <iframe src={current.here as string} referrerPolicy="no-referrer" title={`${current.title}, ${KIND_WORD[current.kind]}`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" className="h-[75vh] w-full rounded-md border bg-background" />
         </section>
@@ -144,7 +143,7 @@ export function ReviewsView() {
                 const col = mine.filter((x) => columnOf(x) === c.value);
                 return (
                   <div key={c.value} role="group" aria-label={`${c.label}, ${plural(col.length, "site")}`} className={cn("space-y-3", pick === c.value ? "block" : "hidden lg:block")}>
-                    <h3 className="flex items-center justify-between text-base font-semibold"><Hint tip={COLUMN_TIP[c.value]}>{c.label}</Hint><Hint tip={`${KIND_WORD[kind]} sites at this stage`} className="font-normal tabular-nums text-muted-foreground">{col.length}</Hint></h3>
+                    <h3 className="flex items-center justify-between text-base font-semibold"><Hint tip={COLUMN_TIP[c.value]}>{c.label}</Hint><span className="font-normal tabular-nums text-muted-foreground">{col.length}</span></h3>
                     {col.length ? col.map((x) => {
                       const down = obj(health[x.address])?.answering === false;
                       const isShown = shown === x.address;
@@ -156,22 +155,21 @@ export function ReviewsView() {
                             {down ? <Badge tone="amber" tip="The site did not answer its last health check. Its lane may have stopped serving it.">Not answering</Badge> : null}
                           </div>
                           <div className="text-base font-medium">{x.title}</div>
-                          <Tip content="Opens the panel of the lane serving this site"><button type="button" className="text-left text-sm text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: x.laneId })}>Lane: {x.laneName}</button></Tip>
+                          <button type="button" className="text-left text-sm text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: x.laneId })}>Lane: {x.laneName}</button>
                           <p className="text-sm text-muted-foreground"><Hint tip="Waiting: not yet acted on. Included: taken into a revision. Posted: sent to the change. Stale: written against an older version.">{countWords(x)}</Hint></p>
                           {!x.owner ? <p role="status" className="text-sm text-amber-400">Owner link missing. The lane must report its private launch link.</p>
                             : !x.here ? <p role="status" className="text-sm text-muted-foreground">Open in a new tab to start your private owner session.</p> : null}
                           <div className="flex flex-wrap gap-2">
                             <Button size="sm" variant={isShown ? "secondary" : "default"} aria-expanded={isShown}
-                              reason={down ? "The site is not answering. Its lane may have stopped serving it." : !x.owner ? "The lane has not reported its private launch link, so your copy cannot open." : !x.here ? "Your copy is served from another host, so it opens only in a new tab." : null}
-                              tip="Shows your own copy on this page" onClick={() => setShown(isShown ? null : x.address)}>
+                              reason={down ? "The site is not answering. Its lane may have stopped serving it." : !x.owner ? "The lane has not reported its private launch link, so your copy cannot open." : !x.here ? "Your copy is served from another host, so it opens only in a new tab." : null} onClick={() => setShown(isShown ? null : x.address)}>
                               {isShown ? "Close" : "Open here"}
                             </Button>
                             {x.owner ? (
-                              <Button size="sm" variant="outline" asChild tip={x.kind === "spec" ? "Opens your own copy in a new browser tab, where you comment and approve" : "Opens your own copy in a new browser tab, where findings are posted"}>
+                              <Button size="sm" variant="outline" asChild tip={x.kind === "spec" ? "Your own copy is where you comment and approve" : "Your own copy is where findings are posted"}>
                                 <a href={x.owner} target="_blank" rel="noreferrer" referrerPolicy="no-referrer">Open in new tab</a>
                               </Button>
                             ) : null}
-                            <Button size="sm" variant="outline" asChild tip="Opens the shared reviewer copy, which carries no owner access">
+                            <Button size="sm" variant="outline" asChild tip="The shared copy for other reviewers, which carries no owner access">
                               <a href={x.address} target="_blank" rel="noreferrer">Reviewer copy</a>
                             </Button>
                           </div>

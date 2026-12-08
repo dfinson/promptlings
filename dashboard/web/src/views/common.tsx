@@ -1,7 +1,7 @@
 import * as React from "react";
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Copy, ExternalLink, Hand, Loader2, PauseCircle, RotateCw } from "lucide-react";
 import { useApp } from "@/lib/ctx";
-import { credits, full } from "@/lib/format";
+import { credits } from "@/lib/format";
 import { arr, cn, endless, num, obj, str } from "@/lib/utils";
 import { VERBS, laneStateBadge } from "@/lib/model";
 import { Badge } from "@/components/ui/badge";
@@ -62,9 +62,9 @@ export function Hint({ tip, children, className, focusable = true }: { tip: Reac
   );
 }
 
-// A short or relative time with the full local date and time in its tooltip.
-export function Time({ at, children, className, focusable = true }: { at: unknown; children: React.ReactNode; className?: string; focusable?: boolean }) {
-  return <Hint tip={full(at)} className={className} focusable={focusable}>{children}</Hint>;
+// A short or relative time.
+export function Time({ children, className }: { at: unknown; children: React.ReactNode; className?: string; focusable?: boolean }) {
+  return <span className={className}>{children}</span>;
 }
 
 const money = (spend: any, n: unknown) => `${str(obj(spend?.currency)?.symbol) || "$"}${(num(n) || 0).toFixed(2)}`;
@@ -84,7 +84,7 @@ export function laneSpend(spend: any, id: string): string | null {
 export function OpenInSession({ lane, repo, primary }: { lane: string; repo: string; primary?: boolean }) {
   const { send } = useApp();
   return (
-    <Button variant={primary ? "default" : "outline"} tip="Asks Foreman to bring this lane's session to the front on this computer" onClick={() => send({ request: "resume-lane", repo, lane })}>
+    <Button variant={primary ? "default" : "outline"} onClick={() => send({ request: "resume-lane", repo, lane })}>
       Open in session
     </Button>
   );
@@ -101,9 +101,7 @@ export function LaneLinks({ lanes }: { lanes: any[] }) {
         const title = str(d?.title) || str(known?.title) || id;
         const text = `${title}${d?.merged ? " (merged)" : ""}`;
         return known ? (
-          <Tip key={id} content="Opens this lane's details">
-            <button type="button" onClick={(e) => { e.stopPropagation(); open({ kind: "lane", id }); }} className="tap text-left text-primary underline-offset-4 hover:underline">{text}</button>
-          </Tip>
+          <button key={id} type="button" onClick={(e) => { e.stopPropagation(); open({ kind: "lane", id }); }} className="tap text-left text-primary underline-offset-4 hover:underline">{text}</button>
         ) : <Hint key={id} tip="This lane is no longer in Foreman's record, so it has no details to open">{text}</Hint>;
       })}
     </span>
@@ -111,19 +109,18 @@ export function LaneLinks({ lanes }: { lanes: any[] }) {
 }
 
 // A link that opens outside the dashboard, in a new tab.
-export function ExtLink({ href, tip, children }: { href: string; tip: string; children: React.ReactNode }) {
-  return (
-    <Tip content={tip}>
-      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
-        {children}
-        <ExternalLink className="size-4" aria-hidden />
-      </a>
-    </Tip>
+export function ExtLink({ href, tip, children }: { href: string; tip?: string; children: React.ReactNode }) {
+  const link = (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
+      {children}
+      <ExternalLink className="size-4" aria-hidden />
+    </a>
   );
+  return tip ? <Tip content={tip}>{link}</Tip> : link;
 }
 
 // Copies text to the clipboard and says so.
-export function CopyButton({ text, label = "Copy", tip = "Copies this text so you can paste it elsewhere" }: { text: string; label?: string; tip?: string }) {
+export function CopyButton({ text, label = "Copy", tip }: { text: string; label?: string; tip?: string }) {
   const { toast } = useApp();
   return (
     <Button
@@ -169,7 +166,7 @@ export function RequestButton({ verb, body, items, label, reason, variant = "out
   const off = offline ? OFFLINE_REASON : reason || null;
   return (
     <>
-      <Button variant={variant} size={size} reason={off} tip={v ? `${v.writes} ${v.never}` : "Sends this request to Foreman after you confirm it"} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+      <Button variant={variant} size={size} reason={off} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
         {text}
       </Button>
       <Dialog
@@ -179,10 +176,9 @@ export function RequestButton({ verb, body, items, label, reason, variant = "out
         description={v?.writes}
         footer={
           <>
-            <Button variant="ghost" tip="Closes this without sending anything" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
             <Button
               reason={busy ? "Sending this request now" : null}
-              tip="Sends this request to Foreman"
               onClick={async () => {
                 setBusy(true);
                 const ok = await send(body);
@@ -210,7 +206,7 @@ const TONE: Record<string, string> = { authorization: "text-blue-300", judgment:
 
 // One list row. With onClick it is a button with a hover state and a chevron; without, it is plain text.
 // Lead (a checkbox) and action (a button) sit beside the row, never inside its own button.
-export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, action, label, tip = "Opens its details beside this list" }: { icon?: React.ElementType; tone?: string; title: React.ReactNode; meta: React.ReactNode[]; onClick?: () => void; lead?: React.ReactNode; action?: React.ReactNode; label?: string; tip?: string }) {
+export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, action, label, tip }: { icon?: React.ElementType; tone?: string; title: React.ReactNode; meta: React.ReactNode[]; onClick?: () => void; lead?: React.ReactNode; action?: React.ReactNode; label?: string; tip?: string }) {
   const body = (
     <>
       {Icon ? <Icon className={cn("mt-0.5 size-5 shrink-0", TONE[tone])} aria-hidden /> : null}
@@ -220,16 +216,17 @@ export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, ac
       </span>
     </>
   );
+  const rowButton = onClick ? (
+    <button type="button" onClick={onClick} aria-label={label} className="tap flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
+      {body}
+      <ChevronRight className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  ) : null;
   return (
     <li className="flex flex-wrap items-center gap-x-2 sm:flex-nowrap">
       {lead ? <span className="flex shrink-0 items-center self-stretch pl-4">{lead}</span> : null}
       {onClick ? (
-        <Tip content={tip}>
-          <button type="button" onClick={onClick} aria-label={label} className="tap flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none">
-            {body}
-            <ChevronRight className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-          </button>
-        </Tip>
+        tip ? <Tip content={tip}>{rowButton}</Tip> : rowButton
       ) : (
         <div className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3">{body}</div>
       )}
@@ -240,7 +237,7 @@ export function Row({ icon: Icon, tone = "muted", title, meta, onClick, lead, ac
 
 export function Check({ checked, onChange, label, tip }: { checked: boolean; onChange: (v: boolean) => void; label: string; tip?: string }) {
   return (
-    <Tip content={tip || (checked ? "Removes it from the selection" : "Adds it to the selection, so one request covers several")}>
+    <Tip content={tip || "Select several items to act on them with one request"}>
       <label className="tap flex cursor-pointer items-center justify-center">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="size-5 cursor-pointer accent-[hsl(var(--primary))]" />
       </label>

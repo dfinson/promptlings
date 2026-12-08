@@ -579,8 +579,8 @@ export function startPhoneListener(context, options = {}) {
     const body = await readJsonBody(request);
     const attempt = Number(body.attempt);
     const answer = typeof body.answer === "string" ? body.answer.trim() : "";
-    const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
-    if (typeof body.lane !== "string" || typeof body.kind !== "string" || body.revision == null || !Number.isInteger(attempt) || !answer || answer.length > 4000) {
+    const note = typeof body.note === "string" ? body.note.trim() : "";
+    if (typeof body.lane !== "string" || typeof body.kind !== "string" || body.revision == null || !Number.isInteger(attempt) || !answer) {
       json(response, 400, { ok: false, error: "invalid", message: "A decision needs a lane, kind, revision, attempt and answer." });
       return;
     }

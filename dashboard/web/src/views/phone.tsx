@@ -2,7 +2,7 @@ import * as React from "react";
 import { Clock, MonitorSmartphone, Power, Smartphone, X } from "lucide-react";
 import { getJson, postJson } from "@/lib/api";
 import { useApp } from "@/lib/ctx";
-import { ago, duration, full, parse, untilText, when } from "@/lib/format";
+import { ago, duration, parse, untilText, when } from "@/lib/format";
 import { arr, obj, str } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,7 +66,7 @@ export function PhoneView() {
   if (!st) return <Section title="Phone access">{notice ?? <Empty>Reading phone access.</Empty>}</Section>;
 
   const why = offline ? "The dashboard is offline. Phone access can be changed once it reconnects." : busy ? "Another phone access request is still running." : null;
-  const btn = (action: string, label: string, opts: { variant?: any; icon?: React.ElementType; body?: Record<string, unknown>; reason?: string | null; tip: string; size?: any } = { tip: "" }) => {
+  const btn = (action: string, label: string, opts: { variant?: any; icon?: React.ElementType; body?: Record<string, unknown>; reason?: string | null; tip?: string; size?: any } = {}) => {
     const Icon = opts.icon;
     return (
       <Button variant={opts.variant} size={opts.size} reason={opts.reason ?? why} tip={opts.tip} onClick={() => act(action, opts.body)}>
@@ -131,13 +131,13 @@ export function PhoneView() {
                   <p>Scan it with your phone's camera and sign in with the Microsoft account that owns this computer's tunnel.</p>
                   <p>Or type this code on the phone: <span className="font-mono text-2xl tracking-widest">{str(liveCode.code)}</span></p>
                   <p className="text-muted-foreground">Expires at <Time at={liveCode.expires}>{when(liveCode.expires)}</Time>.</p>
-                  {btn("code", "New code", { variant: "outline", icon: MonitorSmartphone, tip: "Replaces this code with a fresh one" })}
+                  {btn("code", "New code", { variant: "outline", icon: MonitorSmartphone })}
                 </div>
               </div>
             ) : (
               <div className="space-y-3">
                 <p>Show a QR code to scan with your phone, or a code to type on it. A code works once within 5 minutes.</p>
-                {btn("code", "Show pairing code", { icon: MonitorSmartphone, tip: "Shows a one-time code and its QR code" })}
+                {btn("code", "Show pairing code", { icon: MonitorSmartphone })}
               </div>
             )}
           </div>
@@ -152,7 +152,7 @@ export function PhoneView() {
                 key={str(p.id)}
                 icon={Smartphone}
                 title={str(p.name) || "Phone"}
-                meta={[<Time key="seen" at={p.lastSeen}>{`Last seen ${ago(p.lastSeen)}`}</Time>, <Hint key="expires" tip={full(p.expires) ? `Unpairs itself on ${full(p.expires)}. Each use pushes this back.` : undefined}>{`expires in ${duration(Math.max(0, (parse(p.expires) ?? 0) - Date.now()))} unless used`}</Hint>]}
+                meta={[<Time key="seen" at={p.lastSeen}>{`Last seen ${ago(p.lastSeen)}`}</Time>, <Hint key="expires" tip="Each use of the phone pushes this back">{`expires in ${duration(Math.max(0, (parse(p.expires) ?? 0) - Date.now()))} unless used`}</Hint>]}
                 action={btn("unpair", "Unpair", { variant: "outline", size: "sm", icon: X, body: { id: str(p.id) }, tip: "Removes this device. It needs a new code to come back." })}
               />
             ))}

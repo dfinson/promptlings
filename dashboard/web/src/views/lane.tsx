@@ -6,7 +6,6 @@ import { arr, endless, num, obj, plural, str } from "@/lib/utils";
 import { deliveryWord, entryOf, foundByScan, hostName, inboxFor, isDeferred, laneBranch, laneById, laneDoing, lanePr, nameOf, permissionText, phaseText, recoveryLimit, repliesFor } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
-import { Tip } from "@/components/ui/tooltip";
 import { Facts, Textarea } from "@/components/ui/misc";
 import { CopyBlock, ExtLink, Hint, LaneLinks, OpenInSession, StateBadge, Time, laneSpend } from "./common";
 import { ScanBadge } from "./board";
@@ -101,7 +100,7 @@ export function LanePanel({ id }: { id: string }) {
               ["Started", lane.startedAt ? when(lane.startedAt) : null],
               ["Spent", laneSpend(spend, id) ? <Hint tip="What this lane has cost so far, from CodeBurn">{laneSpend(spend, id)}</Hint> : "Nothing recorded yet"],
               ["Session", session],
-              ["Repository", str(lane.repo) ? <Hint tip={str(lane.repo)}>{repoEntry ? nameOf(repoEntry) : str(lane.repo).split(/[\\/]/).filter(Boolean).pop() || str(lane.repo)}</Hint> : null],
+              ["Repository", str(lane.repo) ? (repoEntry ? nameOf(repoEntry) : str(lane.repo).split(/[\\/]/).filter(Boolean).pop() || str(lane.repo)) : null],
               ["Worktree", str(lane.worktree) ? <span className="break-all font-mono text-sm">{str(lane.worktree)}</span> : null],
               ["Tab", str(lane.tab) || null],
               ["Waits on", deps.length ? <LaneLinks lanes={deps} /> : null],
@@ -115,7 +114,7 @@ export function LanePanel({ id }: { id: string }) {
             <h3 className={H3}>Pull request and branch</h3>
             <Facts
               rows={[
-                ["Pull request", pr ? (pr.url ? <ExtLink href={pr.url} tip="Opens the pull request on the code host in a new tab">{prText}</ExtLink> : prText) : null],
+                ["Pull request", pr ? (pr.url ? <ExtLink href={pr.url}>{prText}</ExtLink> : prText) : null],
                 ["Branch", branch ? <span className="break-all font-mono text-sm">{branch}</span> : null],
               ]}
             />
@@ -127,10 +126,10 @@ export function LanePanel({ id }: { id: string }) {
             <ul className="space-y-3">
               {sites.map((x) => (
                 <li key={x.address} className="space-y-1">
-                  <ExtLink href={x.owner || x.address} tip={x.owner ? `${siteKindTip(x)}. Opens your own copy in a new tab.` : `${siteKindTip(x)}. Opens the reviewer copy in a new tab, because the lane has not reported your private launch link.`}>{`${siteKindWord(x)}: ${x.title}`}</ExtLink>
+                  <ExtLink href={x.owner || x.address} tip={x.owner ? siteKindTip(x) : `${siteKindTip(x)}. This opens the reviewer copy, because the lane has not reported your private link.`}>{`${siteKindWord(x)}: ${x.title}`}</ExtLink>
                   <p className="text-sm text-muted-foreground">{[x.revision, x.state, countWords(x)].filter(Boolean).join(", ")}</p>
                   {x.owner ? (
-                    <ExtLink href={x.address} tip="Opens the shared reviewer copy, which carries no owner access">Reviewer copy</ExtLink>
+                    <ExtLink href={x.address} tip="The shared copy for other reviewers, which carries no owner access">Reviewer copy</ExtLink>
                   ) : <p role="status" className="text-sm text-amber-400">Owner link missing. The lane must report its private launch link.</p>}
                 </li>
               ))}
@@ -141,7 +140,7 @@ export function LanePanel({ id }: { id: string }) {
           <section className="space-y-3">
             <h3 className={H3}>Review request</h3>
             <p className="text-muted-foreground">{str(rr.colleague) ? `Ready to send to ${str(rr.colleague)}.` : "Ready to send to a reviewer."}</p>
-            <CopyBlock text={str(rr.text)} label="Copy request" tip="Copies the review request so you can paste it into chat or email" />
+            <CopyBlock text={str(rr.text)} label="Copy request" />
           </section>
         ) : null}
         {decisions.length ? (
@@ -190,7 +189,7 @@ export function LanePanel({ id }: { id: string }) {
             </ul>
           ) : <p className="text-muted-foreground">No helpers started yet.</p>}
           {helpers.length > 8 ? (
-            <Button variant="ghost" size="sm" tip={allHelpers ? "Shows only the latest 8 helpers" : "Lists every helper this lane started"} onClick={() => setAllHelpers((v) => !v)}>
+            <Button variant="ghost" size="sm" onClick={() => setAllHelpers((v) => !v)}>
               {allHelpers ? "Show fewer" : `Show all ${plural(helpers.length, "helper")}`}
             </Button>
           ) : null}
@@ -205,13 +204,11 @@ export function LanePanel({ id }: { id: string }) {
                 const details = Object.entries(obj(e.report) || {}).filter(([k, v]) => !["lane", "laneId", "kind"].includes(k) && v != null && str(typeof v === "object" ? JSON.stringify(v) : v));
                 return (
                   <li key={key}>
-                    <Tip content={shown ? "Hides this event's details" : "Shows everything this event reported"}>
-                      <button type="button" aria-expanded={shown} onClick={() => setOpenEvent(shown ? null : key)} className="tap flex w-full items-start gap-3 rounded-md px-2 py-1 text-left hover:bg-accent">
+                    <button type="button" aria-expanded={shown} onClick={() => setOpenEvent(shown ? null : key)} className="tap flex w-full items-start gap-3 rounded-md px-2 py-1 text-left hover:bg-accent">
                         <span className="w-28 shrink-0 font-mono text-sm text-muted-foreground">{when(e.at)}</span>
                         <span className="min-w-0 flex-1 break-words">{eventWords(e)}</span>
                         <ChevronDown className={`mt-1 size-4 shrink-0 text-muted-foreground transition-transform ${shown ? "rotate-180" : ""}`} aria-hidden />
                       </button>
-                    </Tip>
                     {shown ? (
                       <dl className="ml-[8.5rem] mt-1 space-y-1 text-sm">
                         {details.length ? details.map(([k, v]) => (
@@ -254,10 +251,10 @@ export function LanePanel({ id }: { id: string }) {
           }}
         >
           <label htmlFor={`ask-${id}`} className="block text-sm font-medium text-muted-foreground">Ask Foreman about this lane</label>
-          <Textarea id={`ask-${id}`} maxLength={1000} value={ask} onChange={(ev) => setAsk(ev.target.value)} placeholder="For example: why is this lane stalled?" />
+          <Textarea id={`ask-${id}`} value={ask} onChange={(ev) => setAsk(ev.target.value)} placeholder="For example: why is this lane stalled?" />
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <OpenInSession lane={id} repo={str(lane.repo)} primary={!item} />
-            <Button type="submit" variant="outline" tip="Sends your question to Foreman. Foreman answers in its own session, which the Chat with Foreman button opens." reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
+            <Button type="submit" variant="outline" tip="Foreman answers in its own session, which the Chat with Foreman button opens" reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
               <MessageSquare aria-hidden />Ask Foreman
             </Button>
             <Button

@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
 import { Empty, Section, Textarea } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
-import { Tip } from "@/components/ui/tooltip";
 import { Hint, LaneLinks, OpenInSession, Row, Time } from "./common";
 
 const GROUP_ICON: Record<string, React.ElementType> = { authorization: ShieldCheck, judgment: Hand, outside: AlertTriangle, stalled: Clock };
@@ -102,7 +101,7 @@ export function ItemBody({ item }: { item: any }) {
       ) : null}
       {links.length ? (
         <div className="flex flex-wrap gap-x-4 gap-y-1">
-          {links.map((x, i) => <Tip key={i} content="Opens this link in a new tab"><a href={x.url} target="_blank" rel="noreferrer" className="tap inline-flex items-center gap-1 text-primary hover:underline">{x.label}<ExternalLink className="size-4" aria-hidden /></a></Tip>)}
+          {links.map((x, i) => <a key={i} href={x.url} target="_blank" rel="noreferrer" className="tap inline-flex items-center gap-1 text-primary hover:underline">{x.label}<ExternalLink className="size-4" aria-hidden /></a>)}
         </div>
       ) : null}
       {arr(item.dependsOn).length ? <p className="text-muted-foreground">Depends on <LaneLinks lanes={arr(item.dependsOn)} /></p> : null}
@@ -170,7 +169,7 @@ export function DecisionActions({ item }: { item: any }) {
     out.push(...(sessionFirst ? [<OpenInSession key="open" lane={item.lane} repo={repo} primary />, retry] : [retry, <OpenInSession key="open" lane={item.lane} repo={repo} />]));
   } else if (b && item.category === "authorization") {
     out.push(say("approve", str(b.revision) && str(b.revision) !== "none" ? `Approve revision ${str(b.revision)}` : "Approve", str(b.kind), "approve", null, "Approves exactly this revision and lets the lane continue", true));
-    out.push(<Button key="revise" variant="outline" reason={off} tip="Opens a box to say what should change before you approve" onClick={() => setDraft({ label: "Request revision", answer: "revise", text: "" })}>Request revision</Button>);
+    out.push(<Button key="revise" variant="outline" reason={off} onClick={() => setDraft({ label: "Request revision", answer: "revise", text: "" })}>Request revision</Button>);
     out.push(say("reject", "Reject", str(b.kind), "reject", null, "Rejects this revision. The lane stops this path."));
     out.push(<OpenInSession key="open" lane={item.lane} repo={repo} />);
   } else if (b) {
@@ -180,16 +179,14 @@ export function DecisionActions({ item }: { item: any }) {
       const pick = other && alts.includes(other) ? other : alts[0];
       out.push(
         <span key="other" className="inline-flex flex-wrap gap-2">
-          <Tip content="Picks one of the other options listed above">
-            <select aria-label="Another answer" className="tap h-10 max-w-full rounded-md border border-input bg-background px-3 text-base" value={pick} onChange={(e) => setOther(e.target.value)}>
-              {alts.map((a) => <option key={a} value={a}>{a}</option>)}
-            </select>
-          </Tip>
-          <Button variant="outline" reason={off} tip="Answers with the option picked beside it" onClick={() => run("other", () => decide(item, str(b.kind), b.revision, b.attempt, pick, null))}>{busy === "other" ? "Sending" : "Use this answer"}</Button>
+          <select aria-label="Another answer" className="tap h-10 max-w-full rounded-md border border-input bg-background px-3 text-base" value={pick} onChange={(e) => setOther(e.target.value)}>
+            {alts.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <Button variant="outline" reason={off} onClick={() => run("other", () => decide(item, str(b.kind), b.revision, b.attempt, pick, null))}>{busy === "other" ? "Sending" : "Use this answer"}</Button>
         </span>,
       );
     }
-    out.push(<Button key="words" variant="outline" reason={off} tip="Opens a box to write your own answer" onClick={() => setDraft({ label: "Answer in my words", answer: null, text: "" })}><MessageSquare aria-hidden />Answer in my words</Button>);
+    out.push(<Button key="words" variant="outline" reason={off} onClick={() => setDraft({ label: "Answer in my words", answer: null, text: "" })}><MessageSquare aria-hidden />Answer in my words</Button>);
     out.push(<OpenInSession key="open" lane={item.lane} repo={repo} />);
   } else out.push(<OpenInSession key="open" lane={item.lane} repo={repo} primary />);
 
@@ -219,10 +216,10 @@ export function DecisionActions({ item }: { item: any }) {
           }}
         >
           <label className="block text-sm font-medium text-muted-foreground" htmlFor={`draft-${item.lane}`}>{draft.label}</label>
-          <Textarea id={`draft-${item.lane}`} maxLength={1000} autoFocus value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+          <Textarea id={`draft-${item.lane}`} autoFocus value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
           <div className="flex gap-2">
-            <Button type="submit" tip="Sends what you wrote to the lane" reason={off || (!draft.text.trim() ? "Write your answer first" : undefined)}>{busy === "draft" ? "Sending" : "Send"}</Button>
-            <Button type="button" variant="ghost" tip="Closes this box without sending anything" onClick={() => setDraft(null)}>Cancel</Button>
+            <Button type="submit" reason={off || (!draft.text.trim() ? "Write your answer first" : undefined)}>{busy === "draft" ? "Sending" : "Send"}</Button>
+            <Button type="button" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
           </div>
         </form>
       ) : null}
@@ -294,7 +291,7 @@ export function NeedPanel({ lane: id }: { lane: string }) {
       <SheetContent title={str(lane?.title) || id}>
         <div className="space-y-4">
           <p className="text-base">This item left the Inbox. The lane no longer waits on you for it.</p>
-          {lane ? <Button variant="outline" tip="Opens the lane panel with its status, history and actions" onClick={() => open({ kind: "lane", id })}>Open lane</Button> : null}
+          {lane ? <Button variant="outline" onClick={() => open({ kind: "lane", id })}>Open lane</Button> : null}
         </div>
       </SheetContent>
     );
@@ -305,7 +302,7 @@ export function NeedPanel({ lane: id }: { lane: string }) {
         <ItemBody item={item} />
         <DecisionActions item={item} />
         {lane ? (
-          <Button variant="link" className="px-0" tip="Opens the lane panel with its status, history and actions" onClick={() => open({ kind: "lane", id })}>
+          <Button variant="link" className="px-0" onClick={() => open({ kind: "lane", id })}>
             Open the lane panel<ChevronRight aria-hidden />
           </Button>
         ) : null}
@@ -359,20 +356,20 @@ export function FileNeedPanel({ needKey }: { needKey: string }) {
             if (!text.trim()) return;
             setBusy(true);
             // Name the lane only when Foreman knows it; the quoted title still ties the reply to this item.
-            const ok = await send({ request: "ask", repo, ...(laneRow || stored ? { lane: str(item.lane) } : {}), text: `About "${str(item.title)}": ${text.trim()}`.slice(0, 1000) });
+            const ok = await send({ request: "ask", repo, ...(laneRow || stored ? { lane: str(item.lane) } : {}), text: `About "${str(item.title)}": ${text.trim()}` });
             setBusy(false);
             if (ok) setText("");
           }}
         >
           <label htmlFor="reply-foreman" className="block text-sm font-medium text-muted-foreground">Reply to Foreman</label>
-          <Textarea id="reply-foreman" maxLength={900} value={text} onChange={(ev) => setText(ev.target.value)} placeholder="What Foreman should do about this" />
-          <Button type="submit" tip="Sends your reply to Foreman about this item" reason={off || (!text.trim() ? "Write your reply first" : undefined)}><MessageSquare aria-hidden />Reply to Foreman</Button>
+          <Textarea id="reply-foreman" value={text} onChange={(ev) => setText(ev.target.value)} placeholder="What Foreman should do about this" />
+          <Button type="submit" reason={off || (!text.trim() ? "Write your reply first" : undefined)}><MessageSquare aria-hidden />Reply to Foreman</Button>
         </form>
         <div className="flex flex-wrap gap-2">
           {showAct ? <Button reason={off} tip={act![2]} onClick={() => send({ request: act![0], repo, lane: laneRow.id })}>{act![1]}</Button> : null}
-          {stored ? <Button variant="outline" tip="Opens the lane panel with its status, history and actions" onClick={() => open({ kind: "lane", id: stored.id })}>Open lane</Button> : null}
+          {stored ? <Button variant="outline" onClick={() => open({ kind: "lane", id: stored.id })}>Open lane</Button> : null}
           {crUrl && /^https?:/i.test(crUrl) ? (
-            <Button variant="outline" asChild tip="Opens the change request on its code host in a new tab">
+            <Button variant="outline" asChild>
               <a href={crUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden />Open on the code host</a>
             </Button>
           ) : null}

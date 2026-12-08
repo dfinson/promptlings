@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
 import { Empty, Facts, Section, Segmented } from "@/components/ui/misc";
-import { Tip } from "@/components/ui/tooltip";
 import { Hint, RequestButton, Row, StateBadge, Time } from "./common";
 
 type Filter = "all" | "me" | "mine";
@@ -119,7 +118,7 @@ function RepoChanges({ e, heading }: { e: Entry; heading: boolean }) {
           </div>
         ) : <Empty>{empty}</Empty>}
         {rows.length > SHOWN ? (
-          <Button variant="link" tip={all ? "Lists only the first change requests" : "Lists every change request in this filter"} onClick={() => setAll((v) => !v)} aria-expanded={all}>{all ? "Show fewer" : `Show all ${rows.length}`}</Button>
+          <Button variant="link" onClick={() => setAll((v) => !v)} aria-expanded={all}>{all ? "Show fewer" : `Show all ${rows.length}`}</Button>
         ) : null}
       </Section>
     </div>
@@ -134,7 +133,6 @@ function CrRow({ e, c }: { e: Entry; c: any }) {
   const ap = approvalsText(c);
   return (
     <li>
-      <Tip content="Opens this change request's details, checks and lanes">
       <button
         type="button"
         onClick={() => open({ kind: "cr", repo: e.key, num: crNum(c) })}
@@ -142,7 +140,7 @@ function CrRow({ e, c }: { e: Entry; c: any }) {
         className="tap grid w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none lg:grid-cols-[minmax(0,1fr)_9rem_8rem_7rem_1.25rem]"
       >
         <span className="min-w-0">
-          <span className="block break-words text-base text-foreground"><Hint tip="Its number on the code host" focusable={false} className="font-mono text-muted-foreground">{crRef(c)}</Hint> {str(c.title)}</span>
+          <span className="block break-words text-base text-foreground"><span className="font-mono text-muted-foreground">{crRef(c)}</span> {str(c.title)}</span>
           <span className="block break-words text-sm text-muted-foreground">{sub}{c.waitingOnMe === true ? ", waiting on your review" : ""}</span>
         </span>
         <ChevronRight className="row-start-1 size-5 text-muted-foreground lg:col-start-5" aria-hidden />
@@ -154,7 +152,6 @@ function CrRow({ e, c }: { e: Entry; c: any }) {
           </Hint>
         </span>
       </button>
-      </Tip>
     </li>
   );
 }
@@ -183,7 +180,7 @@ export function CrPanel({ repo, num: n }: { repo: string; num: string }) {
       <div className="space-y-6">
         <div className="flex flex-wrap gap-2">
           {str(c.url) ? (
-            <Button asChild variant="default" tip="Opens this change request on the code host in a new tab">
+            <Button asChild variant="default">
               <a href={str(c.url)} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" aria-hidden />Open on the code host</a>
             </Button>
           ) : null}
@@ -219,7 +216,7 @@ export function CrPanel({ repo, num: n }: { repo: string; num: string }) {
                   <li key={i} className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <CircleX className="size-5 text-red-300" aria-hidden />
                     <span className="min-w-0 flex-1 break-words">{name}{took ? <span className="text-muted-foreground">, {took}</span> : null}</span>
-                    {url ? <Tip content="Opens this check's log on the code host in a new tab"><a className="tap inline-flex items-center gap-1 text-primary hover:underline" href={url} target="_blank" rel="noopener noreferrer">Open the log<ExternalLink className="size-4" aria-hidden /></a></Tip> : null}
+                    {url ? <a className="tap inline-flex items-center gap-1 text-primary hover:underline" href={url} target="_blank" rel="noopener noreferrer">Open the log<ExternalLink className="size-4" aria-hidden /></a> : null}
                   </li>
                 );
               })}
@@ -239,7 +236,6 @@ export function CrPanel({ repo, num: n }: { repo: string; num: string }) {
                     meta={[lane ? <StateBadge key="b" lane={lane} focusable={false} /> : "Not in the lane store", str(lane?.phase)]}
                     onClick={lane ? () => open({ kind: "lane", id }) : undefined}
                     label={`Open lane ${str(lane?.title) || id}`}
-                    tip="Opens this lane's panel"
                   />
                 );
               })}

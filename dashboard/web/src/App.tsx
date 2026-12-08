@@ -4,7 +4,7 @@ import logoUrl from "@/assets/cohortex-logo.svg";
 import { captureKey, getKey, onUnauthorized, setKey } from "@/lib/api";
 import { AppCtx, useApp, useProvider, type Panel } from "@/lib/ctx";
 import { ago, when } from "@/lib/format";
-import { arr, cn, obj, plural, str } from "@/lib/utils";
+import { arr, cn, obj, str } from "@/lib/utils";
 import { entries, entryOf, fileNeeds, hostName, inboxItems, laneById, nameOf, type State } from "@/lib/model";
 import { TooltipProvider, Tip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -41,20 +41,20 @@ function phoneNotice(phone: any): string | null {
 const repoWord = (s: State | null, repo: string) => { const e = entryOf(s, repo); return e ? nameOf(e) : repo.split(/[\\/]/).filter(Boolean).pop() || ""; };
 
 type Route = "board" | "inbox" | "focus" | "changes" | "activity" | "spend" | "reviews" | "phone";
-const NAV: { section: string; items: { route: Route; label: string; icon: React.ElementType; tip: string }[] }[] = [
+const NAV: { section: string; items: { route: Route; label: string; icon: React.ElementType; tip?: string }[] }[] = [
   {
     section: "Lanes",
     items: [
-      { route: "board", label: "Board", icon: Columns3, tip: "Every lane Foreman runs, by phase or by lane history" },
-      { route: "inbox", label: "Inbox", icon: InboxIcon, tip: "Decisions and blocked lanes waiting on you" },
+      { route: "board", label: "Board", icon: Columns3 },
+      { route: "inbox", label: "Inbox", icon: InboxIcon },
       { route: "focus", label: "Focus", icon: Target, tip: "What to do next across reviews, your changes and work items" },
     ],
   },
   {
     section: "Delivery",
     items: [
-      { route: "changes", label: "Change requests", icon: GitPullRequest, tip: "Open pull requests with their checks and approvals" },
-      { route: "activity", label: "Activity", icon: ActivityIcon, tip: "What Foreman and its lanes did, newest first" },
+      { route: "changes", label: "Change requests", icon: GitPullRequest },
+      { route: "activity", label: "Activity", icon: ActivityIcon },
       { route: "spend", label: "Spend", icon: Coins, tip: "What lanes and Foreman cost, read from CodeBurn on this computer" },
       { route: "reviews", label: "Reviews", icon: FileSearch, tip: "Specification and code review sites your lanes are serving" },
     ],
@@ -137,7 +137,7 @@ function Locked({ onKey }: { onKey: (k: string) => void }) {
       <p className="text-muted-foreground">Open the Foreman dashboard from the address Foreman gave you, or paste the page key from Foreman's dashboard settings.</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (v.trim()) onKey(v.trim()); }}>
         <Input aria-label="Page key" value={v} onChange={(e) => setV(e.target.value)} placeholder="Page key" />
-        <Button type="submit" tip="Opens the dashboard with this key">Open</Button>
+        <Button type="submit">Open</Button>
       </form>
     </main>
   );
@@ -197,17 +197,15 @@ function Nav({ route, onPick }: { route: Route; onPick: () => void }) {
   const seen = str(obj(s?.footer?.foreman)?.lastChecked);
   return (
     <div className="flex h-full flex-col">
-      <Tip content="Cohortex: collective intelligence, engineered execution. This is Foreman's dashboard." side="right">
-        <a
-          href="#board"
-          aria-label="Cohortex Foreman, open the Board"
-          onClick={(e) => { e.preventDefault(); e.currentTarget.blur(); go("board"); onPick(); }}
-          className="tap flex h-16 items-center gap-3 border-b border-border px-5 hover:bg-accent/40"
-        >
-          <Logo className="h-6" />
-          <span className="text-base font-medium text-muted-foreground">Foreman</span>
-        </a>
-      </Tip>
+      <a
+        href="#board"
+        aria-label="Cohortex Foreman, open the Board"
+        onClick={(e) => { e.preventDefault(); e.currentTarget.blur(); go("board"); onPick(); }}
+        className="tap flex h-16 items-center gap-3 border-b border-border px-5 hover:bg-accent/40"
+      >
+        <Logo className="h-6" />
+        <span className="text-base font-medium text-muted-foreground">Foreman</span>
+      </a>
       <nav aria-label="Pages" className="scroll-thin flex-1 overflow-y-auto px-3 py-4">
         {NAV.map((g) => (
           <div key={g.section} className="mb-5">
@@ -216,33 +214,28 @@ function Nav({ route, onPick }: { route: Route; onPick: () => void }) {
               {g.items.map((i) => {
                 const Icon = i.icon;
                 const active = i.route === route;
-                return (
-                  <li key={i.route}>
-                    <Tip content={i.tip} side="right">
-                      <a
-                        href={`#${i.route}`}
-                        aria-current={active ? "page" : undefined}
-                        onClick={(e) => { e.preventDefault(); e.currentTarget.blur(); go(i.route); onPick(); }}
-                        className={cn("tap flex items-center gap-3 rounded-md px-3 py-2 text-base transition-colors", active ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
-                      >
-                        <Icon className="h-5 w-5 shrink-0" />
-                        <span className="flex-1">{i.label}</span>
-                        {i.route === "inbox" && needs ? <Count n={needs} tone="red" /> : null}
-                      </a>
-                    </Tip>
-                  </li>
+                const link = (
+                  <a
+                    href={`#${i.route}`}
+                    aria-current={active ? "page" : undefined}
+                    onClick={(e) => { e.preventDefault(); e.currentTarget.blur(); go(i.route); onPick(); }}
+                    className={cn("tap flex items-center gap-3 rounded-md px-3 py-2 text-base transition-colors", active ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                  >
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span className="flex-1">{i.label}</span>
+                    {i.route === "inbox" && needs ? <Count n={needs} tone="red" /> : null}
+                  </a>
                 );
+                return <li key={i.route}>{i.tip ? <Tip content={i.tip} side="right">{link}</Tip> : link}</li>;
               })}
             </ul>
           </div>
         ))}
       </nav>
       <div className="border-t border-border px-5 py-4 text-sm text-muted-foreground">
-        <Tip content="Lanes by state, counted the same way as the board. Opens the Board." side="right">
-          <button type="button" onClick={() => { go("board"); onPick(); }} className="tap block w-full rounded-md text-left text-base text-foreground hover:underline">{str(counts?.text) || "No lanes yet"}</button>
-        </Tip>
+        <button type="button" onClick={() => { go("board"); onPick(); }} className="tap block w-full rounded-md text-left text-base text-foreground hover:underline">{str(counts?.text) || "No lanes yet"}</button>
         {hosts.length ? (
-          <Tip content="Running lanes connected to the dashboard, by the app each one runs in. Opens the Board." side="right">
+          <Tip content="Running lanes, by the app each one runs in" side="right">
             <button type="button" onClick={() => { go("board"); onPick(); }} className="tap mt-1 block w-full rounded-md text-left hover:underline">{hosts.map(([h, n]) => `${n} in ${hostName(h)}`).join(", ")}</button>
           </Tip>
         ) : null}
@@ -256,10 +249,8 @@ function ForemanStatus() {
   const { s } = useApp();
   const f = obj(s?.footer?.foreman) || {};
   const online = f.online === true;
-  const last = str(f.lastChecked);
-  const tip = `${last ? `Foreman last checked in ${ago(last)}` : "Foreman has not checked in since this dashboard started"}${online ? "" : ". It counts as offline after 2 minutes without a check-in"}. Opens Chat with Foreman.`;
   return (
-    <Tip content={tip}>
+    <Tip content="Online means Foreman checked in within the last 2 minutes">
       <button type="button" onClick={openChat} aria-label={`${online ? "Foreman online" : "Foreman offline"}, open Chat with Foreman`} className="tap flex items-center gap-2 rounded-md px-2 py-1 text-base hover:bg-accent">
         <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", online ? "bg-emerald-400" : "bg-muted-foreground")} />
         <span className="hidden sm:inline">{online ? "Foreman online" : "Foreman offline"}</span>
@@ -279,7 +270,7 @@ function BellButton() {
   const n = items.length + own.length + (moved ? 1 : 0) + (notice ? 1 : 0);
   return (
     <Popover open={shown} onOpenChange={setShown}>
-      <Tip content={n ? `${plural(n, "notification")}` : "No notifications"}>
+      <Tip content="Notifications">
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={n ? `Notifications, ${n}` : "Notifications"} className="relative">
             <Bell className="h-5 w-5" />
@@ -292,20 +283,16 @@ function BellButton() {
         <ul className="scroll-thin max-h-[60vh] overflow-y-auto">
           {moved ? (
             <li>
-              <Tip content="Opens Phone access" side="left">
-                <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
-                  {moved}
-                </button>
-              </Tip>
+              <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
+                {moved}
+              </button>
             </li>
           ) : null}
           {notice ? (
             <li>
-              <Tip content="Opens Phone access" side="left">
-                <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
-                  {notice}
-                </button>
-              </Tip>
+              <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
+                {notice}
+              </button>
             </li>
           ) : null}
           {items.map((i) => {
@@ -313,33 +300,27 @@ function BellButton() {
             const where = repoWord(s, str(i.repo || lane?.repo));
             return (
               <li key={i.lane}>
-                <Tip content="Opens this item with its actions" side="left">
-                  <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "need", lane: i.lane }); }}>
-                    <span className="text-base text-foreground">{str(i.title) || str(lane?.title) || i.lane}</span>
-                    <span className="text-sm text-muted-foreground">{[str(i.word), where].filter(Boolean).join(", ")}, <Time at={i.at} focusable={false}>{ago(i.at)}</Time></span>
-                  </button>
-                </Tip>
+                <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "need", lane: i.lane }); }}>
+                  <span className="text-base text-foreground">{str(i.title) || str(lane?.title) || i.lane}</span>
+                  <span className="text-sm text-muted-foreground">{[str(i.word), where].filter(Boolean).join(", ")}, <Time at={i.at} focusable={false}>{ago(i.at)}</Time></span>
+                </button>
               </li>
             );
           })}
           {own.map((x) => (
             <li key={x.key}>
-              <Tip content="Opens this item with its actions" side="left">
-                <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "file", key: x.key }); }}>
-                  <span className="text-base text-foreground">{str(x.item.title) || str(x.item.lane)}</span>
-                  <span className="text-sm text-muted-foreground">{[str(x.item.word) || str(x.item.kind), repoWord(s, x.repo)].filter(Boolean).join(", ")}{x.item.since || x.item.at ? <>, <Time at={x.item.since || x.item.at} focusable={false}>{ago(x.item.since || x.item.at)}</Time></> : null}</span>
-                </button>
-              </Tip>
+              <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "file", key: x.key }); }}>
+                <span className="text-base text-foreground">{str(x.item.title) || str(x.item.lane)}</span>
+                <span className="text-sm text-muted-foreground">{[str(x.item.word) || str(x.item.kind), repoWord(s, x.repo)].filter(Boolean).join(", ")}{x.item.since || x.item.at ? <>, <Time at={x.item.since || x.item.at} focusable={false}>{ago(x.item.since || x.item.at)}</Time></> : null}</span>
+              </button>
             </li>
           ))}
           {!n ? <li className="px-4 py-6 text-base text-muted-foreground">Nothing needs you.</li> : null}
         </ul>
         {items.length + own.length ? (
-          <Tip content="Shows everything that needs you" side="left">
-            <button type="button" className="tap flex w-full items-center justify-between border-t border-border px-4 py-3 text-base text-primary hover:bg-accent" onClick={() => { setShown(false); go("inbox"); }}>
-              Open the Inbox <ChevronRight className="h-4 w-4" />
-            </button>
-          </Tip>
+          <button type="button" className="tap flex w-full items-center justify-between border-t border-border px-4 py-3 text-base text-primary hover:bg-accent" onClick={() => { setShown(false); go("inbox"); }}>
+            Open the Inbox <ChevronRight className="h-4 w-4" />
+          </button>
         ) : null}
       </PopoverContent>
     </Popover>
@@ -395,7 +376,7 @@ function ChatWithForeman() {
       <Button
         className="fixed bottom-6 right-6 z-[55] h-12 rounded-full px-5 shadow-lg shadow-black/40"
         aria-label="Chat with Foreman"
-        tip="Send Foreman a message. It answers in its own session."
+        tip="Foreman answers in its own session, not on this page"
         onClick={openChat}
       >
         <MessageSquare /> <span className="hidden sm:inline">Chat with Foreman</span>
@@ -407,20 +388,17 @@ function ChatWithForeman() {
               {repos.length > 1 ? (
                 <label className="flex flex-col gap-2 text-sm text-muted-foreground">
                   Repository
-                  <Tip content="The repository this message is about">
-                    <select aria-label="Repository" className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground" value={repo} onChange={(e) => setPicked(e.target.value)}>
-                      {repos.map((e) => <option key={e.key} value={e.key}>{nameOf(e)}</option>)}
-                    </select>
-                  </Tip>
+                  <select aria-label="Repository" className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground" value={repo} onChange={(e) => setPicked(e.target.value)}>
+                    {repos.map((e) => <option key={e.key} value={e.key}>{nameOf(e)}</option>)}
+                  </select>
                 </label>
               ) : null}
               <label className="flex flex-col gap-2 text-sm text-muted-foreground">
                 Message
-                <Textarea aria-label="Message to Foreman" rows={6} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a question or give Foreman an instruction" />
+                <Textarea aria-label="Message to Foreman" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a question or give Foreman an instruction" />
               </label>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">{text.length} of 1000</span>
-                <Button type="submit" reason={reason} tip="Sends this message to Foreman">Send</Button>
+              <div className="flex items-center justify-end gap-3">
+                <Button type="submit" reason={reason}>Send</Button>
               </div>
             </form>
             <section className="mt-6 space-y-3 border-t border-border pt-4 text-base">
@@ -440,7 +418,7 @@ function ChatWithForeman() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">Foreman's session</span>
                   <span className="break-all font-mono text-sm">{str(f.sessionId)}</span>
-                  <CopyButton text={str(f.sessionId)} label="Copy" tip="Copies Foreman's session identifier so you can find or resume that session" />
+                  <CopyButton text={str(f.sessionId)} label="Copy" />
                 </div>
               ) : null}
             </section>

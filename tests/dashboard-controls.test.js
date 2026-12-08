@@ -1,4 +1,5 @@
-// Criterion: every dashboard control has a label and a tooltip, and no text starts with an exclamation mark.
+// Criterion: every dashboard control has a label, an icon-only control has a tooltip, and no text starts with an exclamation mark.
+// Labelled controls carry a tooltip only when a term in them needs explaining, so their tooltips are not required.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -71,12 +72,14 @@ function scan(src) {
 
 const labelled = (c) => c.aria || c.name === "Segmented" || c.name === "select" || /[A-Za-z{]/.test(c.inner.replace(/<[^>]*>/g, ""));
 
-test("every dashboard control has a tooltip and a label", () => {
+const iconOnly = (c) => !c.self && !/[A-Za-z{]/.test(c.inner.replace(/<[^>]*>/g, "")) && c.name !== "Segmented" && c.name !== "select";
+
+test("every dashboard control has a label, and every icon-only control a tooltip", () => {
   const missing = [];
   for (const f of files(SRC)) {
     for (const c of scan(readFileSync(f, "utf8"))) {
       const where = `${relative(SRC, f)}:${c.line} <${c.name}>`;
-      if (!c.tip) missing.push(`${where} has no tooltip`);
+      if (iconOnly(c) && !c.tip) missing.push(`${where} is icon-only and has no tooltip`);
       if (!labelled(c)) missing.push(`${where} has no label`);
     }
   }
