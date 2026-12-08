@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The stop hook for Copilot CLI (agentStop) and Claude Code (Stop): a lane that reported completion may not end its turn
-// while its pull request's checks are failing or still running. Every other case, including a dashboard that is not
+// while its pull request's relevant checks (every check when the lane named none) are failing or still running. Every other case, including a dashboard that is not
 // running or a session that is not a lane, ends the turn normally: the hook prints nothing and exits 0.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -427,6 +427,11 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     if (text(report.reviewer)) Object.assign(data, { reviewer: report.reviewer.trim().slice(0, 100) }), (dataChanged = true);
     // The parent work item groups the lane under it, whichever tracker holds it.
     if (text(report.parent)) Object.assign(data, { parent: report.parent.trim().slice(0, 200) }), (dataChanged = true);
+    // The checks that exercise the lane's change; the latest list replaces the earlier one and an empty list clears it.
+    if (Array.isArray(report.relevantChecks)) {
+      Object.assign(data, { relevantChecks: report.relevantChecks.filter(text).map((item) => item.trim().slice(0, 200)).slice(0, 30) });
+      dataChanged = true;
+    }
     // The latest list of review sites replaces the earlier one; an empty list clears it.
     if (Array.isArray(report.sites)) Object.assign(data, { sites: cleanSites(report.sites), sitesAt: at }), (dataChanged = true);
     if (report.kind === "phase") {
