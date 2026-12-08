@@ -1,5 +1,5 @@
 ---
-title: Installation
+browser_title: Installation
 permalink: /installation/
 description: Install, update and repair Cohortex with one command.
 ---

@@ -1,5 +1,5 @@
 ---
-title: Documentation
+browser_title: Documentation
 permalink: /
 ---
 

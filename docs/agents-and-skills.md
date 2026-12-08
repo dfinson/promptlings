@@ -1,5 +1,5 @@
 ---
-title: Agents and skills
+browser_title: Agents and skills
 permalink: /agents-and-skills/
 description: Choose a Cohortex agent for its role and a skill for the task.
 ---
