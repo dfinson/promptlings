@@ -108,7 +108,7 @@ export const VERBS: Record<string, { label: string; writes: string; never: strin
   verify: { label: "Verify on the environment", writes: "Starts a lane that checks the item on the test environment, creating test data and removing it afterwards.", never: "Never deploys, and never moves the item without a separate confirmation." },
   "daily-update": { label: "Write my update", writes: "Writes a draft of your daily update to your private Foreman storage.", never: "Posts nothing and sends nothing to anyone." },
   connect: { label: "Set up connections", writes: "Asks Foreman to set up or repair this repository's connections (code host, tracker, deploys and team). Foreman writes the settings to its own profile for this repository.", never: "Stores no credentials, and this page posts no settings." },
-  refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to refresh now, reading its lanes, checkpoints and observers.", never: "Changes nothing in any source." },
+  refresh: { label: "Ask Foreman to refresh lanes", writes: "Asks Foreman to refresh now, reading its lanes and checkpoints.", never: "Changes nothing in any source." },
   "refresh-lane": { label: "Refresh this lane", writes: "Asks Foreman to read this lane's session and checkpoint again.", never: "Changes nothing in the lane." },
   "recover-lane": { label: "Recover lane", writes: "Asks Foreman to recover this lane's session, or to report why it cannot.", never: "A restart or other destructive step comes back to you as a decision." },
   "launch-lane": { label: "Launch this lane", writes: "Asks Foreman to start this prepared lane in its own session.", never: "Starts no other lane." },

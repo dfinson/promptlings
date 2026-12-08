@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { discoverAgents, packageRoot } from "../lib/content.js";
-import { includesDashboard, includesMemorySkill, includesReadSide, publish, registerLaneTools } from "../lib/publish.js";
+import { includesDashboard, includesMemorySkill, includesReadSide, publish, registerLaneTools, registerStopHook } from "../lib/publish.js";
 import { includesCodeburn, parseArgs, usage } from "../lib/options.js";
 import { InstallError, runPackage } from "../lib/run.js";
 
@@ -58,7 +58,10 @@ async function main() {
   try {
     await (await import("../lib/tools.js")).installTools(options, temporary);
     publish(options, temporary);
-    if (includesDashboard(options)) await registerLaneTools(runAddMcp);
+    if (includesDashboard(options)) {
+      await registerLaneTools(runAddMcp);
+      registerStopHook();
+    }
     await (await import("../lib/memory.js")).installMemory(options, { runSkills, runAddMcp });
   } finally {
     rmSync(temporary, { recursive: true, force: true });

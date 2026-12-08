@@ -6,7 +6,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { validateReport, KINDS, LANE_ID, WAIT_LIMIT_MS } from "./store.mjs";
+import { validateReport, KINDS, LANE_ID, REPAIR_LIMIT, WAIT_LIMIT_MS } from "./store.mjs";
 import { foremanBase } from "./paths.mjs";
 
 const VERSION = "1.0.0";
@@ -175,7 +175,7 @@ async function disconnectAll(reason) {
   await Promise.allSettled([...lanes].filter((lane) => lane !== "foreman").map((lane) => call("/lane/disconnect", { body: { lane, reason }, timeoutMs: 2000 })));
 }
 
-// ---------- the three tools ----------
+// ---------- the four tools ----------
 
 const laneProperty = { type: "string", description: "Your lane identity from your kickoff, or \"foreman\" for Foreman." };
 const TOOLS = [
@@ -184,6 +184,8 @@ const TOOLS = [
     description: "Report to the Foreman dashboard: a phase change, a decision you need, a recovery, a decision you applied, a subagent, completion or the end of the lane. "
       + "A decision request must carry every field an Inbox item shows (question, why, recommendation, reasoning, alternatives each with option and consequence, links, attempt, dependencies, binds with kind, revision and attempt, and category judgment, authorization or outside); "
       + "one missing any field is refused and names what to add, so correct it and report again in the same turn. The sequence number is assigned for you. "
+      + `Report kind repair with the finding ID, or file and rule, before each repair round on a review or CI finding. The dashboard counts rounds per finding and refuses round ${REPAIR_LIMIT + 1}: `
+      + "that finding is then the person's decision, so report a decision request and hold. "
       + "Foreman reports with lane \"foreman\" and kind register, move, taken, reply or hello. "
       + "A reply answers dashboard chat: text, ids of the chat messages it answers, and forLane when it concerns one lane. Report taken with a chat id after relaying that message to a lane's session.",
     inputSchema: {
@@ -199,6 +201,9 @@ const TOOLS = [
         branch: { type: "string", description: "Optional. The lane's branch; report it once the branch exists." },
         pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane verified once the code host shows it open, and merged once it merges." },
         parent: { type: "string", description: "Optional. The parent work item, for grouping by parent." },
+        finding: { type: "string", description: "For a repair report: the finding ID being repaired." },
+        file: { type: "string", description: "For a repair report without a finding ID: the file the finding is in, given with rule." },
+        rule: { type: "string", description: "For a repair report without a finding ID: the rule or check that raised it, given with file." },
         specNote: { type: "string", description: "Optional, for a specification approval: the review's state in one short phrase, such as 3 comments, all answered, review passed." },
         sites: {
           type: "array",
@@ -229,16 +234,32 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { lane: laneProperty }, required: ["lane"], additionalProperties: false },
   },
   {
+    name: "hold",
+    description: "Hold instead of ending your turn while you need the person or your pull request is in flight. Returns only on your decision, a message the person typed to your lane on the dashboard, "
+      + "or a change to your pull request: its checks, conflicts, review threads, falling behind its base where the provider reports that, a new head commit or its merge. A decision has no timeout and no default. "
+      + "The call stays open with a progress notice every 25 seconds. It returns decision, message (with note) or change (state, checks, conflicts, threads, mergeState, sha, url), and signature when your pull request is known; "
+      + "pass that signature back as since on your next hold so a change is measured from what you last saw. Answer a message in your reply in this session, act on a change, then hold again. "
+      + "If the harness sends no progress token it returns waitAgain after one bounded wait, so hold again.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lane: { type: "string", description: "Your lane identity from your kickoff." },
+        since: { type: "string", description: "Optional. The signature your last hold returned." },
+      },
+      required: ["lane"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "wait",
-    description: "Wait for your decision instead of ending your turn when you need the person. Returns the decision as soon as it is made, or returns empty with waitAgain before its time limit, so call wait again. "
-      + "It may instead return a message the person typed to your lane on the dashboard: answer it in your reply in this session, act on it if it asks for something, then call wait again. "
-      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda (chat, requests, moves, startable, resume, attention) as soon as it changes; "
-      + "when the harness sends a progress token, Foreman's wait keeps the call open with progress notices until the agenda changes, whatever timeoutMs says, so an idle Foreman makes no model calls.",
+    description: "Foreman's wait. Lanes hold instead. Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda (chat, requests, moves, startable, resume, attention) as soon as it changes; "
+      + "when the harness sends a progress token, Foreman's wait keeps the call open with progress notices until the agenda changes, whatever timeoutMs says, so an idle Foreman makes no model calls. "
+      + "A lane that calls wait gets its decision, a message from the person or empty with waitAgain before the time limit.",
     inputSchema: {
       type: "object",
       properties: {
         lane: laneProperty,
-        since: { type: "string", description: "Foreman only: the agenda signature it last saw." },
+        since: { type: "string", description: "Foreman: the agenda signature it last saw." },
         timeoutMs: { type: "integer", description: `Optional. At most ${WAIT_MS} ms. Foreman leaves it out.` },
       },
       required: ["lane"],
@@ -354,6 +375,29 @@ async function foremanWait(args, signal, progress) {
   }
 }
 
+// A lane's hold: repeats the lane's wait until the person decides, writes to the lane or its pull request changes,
+// sending a progress notice every PROGRESS_MS. A decision has no timeout and no default.
+async function hold(args, signal, progress) {
+  const lane = laneOf(args);
+  if (lane === "foreman") throw new Refused("Foreman waits with wait; hold is for lanes.");
+  const rest = { lane, ...(typeof args.since === "string" ? { since: args.since } : {}) };
+  // Without a progress token nothing keeps the call alive past the harness's limit, so it returns after one wait
+  // with waitAgain, as Foreman's wait does, rather than being cancelled and read as the session taken over.
+  if (!progress) return wait(rest, signal);
+  let count = 0;
+  const notice = setInterval(() => { count += 1; progress(count).catch(() => {}); }, PROGRESS_MS);
+  try {
+    for (let first = rest.since === undefined; ; first = false) {
+      // Without a signature to compare, a short first wait takes one so a change soon after the hold begins is not missed.
+      const answer = await wait(first ? { ...rest, timeoutMs: 1000 } : rest, signal);
+      if (answer === null || !answer.waitAgain) return answer;
+      if (typeof answer.signature === "string") rest.since = answer.signature;
+    }
+  } finally {
+    clearInterval(notice);
+  }
+}
+
 // ---------- MCP over stdio ----------
 
 const write = (message) => new Promise((done) => process.stdout.write(`${JSON.stringify(message)}\n`, done));
@@ -368,11 +412,14 @@ async function toolCall(id, params) {
   try {
     if (params?.name === "report") result = textResult(await report(args));
     else if (params?.name === "state") result = textResult(await state(args));
-    else if (params?.name === "wait") {
+    else if (params?.name === "wait" || params?.name === "hold") {
       const token = params?._meta?.progressToken;
-      const long = args.lane === "foreman" && token !== undefined;
-      const progress = (count) => write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: count, message: "Waiting for the agenda to change." } });
-      const answer = long ? await foremanWait(args, controller.signal, progress) : await wait(args, controller.signal);
+      const holding = params.name === "hold";
+      const long = (holding || args.lane === "foreman") && token !== undefined;
+      const text = holding ? "Holding for your decision, a message or a pull request change." : "Waiting for the agenda to change.";
+      const progress = (count) => write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: count, message: text } });
+      const answer = holding ? await hold(args, controller.signal, long ? progress : null)
+        : long ? await foremanWait(args, controller.signal, progress) : await wait(args, controller.signal);
       if (answer === null) return;
       result = textResult(answer);
       await write({ jsonrpc: "2.0", id, result });
@@ -400,7 +447,7 @@ async function handle(message) {
       protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
       capabilities: { tools: {} },
       serverInfo: { name: "foreman-lane-tools", version: VERSION },
-      instructions: "Foreman's lane tools. Report with your lane identity from your kickoff, and call wait instead of ending your turn when you need the person.",
+      instructions: "Foreman's lane tools. Report with your lane identity from your kickoff, and call hold instead of ending your turn when you need the person or your pull request is in flight.",
     } });
     return;
   }

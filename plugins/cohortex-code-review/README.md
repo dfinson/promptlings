@@ -66,7 +66,7 @@ On Claude Code 2.1.220, `claude plugin list` can report `Status: disabled` immed
 
 ## What this plugin does not ship
 
-The cohortex repository contains ten agents and thirty-three skills. This plugin contains the-nitcracker and the `design-forks-and-bets` skill it loads. Other skills it uses when available, such as `review-comment-writing`, have written fallbacks in the agent text. Sparring Partner, Artifact Inspector, Memory Manager, Technical Demo, Interactive Presentation, Spec Master, Experiment Director, Foreman, Factory, and the skills stay installable through `npx cohortex` or by hand.
+The cohortex repository contains ten agents and thirty-two skills. This plugin contains the-nitcracker and the `design-forks-and-bets` skill it loads. Other skills it uses when available, such as `review-comment-writing`, have written fallbacks in the agent text. Sparring Partner, Artifact Inspector, Memory Manager, Technical Demo, Interactive Presentation, Spec Master, Experiment Director, Foreman, Factory, and the skills stay installable through `npx cohortex` or by hand.
 
 For the full review, use `npx cohortex --agents the-nitcracker,sparring-partner`. It installs both review agents, every bundled Cohortex skill and the complete supporting runtime. Sparring Partner supplies the review method. See [agents and skills](https://dfinson.github.io/cohortex/agents-and-skills/).
 

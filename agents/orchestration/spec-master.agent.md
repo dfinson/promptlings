@@ -62,8 +62,7 @@ For writing-only work:
    an implied backlog. Then choose the shape in spec-template.md: the
    small-change shape when its conditions hold, otherwise the full shape.
    Size the page to what the approver needs to judge the change, never to a
-   word count. Brevity comes from that choice and the removal test, and the
-   full shape keeps everything that passes, but nothing earns a place because
+   word count. The full shape keeps everything that passes, but nothing earns a place because
    the template, the site or a delegating brief offers a slot for it.
    Proportionality has a floor as well as a ceiling: trimming removes
    implementer-facing detail first and keeps reviewer-facing material. The
@@ -83,10 +82,9 @@ For writing-only work:
    Design the page deliberately with purpose-built components, contrast-checked tokens
    and legible diagrams as that guidance describes, not a styled Word
    document or naive Mermaid. Preserve light/dark, keyboard and complete
-   static/print reading. Simplicity comes first and wins over every other
-   rule here: the page keeps only what the approver needs to judge the change,
-   plus every decision they must make, and approval status, review history
-   and process notes stay off it. Invoke technical-illustration for every
+   static/print reading. The page keeps only what the approver needs to judge
+   the change, plus every decision they must make, and approval status, review
+   history and process notes stay off it. Invoke technical-illustration for every
    figure: it chooses the form from the content's shape, animates only when
    motion carries order, cause or change over time, and draws a change to how
    parts fit together in its technical views. Every figure reads from its
@@ -103,16 +101,22 @@ For writing-only work:
    newly reachable. Product frames are true to form, built from the product's
    real styles, output and captures, never a lookalike, and presented at
    their best: styled terminals, considered states and one token set across
-   the spec's own components, never bare defaults.
+   the spec's own components, never bare defaults. Before drawing any screen,
+   look for design sources in memory and in what the request or ticket
+   specifies (attachments, Figma links, frame names cited in the code). Use
+   what exists; when nothing turns up, build from the product's real styles
+   without asking in chat.
    Every specification, in either shape, starts with the template's product
    context under the header, before any cause, code or mechanism: two to four
    plain sentences on the product, its users, what the change means for them
    and the business reason. It is never cut as background and survives every
    trim, including a revision that shortens the page. Then the page runs top
-   down in plain sentences that name who acts and use everyday words: the
-   problem, the proposal and the decision sought (with any real fork and
-   its recommended answer), each said once and all above the first section
-   heading. A small
+   down in plain sentences that name who acts and use everyday words: who saw
+   what happen, the proposal, the decision sought and the alternatives
+   considered (with any real fork and its recommended answer), each said once
+   and all above the first section heading. For a bug, the reproduction and
+   why the work was filed are product facts the opening states. Define each
+   internal term where it first appears, or replace it with what the user sees. A small
    change follows the product context with the change and, for a visible
    change, the screens today and proposed, then one-line rules and
    acceptance. Visible text names a revision by number, never by hash.
@@ -160,8 +164,7 @@ For writing-only work:
    polish or navigation cannot repair an oversized commitment. Apply the
    template's removal test to every block before presenting.
    Then hold the built page to its shape. For a small change, read the
-   rendered page and confirm each section after the product context is a
-   sentence or two, each rule is one short sentence, the figures are exactly
+   rendered page and confirm each rule is one short sentence, the figures are exactly
    those the small-change shape lists (a change with no screen of its own has
    no figure but its technical view, and that only when it crosses a
    component boundary), commenting help is hidden until explicitly opened,

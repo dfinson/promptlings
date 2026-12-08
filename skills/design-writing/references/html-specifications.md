@@ -69,7 +69,7 @@ and component by whether it shortens that path.
   Repetition is a defect, not reinforcement. Leanness removes duplicates,
   bookkeeping and padding. It never removes a required constraint, real fork,
   feared failure case or acceptance condition.
-- Simplicity comes first and wins over every other rule here. Keep only what
+- Keep only what
   the approver needs to judge the change, plus every decision they must make.
   A template slot, review finding or process note earns no place by itself.
   Show before telling where a figure carries the point faster than a

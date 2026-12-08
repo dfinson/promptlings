@@ -6,9 +6,9 @@ path only when the user explicitly authorizes it. Content approval is separate
 from permission to commit the artifact. Preserve an accessible approved
 snapshot with its immutable version or exact-byte SHA-256 and approval reference.
 The reader must understand and judge the proposal without the conversation,
-source tickets, or execution plan. Simplicity comes first and wins over the
-rest of this template: keep only what the approver needs to judge the
-change, plus every decision they must make. A template slot, review finding
+source tickets, or execution plan. The reader understands the problem and
+the change; within that, simplicity wins. Keep only what the approver needs to
+judge the change, plus every decision they must make. A template slot, review finding
 or process note (approval status, review history, how the page was made)
 earns no place by itself, and decisions sit on the page, never in a chat
 menu. Proportionality has a floor as well as a
@@ -33,10 +33,11 @@ shortens the page, and nothing after it restates it. A change to visible
 behavior also shows the screen as it is today beside the proposed screen,
 true to form, including each state the change makes newly reachable. That
 comparison survives every trim too, in either shape. Then, top down in plain
-sentences that name who acts and use everyday words, state the reported
-problem, the proposal and the decision sought, with any real fork and its
-recommended answer, in the opening, above the first section heading. The
-page does not repeat them in a closing line. Name
+sentences that name who acts and use everyday words, state who saw what
+happen, the proposal, the decision sought and the alternatives considered,
+with any real fork and its recommended answer, in the opening, above the first
+section heading. The page does not repeat them in a closing line. Define each
+internal term where it first appears, or replace it with what the user sees. Name
 revisions by number; a hash never appears in visible text. Name commands,
 agents, files and settings in words: visible text carries no inline code,
 path, function name or command line, except a public contract the reader
@@ -54,10 +55,9 @@ supportable recommendation and is cheap to change later is a rule.
 Describe behavior in product terms. File, module, function and field names,
 per-file change lists, code-path walkthroughs and how values are resolved
 internally belong to delivery and the conversation, not this page. So do
-links to source, commits or line ranges and the investigation behind the
-proposal: what was read, measured or could not be reproduced. The page states
-the problem and the change as facts; an uncertainty the approver must weigh
-becomes a rule or a real fork, not narration. An exact
+links to source, commits or line ranges. For a bug, the reproduction and why
+the work was filed are product facts the page states. An uncertainty the
+approver must weigh becomes a rule or a real fork. An exact
 interface appears only when it is itself what the reader approves: a public
 API, schema or contract that consumers outside the change rely on. A change
 that alters how parts fit together is drawn in `technical-illustration`'s
@@ -177,8 +177,7 @@ dependency stays unknown rather than being invented.
 
 ### Small-change shape
 
-After the product context, each section is a sentence or two, and each rule
-is one short sentence. A small change
+After the product context, each rule is one short sentence. A small change
 has no table of contents: leave the right-hand list off as every
 specification does (no `toc: true`), and also hide the left sidebar
 (`sidebar: { hide: true }` in the page's front matter). Its only figures are,
@@ -212,8 +211,7 @@ each state the change makes newly reachable.
 
 One line per rule, in product terms: the new behavior, each choice settled by
 its recommended default, the existing behaviors a reviewer could fear the
-change breaks, and what the user sees in a newly reachable state. No
-paragraph follows the list.
+change breaks, and what the user sees in a newly reachable state.
 
 ## Acceptance
 
@@ -346,8 +344,7 @@ understand and judge, nor leave a requirement, constraint or acceptance
 condition of the selected outcome unstated. Repeating a stated fact does not
 aid understanding. Investigation evidence, implementation detail, edge cases
 no reviewer would fear, a list of unaffected cases, an unrequested catalogue
-and a recap usually fail it, as does a paragraph that introduces a list or
-section or qualifies it afterwards. The product context always passes: without it a
+and a recap usually fail it. The product context always passes: without it a
 reader outside the code cannot judge why the change matters. For a visible
 change, the screens today and proposed always pass too: without them the
 reader cannot see what changes. There is no word

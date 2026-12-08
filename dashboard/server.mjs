@@ -22,10 +22,8 @@ const SERVICE = "cohortex-foreman-dashboard";
 const SCHEMA = 2;
 const SCHEMAS = new Set([1, 2]);
 const MAX_FILE = 1024 * 1024;
-const MAX_SHOT = 5 * 1024 * 1024;
 const KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
-const SHOT_ID = /^[A-Za-z0-9._-]{1,120}$/;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
@@ -33,7 +31,6 @@ const base = foremanBase();
 const statusDir = join(base, "status");
 const cacheDir = join(base, "cache");
 const profileDir = join(base, "profiles");
-const shotDir = join(base, "screenshots");
 const infoFile = join(base, "dashboard.json");
 const logFile = join(base, "dashboard.log");
 
@@ -101,17 +98,19 @@ const waiters = new Set();
 const changeListeners = new Set();
 
 let wakePending = false;
+// Waiters look again once the current transaction or collector burst has finished.
+function wakeWaiters() {
+  if (wakePending) return;
+  wakePending = true;
+  setImmediate(() => { wakePending = false; for (const waiter of [...waiters]) waiter(); });
+}
 // Every change the store records goes to open pages with its feed id, so a page that reconnects asks for what it missed.
 const store = openStore(join(base, "foreman.db"), {
   onChange: (change) => {
     const data = JSON.stringify({ lane: change.lane ?? null, body: change.body ?? {} });
     for (const response of clients) response.write(`id: ${change.id}\nevent: ${change.type}\ndata: ${data}\n\n`);
     for (const listener of changeListeners) { try { listener(change); } catch {} }
-    // Changes arrive inside the store's transactions, so waiters look again once the transaction has finished.
-    if (!wakePending) {
-      wakePending = true;
-      setImmediate(() => { wakePending = false; for (const waiter of [...waiters]) waiter(); });
-    }
+    wakeWaiters();
   },
 });
 // The phone lane's listener, when it is installed and started; see startPhone below.
@@ -122,6 +121,8 @@ let pendingBroadcast = null;
 const collector = createCollector({
   log,
   onUpdate: () => {
+    // A held lane returns when its pull request changes, so waiters look at each collector update too.
+    wakeWaiters();
     if (pendingBroadcast) return;
     pendingBroadcast = setTimeout(() => { pendingBroadcast = null; broadcast("state"); }, 250);
   },
@@ -199,20 +200,6 @@ function readProfile(key) {
     return { signature, value: value && typeof value === "object" && !Array.isArray(value) ? value : undefined };
   } catch {
     return { signature };
-  }
-}
-
-function screenshot(key, id) {
-  if (!KEY.test(key) || !SHOT_ID.test(id)) return null;
-  const folder = resolve(shotDir, key);
-  const path = resolve(folder, `${id}.png`);
-  if (dirname(folder) !== resolve(shotDir) || dirname(path) !== folder) return null;
-  try {
-    const stat = statSync(path);
-    if (!stat.isFile() || stat.size > MAX_SHOT) return null;
-    return readFileSync(path);
-  } catch {
-    return null;
   }
 }
 
@@ -305,6 +292,17 @@ function watchLanes() {
     watchLanes.signature = signature;
   }
 }
+
+// The lane's own pull request as the collector last read it, open or merged, matched as the store matches it.
+function lanePr(record) {
+  const view = record?.repo ? collector.get(record.repo) : null;
+  if (!view) return null;
+  return verifiedPr(record.data, [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])], record.startedAt);
+}
+
+// What a held lane returns on: its checks, conflicts, review threads, falling behind the base (when the provider reports it), a new head or a merge.
+const prSignature = (pr) => pr ? JSON.stringify([pr.state, pr.checks?.state ?? null, pr.conflicts ?? null, pr.threads?.unresolved ?? null, pr.threads?.waitingOnAuthor ?? null, pr.mergeState ?? null, pr.sha ?? null]) : null;
+const prChange = (pr) => ({ state: pr.state, checks: pr.checks ?? null, conflicts: pr.conflicts ?? null, threads: pr.threads ?? null, mergeState: pr.mergeState ?? null, sha: pr.sha ?? null, url: pr.url ?? null });
 
 // The collector reads while a page is open, Foreman is waiting or a lane is still running, so merges and checks keep arriving.
 function syncActive() {
@@ -864,6 +862,26 @@ function waitFor(response, limitMs, check) {
 
 const notStarted = (lane) => Boolean(lane.data?.queued) && !lane.turnSeen && !lane.lastSeq && !lane.endedAt;
 
+// The stop hook's question: may this session end its turn? A running lane that claims it is done while its pull request's
+// checks are failing or still running may not. Anything that is not such a lane is allowed.
+const samePath = (a, b) => typeof a === "string" && typeof b === "string" && a && b &&
+  resolve(a).toLowerCase().replace(/[\\/]+$/, "") === resolve(b).toLowerCase().replace(/[\\/]+$/, "");
+function stopCheck(body) {
+  const session = typeof body.session === "string" ? body.session : "";
+  const lanes = store.lanes().filter((lane) => !lane.endedAt && lane.id !== "foreman");
+  const lane = (session && lanes.find((item) => item.sessionId === session)) || lanes.find((item) => samePath(item.worktree, body.cwd));
+  if (!lane || (lane.phase !== "Done" && !lane.completedAt)) return { block: false };
+  const pr = lanePr(lane);
+  const checks = pr?.state === "open" ? pr.checks : null;
+  if (!checks || !(checks.failed > 0 || checks.pending > 0)) return { block: false };
+  const failing = Array.isArray(checks.failing) && checks.failing.length ? ` Failing: ${checks.failing.map((item) => item?.name ?? item).join(", ")}.` : "";
+  return {
+    block: true, lane: lane.id,
+    reason: `Lane ${lane.id} reported completion, but pull request ${pr.url ?? ""} has ${checks.failed} failing and ${checks.pending} pending checks.${failing} ` +
+      "Do not end the turn as done: fix the failures, or call hold to wait for the checks, then report again.",
+  };
+}
+
 const waitLimit = (value) => Math.max(1000, Math.min(Number.isFinite(Number(value)) ? Number(value) : WAIT_LIMIT_MS, WAIT_LIMIT_MS));
 
 async function laneRoute(path, request, response, target) {
@@ -878,6 +896,7 @@ async function laneRoute(path, request, response, target) {
   if (request.method !== "POST") { response.setHeader("Allow", "GET, POST"); send(response, 405, { error: "Use POST." }); return; }
   const { body, error } = await readJson(request, MAX_LANE_BODY);
   if (error) { send(response, 400, { ok: false, error }); return; }
+  if (pathName === "stop-check") { send(response, 200, stopCheck(body)); return; }
   const lane = typeof body.lane === "string" ? body.lane : "";
   const now = Date.now();
   if (lane === "foreman") foremanSeen(now);
@@ -910,22 +929,32 @@ async function laneRoute(path, request, response, target) {
   }
   if (pathName === "wait") {
     store.setWaiting(lane, true);
+    // A held lane passes the pull request signature it last saw as since; without one a change is never reported.
+    const since = typeof body.since === "string" ? body.since : null;
     // A chat message for this lane is looked at first and only marked delivered once it is actually sent back.
     const answer = await waitFor(response, waitLimit(body.timeoutMs), () => {
       const message = laneMessage(lane);
       if (message) return { message };
-      return store.take(lane) ?? undefined;
+      const decision = store.take(lane);
+      if (decision) return decision;
+      if (since === null) return undefined;
+      const pr = lanePr(store.lane(lane));
+      const signature = prSignature(pr);
+      return signature && signature !== since ? { change: prChange(pr), signature } : undefined;
     });
     // A wait the harness cancels means the person typed into the session, which takes over as it does today.
     if (answer === undefined) { store.setWaiting(lane, false, "session taken over"); return; }
     store.setWaiting(lane, false);
+    if (answer?.change) { send(response, 200, { decision: null, change: answer.change, signature: answer.signature }); return; }
+    const signature = prSignature(lanePr(store.lane(lane)));
+    const tracked = signature ? { signature } : {};
     if (answer?.message) {
       chatDelivered([answer.message.id], "lane");
       const { id, at, text } = answer.message;
-      send(response, 200, { message: { id, at, text, from: "the person on the dashboard" }, decision: null, note: "Answer this message in your reply, then call wait again if you were waiting." });
+      send(response, 200, { message: { id, at, text, from: "the person on the dashboard" }, decision: null, note: "Answer this message in your reply, then call hold again if you were holding.", ...tracked });
       return;
     }
-    send(response, 200, answer ? { decision: answer } : { decision: null, waitAgain: true });
+    send(response, 200, answer ? { decision: answer, ...tracked } : { decision: null, waitAgain: true, ...tracked });
     return;
   }
   send(response, 404, { error: "Not found." });
@@ -1224,16 +1253,6 @@ async function pageRoute(path, request, response, target) {
     if (!KEY.test(key) || repos.get(key)?.status !== "ok") { send(response, 404, { ok: false, reason: "No such repository." }); return; }
     const result = collector.refresh(key);
     send(response, result.ok ? 200 : 429, result);
-    return;
-  }
-  if (path === "/api/screenshot") {
-    const image = screenshot(target.searchParams.get("repo") || "", target.searchParams.get("id") || "");
-    if (image) {
-      response.writeHead(200, headers("image/png"));
-      response.end(image);
-    } else {
-      send(response, 404, { error: "No such screenshot." });
-    }
     return;
   }
   if (path === "/events") {

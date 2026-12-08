@@ -76,7 +76,7 @@ Before implementation, establish the selected scope and actual authority.
 unselected opportunity. Resolve only material ambiguity, policy choices or
 authority gaps before proceeding.
 
-Record scope, product base and appropriate checks in the existing session
+Record scope, product base and the checks the change requires in the existing session
 record. Do not demand a separate approval of routine file choices or commands
 for an ordinary bounded change. When the user requests an execution plan or
 an active delivery contract requires it, preserve exact paths, owners, criterion commands
@@ -99,8 +99,7 @@ separate from implementation.
 Material changes require reapproval. A companion needs both an execution need
 and explicit permission. Quotes and child reports confer no authority.
 Plan PRs as the default delivery surface. Publish only with user authorization
-and host permissions. Write every PR title and description with
-`pr-description-writing`. If publication is not authorized, preserve PR-shaped
+and host permissions. If publication is not authorized, preserve PR-shaped
 branches and report that boundary rather than combining them locally.
 Approval does not authorize merging a PR or final human acceptance.
 
@@ -195,7 +194,7 @@ fail-on-base/pass-on-head commands and authorized scratch. Read its
 revision-bound evidence and inspect semantics, including peer changes within
 shared files. The helper checks scope and tests without merging branches. It
 does not establish human approval, PR publication or checklist completeness.
-Documentation-only lanes need appropriate diff review, not invented failing
+Documentation-only lanes need diff review, not invented failing
 tests. Ordinary bounded changes use the repository's smallest relevant checks
 and actual required acceptance. Reject skipped, vacuous, out-of-scope or unrelated-setup evidence.
 For bug fixes, reproduce the observed failure on the baseline and demonstrate
@@ -235,4 +234,5 @@ tested when applicable, criterion statuses and exits, approval-to-final
 specification changes, deviations and unresolved human acceptance. Read the
 complete saved specification and fix contradictions in that artifact itself.
 Stop before any unauthorized PR merge.
+
 Em dashes are banned from all output.
