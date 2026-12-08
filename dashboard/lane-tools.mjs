@@ -205,7 +205,7 @@ const TOOLS = [
               kind: { type: "string", enum: ["spec", "code-review"] },
               title: { type: "string" },
               address: { type: "string", description: "The site's own loopback address, such as http://127.0.0.1:4801/." },
-              ownerAddress: { type: "string", description: "Your own copy's address, where Approve or Post happens." },
+              ownerAddress: { type: "string", description: "The complete private launch URL from <store>/owner-url, including /_review/owner?token=..., for the local owner's dashboard only. Never use the bare owner origin or include this credential in shared links." },
               revision: { type: ["integer", "string"] },
               state: { type: "string", description: "spec: open or approved. code-review: reviewing, written-up, posting, posted or stale." },
               counts: { type: "object", description: "Whole numbers: waiting, included, posted, stale.", additionalProperties: { type: "integer", minimum: 0 } },

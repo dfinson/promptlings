@@ -2471,7 +2471,7 @@
     return out;
   }
 
-  // Reviews: the review sites live lanes report, as a board with a column per stage. Each site is shown from its own address.
+  // Review addresses identify sites; only private launch links open the owner's copy.
   const SITE_COLUMNS = {
     spec: [["open", "Open"], ["approved", "Approved"]],
     "code-review": [["reviewing", "Reviewing"], ["written-up", "Written up"], ["posting", "Posting"], ["posted", "Posted"], ["stale", "Stale findings"]],
@@ -2481,6 +2481,14 @@
   const loopbackHttp = (v) => {
     try { const u = new URL(str(v)); return u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost") ? u.href : null; } catch { return null; }
   };
+  const ownerLaunch = (v) => {
+    const address = loopbackHttp(v);
+    if (!address) return null;
+    const u = new URL(address);
+    return u.pathname === "/_review/owner" && u.searchParams.get("token") ? address : null;
+  };
+  // Cross-site frames cannot establish the owner's SameSite cookie.
+  const inlineOwner = (v) => ownerLaunch(v) && new URL(v).hostname === location.hostname ? ownerLaunch(v) : null;
   function reviewSites() {
     return storeLanes().filter((l) => !l.endedAt).flatMap((l) => arr(obj(l.data)?.sites)
       .filter((s) => obj(s) && SITE_COLUMNS[s.kind] && loopbackHttp(s.address))
@@ -2514,7 +2522,8 @@
   setInterval(() => { if (S.page === "reviews" && !document.hidden) loadSitesHealth(); }, 10000);
   function siteCard(s) {
     const address = loopbackHttp(s.address);
-    const owner = loopbackHttp(s.ownerAddress);
+    const owner = ownerLaunch(s.ownerAddress);
+    const here = inlineOwner(owner);
     const laneName = str(s.lane.title) || s.lane.id;
     const title = str(s.title) || SITE_KIND_WORD[s.kind];
     const down = obj(SITES.health[address])?.answering === false;
@@ -2528,26 +2537,28 @@
       h("div", { class: "small text-secondary" }, `Lane: ${laneName}`),
       h("div", { class: "lane-doing" }, siteCountWords(s)),
       down ? h("div", { class: "lane-note c-yellow", role: "status" }, "\u25cb Not answering") : null,
+      !owner ? h("div", { class: "lane-note", role: "status" }, "Owner link missing. The lane must report its private launch link.") :
+        !here ? h("div", { class: "lane-note", role: "status" }, "Open in a new tab to establish the private owner session.") : null,
       h("div", { class: "review-acts" },
-        h("button", { type: "button", class: "btn btn-sm", "data-key": `${key}|here`, "aria-expanded": open ? "true" : "false",
+        h("button", { type: "button", class: "btn btn-sm", disabled: !here, "data-key": `${key}|here`, "aria-expanded": open ? "true" : "false",
           onclick: () => { S.reviewOpen = open ? null : address; render(); if (!open) $("review-open")?.scrollIntoView({ block: "start" }); } }, open ? "Close" : "Open here"),
-        link(address, "Open in new tab", { class: "btn btn-sm", external: true, "data-key": `${key}|tab` }),
-        owner ? link(owner, s.kind === "spec" ? "Approve on your copy" : "Post on your copy", { class: "btn btn-sm", external: true, "data-key": `${key}|owner` }) : null));
+        owner ? link(owner, "Open in new tab", { class: "btn btn-sm", external: true, "data-key": `${key}|tab` }) : null,
+        link(address, "Reviewer copy", { class: "btn btn-sm", external: true, "data-key": `${key}|reviewer` })));
   }
   function viewReviews() {
     if (!SITES.loading && Date.now() - SITES.at > 5000) loadSitesHealth();
     const sites = reviewSites();
     const out = [];
-    const shown = sites.find((s) => loopbackHttp(s.address) === S.reviewOpen);
+    const shown = sites.find((s) => loopbackHttp(s.address) === S.reviewOpen && inlineOwner(s.ownerAddress));
     if (S.reviewOpen && !shown) S.reviewOpen = null;
     if (shown) {
       const title = str(shown.title) || SITE_KIND_WORD[shown.kind];
       out.push(h("section", { class: "card review-open", id: "review-open" }, h("div", { class: "card-body" },
         h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
           h("h3", { class: "h4 mb-0 flex-fill" }, title),
-          link(shown.address, "Open in new tab", { class: "btn btn-sm", external: true }),
+          link(ownerLaunch(shown.ownerAddress), "Open in new tab", { class: "btn btn-sm", external: true }),
           h("button", { type: "button", class: "btn btn-sm", "data-key": "review-open|close", onclick: () => { S.reviewOpen = null; render(); } }, "Close")),
-        h("iframe", { class: "review-frame", src: loopbackHttp(shown.address), title: `${title}, ${SITE_KIND_WORD[shown.kind]}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }))));
+        h("iframe", { class: "review-frame", src: inlineOwner(shown.ownerAddress), referrerpolicy: "no-referrer", title: `${title}, ${SITE_KIND_WORD[shown.kind]}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }))));
     }
     if (!sites.length) {
       out.push(section("reviews:none", "Reviews", null, null, empty("No lane is serving a review site. A specification or code review appears here when its lane reports it, and leaves when the lane ends.")));
@@ -2887,9 +2898,14 @@
     if (last) body.push(h("h3", { class: "drawer-kicker mt-3" }, `Your last decision: ${str(last.answer)}`), decisionSteps(last));
     // After a decision is applied the request closes, so the specification stays reachable from the lane's latest decision report.
     const asked = arr(l.recentEvents).filter((e) => e.kind === "decision").map((e) => obj(e.report) || {}).slice(-1)[0] || {};
-    const spec = specLink(r) || specLink(asked);
+    const reportedSpecs = arr(obj(l.data)?.sites).filter((s) => s.kind === "spec" && loopbackHttp(s.address));
+    const spec = specLink(r) || specLink(asked) || (reportedSpecs.length === 1 ? { url: reportedSpecs[0].address } : null);
     if (spec) {
-      const here = localUrl(spec.url);
+      const local = loopbackHttp(spec.url);
+      const site = local ? reportedSpecs.find((s) => [loopbackHttp(s.address), ownerLaunch(s.ownerAddress)].some((u) => u && new URL(u).origin === new URL(local).origin)) : null;
+      const owner = ownerLaunch(site?.ownerAddress) || ownerLaunch(spec.url);
+      const here = inlineOwner(owner);
+      const preview = loopbackHttp(site?.address) || (local && !ownerLaunch(local) ? local : null);
       const openHere = here && S.specOpen === l.id;
       // Evidence comes after the decision and its scope; phones keep it collapsed until asked for, and a re-render keeps the reader's choice.
       const wide = !window.matchMedia || window.matchMedia("(min-width: 768px)").matches;
@@ -2897,14 +2913,15 @@
       body.push(h("details", { class: "drawer-evidence mt-3", open: shown ? "" : null,
         ontoggle: (e) => { S.evidenceOpen = { ...(S.evidenceOpen || {}), [l.id]: e.currentTarget.open }; } },
         h("summary", { class: "drawer-kicker" }, "The specification"),
-        here && !openHere ? h("div", { class: "spec-thumb", "aria-hidden": "true" }, h("iframe", { src: here, tabindex: "-1", title: "Specification thumbnail", sandbox: "", loading: "lazy" })) : null,
+        preview && !openHere ? h("div", { class: "spec-thumb", "aria-hidden": "true" }, h("iframe", { src: preview, tabindex: "-1", title: "Specification thumbnail", sandbox: "", loading: "lazy", referrerpolicy: "no-referrer" })) : null,
         h("div", { class: "d-flex flex-wrap align-items-center gap-2" },
           here ? h("button", { type: "button", class: "btn btn-sm", "data-key": `spec:${l.id}`, "aria-expanded": openHere ? "true" : "false",
             onclick: () => { S.specOpen = openHere ? false : l.id; render(); } }, openHere ? "Close spec" : "Read spec here") : null,
-          link(spec.url, "Open in new tab", { class: "btn btn-sm", external: true }),
-          h("span", { class: "small text-secondary" }, [here ? "Served on this PC" : "Served elsewhere, so it opens in a new tab", str(r.specNote || asked.specNote) ? `, ${str(r.specNote || asked.specNote)}` : ""].join(""))),
+          owner ? link(owner, "Open in new tab", { class: "btn btn-sm", external: true }) : null,
+          link(site?.address || (ownerLaunch(spec.url) ? null : spec.url), local ? "Reviewer copy" : "Source document", { class: "btn btn-sm", external: true }),
+          h("span", { class: "small text-secondary" }, [here ? "Your owner copy" : owner ? "Open in a new tab to establish the private owner session" : "Owner link missing. The lane must report its private launch link.", str(r.specNote || asked.specNote) ? `, ${str(r.specNote || asked.specNote)}` : ""].join(""))),
         openHere ? h("p", { class: "small text-secondary mb-1 mt-2" }, "Select text in the specification to comment. Your comments save to its review, as they do in a new tab.") : null,
-        openHere ? h("iframe", { class: "spec-frame", src: here, title: `Specification for ${str(l.title) || l.id}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }) : null));
+        openHere ? h("iframe", { class: "spec-frame", src: here, referrerpolicy: "no-referrer", title: `Specification for ${str(l.title) || l.id}`, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups" }) : null));
     }
     const deps = arr(l.dependsOn);
     const outcomes = arr(l.recentEvents).filter((e) => e.kind === "completion" || e.kind === "applied").map((e) => `${str(e.kind)} ${when(e.at)}`);

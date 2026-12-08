@@ -212,6 +212,17 @@ shared server needs the user's request and follows that reference's access
 rules. Give every locally served site the Share button that reference
 describes, and watch its request folder.
 
+Use that reference's "Open the owner's review copy" handoff: the user's
+**Open review** link is the complete private launch URL read from the feedback
+store's `owner-url`, never the bare owner port or the reviewer address.
+Preserve that link when forwarding it to a coordinator. Verify the page,
+revision-labelled Approve control and reload in the user's browser surface
+before handoff. Recover a missing owner session through that same launch
+link. If the surface still cannot retain the session, keep the reading copy
+available and use explicit chat approval of the named frozen revision through
+the existing close-note path, without making the user troubleshoot sign-in.
+Never put the private link or tokens in the spec, shared URLs or memory.
+
 When the user reviews alone on localhost, act on each comment as it arrives.
 Use only the skill's bundled `scripts/review-watcher.mjs`; never write your
 own watcher, poll an API or read the page instead. Probe it once, then run it
@@ -277,12 +288,19 @@ its review down at once, in that same turn: reply to and `mark` any records
 still waiting, including deferred records that await your reply (people-only
 comments and unhandled seeded records stay deferred without one), then run
 `status`. A page approval closes the review itself; a chat approval is closed
-by your coordinator's close note. Only once `status` shows `review.open` as `false`,
+by your coordinator's close note. With no coordinator, write
+`<store>/closed.json` with `time` and `quote` yourself, quoting the user's
+explicit approval of the named frozen revision. The same standalone authority
+applies to an explicit user request in chat to close the review, not to an
+inferred approval or your decision to stop monitoring.
+Only once `status` shows `review.open` as `false`,
 delete any live share tunnel, even a kept one, stop the page server by its
 owned process ID and confirm neither the review port nor the owner-only port
 answers. While it is still open, leave the server running and tell your
-coordinator the close note is missing; with no coordinator, ask the user to
-approve with the page's Approve button. Report the review as closed with the
+coordinator the close note is missing. With no coordinator, correct the close
+note from the already recorded explicit user message and check `status` again.
+Never require the page's Approve button after accepting that chat approval.
+Report the review as closed with the
 approval and any deferred records carried forward. Do not leave an approved revision
 served or watched, and do not restart it at a later turn start. A revision
 materially changed after approval goes back under review and is served again.

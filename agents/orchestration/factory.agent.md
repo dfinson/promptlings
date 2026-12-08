@@ -150,7 +150,8 @@ conversation stays where the user can also answer. The report kinds are
 - **Review sites.** Add `sites` to a report whenever the review sites this
   run serves change: a list with one entry per site, each with `kind` (`spec`
   or `code-review`), `title`, `address` (the review port), `ownerAddress`
-  (the owner-only port), `revision` (for example `Revision 3` or `Review
+  (the complete private launch link from the store's `owner-url`, not the bare
+  owner port), `revision` (for example `Revision 3` or `Review
   round 2`), `state` and `counts` (`waiting` comments, and for a code review
   also `included`, `posted` and `stale`). Both addresses are loopback. A
   specification's `state` is `open` while its review is open and `approved`
@@ -158,6 +159,11 @@ conversation stays where the user can also answer. The report kinds are
   site section. The latest list replaces the previous one, so report
   `sites: []` once every site is taken down. The dashboard's Reviews panel
   shows only the sites lanes report.
+  Keep `ownerAddress` in the local owner's dashboard and private handoff only,
+  never in a shared report or memory. Preserve the full launch link when
+  opening or forwarding the user's review copy. Follow collaborative review's
+  owner-entry verification and recovery rather than sending the reviewer page
+  and asking the user to find an owner control there.
 - **Phases.** Call `report` with kind `phase` when each stage starts:
   `Specify`, `Review spec`, `Implement`, `Spar`, `PR open` (reported once when
   the pull requests open and kept while you hold them), and `Done` only once
