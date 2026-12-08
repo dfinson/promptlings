@@ -80,6 +80,6 @@ For feedback, name the claim, beat or visual it touches, revise the smallest sam
 
 ## 6. Deliver
 
-Provide the reviewed video, the approved script and the notes path. A film counts as accepted only after a person watches and listens to the exact final file; present it as a request for that review, without negative qualifiers. Rendering success and mechanical checks are not acceptance. The PR-video path follows `pr-video` instead.
+Provide the reviewed video, the approved script and the notes path. A film counts as accepted only after a person watches and listens to the exact final file; present it as a request for that review, without negative qualifiers. Rendering success and mechanical checks are not acceptance. PR videos need the same watch; `pr-video` then governs attaching.
 
 Keep secrets, private data, unrelated windows, account details and notifications out of recordings and service requests. Capture the intended viewport at native size; never upscale. Stop on failed required evidence and obtain approval before material scope or quality compromises.
