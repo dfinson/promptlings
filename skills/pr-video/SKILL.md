@@ -33,4 +33,4 @@ Keep code readable at final playback size and highlight the line being narrated,
 
 ## Deliver
 
-Use `tts-setup` for synthetic speech. Every claim traces to a diff line, a test or observed behavior. Hand the finished video to the user for review, and offer to attach it to the pull request.
+Use `tts-setup` for synthetic speech. Every claim traces to a diff line, a test or observed behavior. Before attaching anything, search persistent memory, the shared user or environment project as well as this project's, for a recorded attach preference. Follow it when one exists, unless the user asks otherwise. Without one, hand the finished video to the user for review and offer to attach it to the pull request. When the user answers, offer once to remember that choice for this project or for all projects, and record it only where they choose.
