@@ -361,7 +361,7 @@ test("workflow is manual-only, serialized, SHA-pinned and gates write permission
     assert.equal(guard.env.RELEASE_TRIGGERING_ACTOR, "${{ github.triggering_actor }}");
     for (const [actor, triggeringActor, expected] of [
       ["admin", "admin", 0], ["member", "member", 1],
-      ["admin", "member", 1], ["member", "admin", 1], ["admin", "unavailable", 1],
+      ["admin", "member", 1], ["member", "admin", 1], ["admin", "unavailable", 22],
     ]) {
       const result = run(`gh() {
   case "$*" in
