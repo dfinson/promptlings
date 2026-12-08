@@ -21,6 +21,6 @@ Use the chosen official setup and existing specialist adapter, obtain needed app
 
 Synthesize a short representative passage with connected sentences, difficult names, acronyms, identifiers and numbers. Preserve canonical text separately from spoken adaptations. Reject empty, invalid, clipped, truncated or silent audio, then listen for intelligibility, stress, phrasing, pronunciation and pacing; reject robotic monotony even when measurements pass. A user-accepted sample or agreed reference sets the target, not permission to clone its speaker.
 
-Only a human listener or audio-capable evaluator can accept the sample. Waveform checks, parent permission or a promised later listen cannot substitute. Without listening acceptance, stop before full synthesis. Record the sample and who accepted it.
+Only a human listener or audio-capable evaluator can accept the sample. Waveform checks, parent permission or a promised later listen cannot substitute. Without listening acceptance, stop before full synthesis, unless the user chose the voice (an installed default counts) and explicitly waived review; then proceed and say in the handoff that nobody listened before synthesis. Record the sample and who accepted it.
 
 Reuse audio only while text, voice, model and settings are unchanged; re-audition changed voices or models, difficult new terms or quality problems. On failure, report the observed stage, attempt bounded repair of the selected path and keep the last accepted sample. Never silently switch engines, upload text, spend or install another model.

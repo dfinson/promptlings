@@ -15,7 +15,7 @@ Never put production-origin disclaimers in the picture, narration or captions ("
 
 ## Pick the lightest path that fits
 
-- **Text-only request:** write words meant to be spoken, about 2.5 words per second of the requested length, opening on the specific result the evidence shows. Claim only what the evidence shows, including causes. No production.
+- **Text-only request:** write words meant to be spoken, about 2.5 words per second of the requested length, opening on the specific result the evidence shows. Quote messages and output exactly. Claim only what the evidence shows, including causes and intent. No production.
 - **Template repeat or "just make it":** reuse the prior notes, look, voice and composition. Skip approval when there are no new claims or treatment.
 - **Narrow revision:** change the smallest affected part (see Review and revise).
 - **Plain recording of a real app:** `cue-synced-demo` directly.
@@ -32,7 +32,7 @@ Map the subject's problems and components internally, then select what this audi
 
 ## 2. Design
 
-When the user has not settled how the film should go, settle that first and cheaply: propose 2 or 3 genuinely different directions, each as a governing claim, an opening line and its evidence order, with your recommendation. Write the full script and make production assets only after the user picks. Skip this when the direction is given.
+When the user has not settled how the film should go, settle that first and cheaply: propose 2 or 3 genuinely different directions, each as a governing claim, an opening line and its evidence order, with your recommendation. Write the full script and make production assets only after the user picks. Skip this when the direction is given or the route fixes the story, as `pr-video`, a template or a specified journey does.
 
 Write `HOOK:` (exact opening narration), `HOOK RATIONALE:` and `PAYOFF:` (the scene that answers it and the closing callback). Run the opening hook check in `reasoning-first-narration` until it passes.
 
@@ -70,7 +70,7 @@ The cohortex installer owns the toolchain (Python, Node.js, Playwright CLI and b
 
 Search the registry (`npx hyperframes catalog`) before writing a scene. When no block or runtime adapter provides a behavior, use a library from `technical-demo-production`'s `references/libraries.md` at its pinned revision with its licence and notices. Write custom code only for a demonstrated gap. Keep dependencies, captures and renders outside the Cohortex repository.
 
-Make the complete playable timeline with the real soundtrack the first production target, in the route's existing preview. For runtime evidence use real capture through `cue-synced-demo`; after privacy and readiness checks, the first authorized run is the take, and only affected sections are retaken. For synthetic speech invoke `tts-setup`; voice, provider, private-text transfer and cost are user decisions, and listening acceptance comes before full synthesis.
+Make the complete playable timeline with the real soundtrack the first production target, in the route's existing preview. For runtime evidence use real capture through `cue-synced-demo`; after privacy and readiness checks, the first authorized run is the take, and only affected sections are retaken. For synthetic speech invoke `tts-setup`; voice, provider, private-text transfer and cost are user decisions, and listening acceptance comes before full synthesis, as `tts-setup` defines.
 
 ## 5. Review and revise
 
