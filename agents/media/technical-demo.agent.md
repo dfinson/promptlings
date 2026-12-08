@@ -70,7 +70,7 @@ The cohortex installer owns the toolchain (Python, Node.js, Playwright CLI and b
 
 Search the registry (`npx hyperframes catalog`) before writing a scene. When no block or runtime adapter provides a behavior, use a library from `technical-demo-production`'s `references/libraries.md` at its pinned revision with its licence and notices. Write custom code only for a demonstrated gap. Keep dependencies, captures and renders outside the Cohortex repository.
 
-Make the complete playable timeline with the real soundtrack the first production target, in the route's existing preview. For runtime evidence use real capture through `cue-synced-demo`; after privacy and readiness checks, the first authorized run is the take, and only affected sections are retaken. For synthetic speech invoke `tts-setup`; voice, provider, private-text transfer and cost are user decisions, and listening acceptance comes before full synthesis, as `tts-setup` defines.
+Make the complete playable timeline with the real soundtrack the first production target, in the route's existing preview. For runtime evidence use real capture through `cue-synced-demo`; after privacy and readiness checks, the first authorized run is the take, and only affected sections are retaken. For synthetic speech invoke `tts-setup`; voice, provider, private-text transfer and cost are user decisions, and a recorded default voice or listening acceptance comes before full synthesis, as `tts-setup` defines.
 
 ## 5. Review and revise
 
