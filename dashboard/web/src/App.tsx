@@ -3,9 +3,9 @@ import { Bell, ChevronRight, Columns3, Inbox as InboxIcon, Activity as ActivityI
 import logoUrl from "@/assets/cohortex-logo.svg";
 import { captureKey, getKey, onUnauthorized, setKey } from "@/lib/api";
 import { AppCtx, useApp, useProvider, type Panel } from "@/lib/ctx";
-import { ago } from "@/lib/format";
-import { cn, obj, plural, str } from "@/lib/utils";
-import { entries, fileNeeds, hostName, inboxItems, laneById, nameOf } from "@/lib/model";
+import { ago, when } from "@/lib/format";
+import { arr, cn, obj, plural, str } from "@/lib/utils";
+import { entries, entryOf, fileNeeds, hostName, inboxItems, laneById, nameOf, type State } from "@/lib/model";
 import { TooltipProvider, Tip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Count } from "@/components/ui/badge";
@@ -21,7 +21,24 @@ import { ActivityView } from "@/views/activity";
 import { SpendView } from "@/views/spend";
 import { ReviewsView } from "@/views/reviews";
 import { PhoneView, portMovedText } from "@/views/phone";
-import { Time } from "@/views/common";
+import { CopyButton, Time } from "@/views/common";
+
+// The floating chat opens from more than one place (the button and Foreman's status in the header).
+const OPEN_CHAT = "cohortex-open-chat";
+const openChat = () => window.dispatchEvent(new Event(OPEN_CHAT));
+
+// Phone access states worth a notification: the tunnel needs a sign-in, access ends soon, or it ended within the last two hours.
+function phoneNotice(phone: any): string | null {
+  if (!phone) return null;
+  if (phone.signInNeeded) return "Phone access needs you to sign in to the tunnel provider";
+  const until = Date.parse(str(phone.until));
+  if (!until) return null;
+  const left = until - Date.now();
+  if (phone.on && left > 0 && left < 15 * 60000) return `Phone access ends at ${when(phone.until)}`;
+  if (!phone.on && left <= 0 && left > -2 * 3600000) return `Phone access ended ${ago(phone.until)}`;
+  return null;
+}
+const repoWord = (s: State | null, repo: string) => { const e = entryOf(s, repo); return e ? nameOf(e) : repo.split(/[\\/]/).filter(Boolean).pop() || ""; };
 
 type Route = "board" | "inbox" | "focus" | "changes" | "activity" | "spend" | "reviews" | "phone";
 const NAV: { section: string; items: { route: Route; label: string; icon: React.ElementType; tip: string }[] }[] = [
@@ -221,15 +238,15 @@ function Nav({ route, onPick }: { route: Route; onPick: () => void }) {
         ))}
       </nav>
       <div className="border-t border-border px-5 py-4 text-sm text-muted-foreground">
-        <Tip content="Lanes by state, counted the same way as the board">
-          <p tabIndex={0} className="text-base text-foreground">{str(counts?.text) || "No lanes yet"}</p>
+        <Tip content="Lanes by state, counted the same way as the board. Opens the Board." side="right">
+          <button type="button" onClick={() => { go("board"); onPick(); }} className="tap block w-full rounded-md text-left text-base text-foreground hover:underline">{str(counts?.text) || "No lanes yet"}</button>
         </Tip>
         {hosts.length ? (
-          <Tip content="Running lanes connected to the dashboard, by the app each one runs in">
-            <p tabIndex={0} className="mt-1">{hosts.map(([h, n]) => `${n} in ${hostName(h)}`).join(", ")}</p>
+          <Tip content="Running lanes connected to the dashboard, by the app each one runs in. Opens the Board." side="right">
+            <button type="button" onClick={() => { go("board"); onPick(); }} className="tap mt-1 block w-full rounded-md text-left hover:underline">{hosts.map(([h, n]) => `${n} in ${hostName(h)}`).join(", ")}</button>
           </Tip>
         ) : null}
-        <p className="mt-1">{seen ? <>Foreman last called the dashboard <Time at={seen}>{ago(seen)}</Time></> : "Foreman has not called the dashboard yet"}</p>
+        <p className="mt-1">{seen ? <>Foreman last checked in <Time at={seen}>{ago(seen)}</Time></> : "Foreman has not checked in yet"}</p>
       </div>
     </div>
   );
@@ -240,14 +257,13 @@ function ForemanStatus() {
   const f = obj(s?.footer?.foreman) || {};
   const online = f.online === true;
   const last = str(f.lastChecked);
-  const tip = last ? `Foreman last checked in ${ago(last)}` : "Foreman has not checked in since this dashboard started";
+  const tip = `${last ? `Foreman last checked in ${ago(last)}` : "Foreman has not checked in since this dashboard started"}${online ? "" : ". It counts as offline after 2 minutes without a check-in"}. Opens Chat with Foreman.`;
   return (
     <Tip content={tip}>
-      <span tabIndex={0} role="status" className="flex items-center gap-2 rounded-md px-2 py-1 text-base">
+      <button type="button" onClick={openChat} aria-label={`${online ? "Foreman online" : "Foreman offline"}, open Chat with Foreman`} className="tap flex items-center gap-2 rounded-md px-2 py-1 text-base hover:bg-accent">
         <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", online ? "bg-emerald-400" : "bg-muted-foreground")} />
         <span className="hidden sm:inline">{online ? "Foreman online" : "Foreman offline"}</span>
-        <span className="sr-only sm:hidden">{online ? "Foreman online" : "Foreman offline"}</span>
-      </span>
+      </button>
     </Tip>
   );
 }
@@ -259,7 +275,8 @@ function BellButton() {
   const own = fileNeeds(s);
   const phone = obj(s?.footer?.phone);
   const moved = portMovedText(phone);
-  const n = items.length + own.length + (moved ? 1 : 0);
+  const notice = phoneNotice(phone);
+  const n = items.length + own.length + (moved ? 1 : 0) + (notice ? 1 : 0);
   return (
     <Popover open={shown} onOpenChange={setShown}>
       <Tip content={n ? `${plural(n, "notification")}` : "No notifications"}>
@@ -282,14 +299,24 @@ function BellButton() {
               </Tip>
             </li>
           ) : null}
+          {notice ? (
+            <li>
+              <Tip content="Opens Phone access" side="left">
+                <button type="button" className="tap w-full px-4 py-3 text-left text-base hover:bg-accent" onClick={() => { setShown(false); go("phone"); }}>
+                  {notice}
+                </button>
+              </Tip>
+            </li>
+          ) : null}
           {items.map((i) => {
             const lane = laneById(s, i.lane);
+            const where = repoWord(s, str(i.repo || lane?.repo));
             return (
               <li key={i.lane}>
                 <Tip content="Opens this item with its actions" side="left">
                   <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "need", lane: i.lane }); }}>
                     <span className="text-base text-foreground">{str(i.title) || str(lane?.title) || i.lane}</span>
-                    <span className="text-sm text-muted-foreground">{str(i.word)}, {ago(i.at)}</span>
+                    <span className="text-sm text-muted-foreground">{[str(i.word), where].filter(Boolean).join(", ")}, <Time at={i.at} focusable={false}>{ago(i.at)}</Time></span>
                   </button>
                 </Tip>
               </li>
@@ -300,7 +327,7 @@ function BellButton() {
               <Tip content="Opens this item with its actions" side="left">
                 <button type="button" className="tap flex w-full flex-col gap-0.5 px-4 py-3 text-left hover:bg-accent" onClick={() => { setShown(false); open({ kind: "file", key: x.key }); }}>
                   <span className="text-base text-foreground">{str(x.item.title) || str(x.item.lane)}</span>
-                  <span className="text-sm text-muted-foreground">{str(x.item.word) || str(x.item.kind)}</span>
+                  <span className="text-sm text-muted-foreground">{[str(x.item.word) || str(x.item.kind), repoWord(s, x.repo)].filter(Boolean).join(", ")}{x.item.since || x.item.at ? <>, <Time at={x.item.since || x.item.at} focusable={false}>{ago(x.item.since || x.item.at)}</Time></> : null}</span>
                 </button>
               </Tip>
             </li>
@@ -343,6 +370,13 @@ function ChatWithForeman() {
   const [busy, setBusy] = React.useState(false);
   const repos = entries(s).filter((e) => e.status === "ok");
   const [picked, setPicked] = React.useState("");
+  React.useEffect(() => {
+    const show = () => setShown(true);
+    window.addEventListener(OPEN_CHAT, show);
+    return () => window.removeEventListener(OPEN_CHAT, show);
+  }, []);
+  const f = obj(s?.footer?.foreman) || {};
+  const waiting = arr(s?.requests).filter((r: any) => str(obj(r.request)?.request || r.request) === "ask" && !str(r.lane || obj(r.request)?.lane));
   const repo = repos.some((e) => e.key === picked) ? picked : repos[0]?.key || "";
   const reason = offline ? "The dashboard cannot reach Foreman's server right now"
     : !repo ? "Foreman has not reported a repository yet, so there is nowhere to send this"
@@ -362,7 +396,7 @@ function ChatWithForeman() {
         className="fixed bottom-6 right-6 z-[55] h-12 rounded-full px-5 shadow-lg shadow-black/40"
         aria-label="Chat with Foreman"
         tip="Send Foreman a message. It answers in its own session."
-        onClick={() => setShown(true)}
+        onClick={openChat}
       >
         <MessageSquare /> <span className="hidden sm:inline">Chat with Foreman</span>
       </Button>
@@ -389,6 +423,27 @@ function ChatWithForeman() {
                 <Button type="submit" reason={reason} tip="Sends this message to Foreman">Send</Button>
               </div>
             </form>
+            <section className="mt-6 space-y-3 border-t border-border pt-4 text-base">
+              <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Waiting for Foreman</h3>
+              {waiting.length ? (
+                <ul className="space-y-2">
+                  {waiting.map((r: any) => (
+                    <li key={str(r.id)} className="space-y-1 rounded-md border px-3 py-2">
+                      <p className="break-words">{str(obj(r.request)?.text || r.text || r.displayPrompt).replace(/^Dashboard: /, "")}</p>
+                      <p className="text-sm text-muted-foreground">Sent <Time at={r.at}>{ago(r.at)}</Time>{str(r.repo) ? `, about ${repoWord(s, str(r.repo))}` : ""}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-muted-foreground">Nothing waiting. Foreman has read every message you sent.</p>}
+              <p className="text-muted-foreground">Foreman answers in its own session{str(f.harness) ? ` in ${hostName(f.harness)}` : ""}, not on this page.</p>
+              {str(f.sessionId) ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Foreman's session</span>
+                  <span className="break-all font-mono text-sm">{str(f.sessionId)}</span>
+                  <CopyButton text={str(f.sessionId)} label="Copy" tip="Copies Foreman's session identifier so you can find or resume that session" />
+                </div>
+              ) : null}
+            </section>
           </SheetContent>
         ) : null}
       </Sheet>

@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
 import { foremanBase } from "./paths.mjs";
-import { openStore, classify, itemMove, laneStage, laneCounts, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { openStore, classify, itemMove, laneStage, laneCounts, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER, RECOVERY_LIMIT } from "./store.mjs";
 import { createSpend } from "./cost.mjs";
 
 const SERVICE = "cohortex-foreman-dashboard";
@@ -399,10 +399,12 @@ function updateOf(lanes, now = new Date()) {
   return { template, defaultTemplate: DEFAULT_UPDATE, saved: template !== DEFAULT_UPDATE, values, text: dailyUpdate(template, values) };
 }
 
+// The three needs, plus stalled lanes: a stalled lane has stopped working and only you can restart it.
 function inboxOf(lanes) {
-  return lanes.filter((lane) => lane.attention.inbox).map((lane) => ({
+  return lanes.filter((lane) => lane.attention.inbox || (lane.attention.stalled && !lane.endedAt)).map((lane) => ({
     lane: lane.id, title: lane.title, repo: lane.repo, harness: lane.harness, sessionId: lane.sessionId, tab: lane.tab, worktree: lane.worktree,
-    category: lane.attention.category, word: lane.attention.word, at: lane.openRequest?.at ?? lane.lastEventAt ?? lane.startedAt,
+    category: lane.attention.inbox ? lane.attention.category : "stalled", word: lane.attention.word, at: lane.openRequest?.at ?? lane.attention.quietSince ?? lane.lastEventAt ?? lane.startedAt,
+    stalled: Boolean(lane.attention.stalled),
     request: lane.openRequest, recovery: lane.attention.recovery ?? null, escalated: Boolean(lane.attention.escalated),
     notReporting: Boolean(lane.attention.notReporting), cause: lane.attention.cause ?? null, where: lane.attention.where ?? null,
     stoppedWithoutReason: Boolean(lane.attention.stoppedWithoutReason), lastMessage: lane.attention.lastMessage ?? null,
@@ -1006,7 +1008,7 @@ function pageState() {
   const lanes = lanesView();
   // Requests Foreman has not taken yet, so an Inbox row can say its reply is waiting.
   const requests = (store.meta("requests") ?? []).map(({ id, at, request, repo, lane, displayPrompt }) => ({ id, at, request, repo, lane: lane ?? null, displayPrompt }));
-  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, deferredNeeds: store.deferredNeeds(), feedId: store.lastFeedId() };
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, deferredNeeds: store.deferredNeeds(), recoveryLimit: RECOVERY_LIMIT, feedId: store.lastFeedId() };
 }
 
 // Phone access setup: started, extended and stopped, and phones paired and unpaired, from this PC page

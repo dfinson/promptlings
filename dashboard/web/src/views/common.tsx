@@ -2,7 +2,7 @@ import * as React from "react";
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Copy, ExternalLink, Hand, Loader2, PauseCircle, RotateCw } from "lucide-react";
 import { useApp } from "@/lib/ctx";
 import { credits, full } from "@/lib/format";
-import { cn, endless, num, obj, str } from "@/lib/utils";
+import { arr, cn, endless, num, obj, str } from "@/lib/utils";
 import { VERBS, laneStateBadge } from "@/lib/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,26 @@ export function OpenInSession({ lane, repo, primary }: { lane: string; repo: str
     <Button variant={primary ? "default" : "outline"} tip="Asks Foreman to bring this lane's session to the front on this computer" onClick={() => send({ request: "resume-lane", repo, lane })}>
       Open in session
     </Button>
+  );
+}
+
+// Other lanes named by this one (waits on, blocks, depends on), each opening its own panel.
+export function LaneLinks({ lanes }: { lanes: any[] }) {
+  const { open, s } = useApp();
+  return (
+    <span className="inline-flex flex-wrap gap-x-3 gap-y-1">
+      {lanes.map((d: any) => {
+        const id = str(d?.id ?? d);
+        const known = arr(s?.lanes).find((l: any) => str(l.id) === id);
+        const title = str(d?.title) || str(known?.title) || id;
+        const text = `${title}${d?.merged ? " (merged)" : ""}`;
+        return known ? (
+          <Tip key={id} content="Opens this lane's details">
+            <button type="button" onClick={(e) => { e.stopPropagation(); open({ kind: "lane", id }); }} className="tap text-left text-primary underline-offset-4 hover:underline">{text}</button>
+          </Tip>
+        ) : <Hint key={id} tip="This lane is no longer in Foreman's record, so it has no details to open">{text}</Hint>;
+      })}
+    </span>
   );
 }
 

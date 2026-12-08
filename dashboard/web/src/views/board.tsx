@@ -3,11 +3,11 @@ import { HelpCircle, Users, Coins } from "lucide-react";
 import { useApp, remembered, remember } from "@/lib/ctx";
 import { ago, parse } from "@/lib/format";
 import { arr, cn, num, obj, plural, str } from "@/lib/utils";
-import { PHASES, PHASE_EMPTY, columnOf, entryOf, foundByScan, hostName, laneBranch, laneDoing, lanePr, needsYou, nameOf, startOrder, viewOf, type State } from "@/lib/model";
+import { PHASES, PHASE_EMPTY, columnOf, entryOf, foundByScan, hostName, laneBranch, laneDoing, lanePr, needsYou, nameOf, phaseText, recoveryLimit, startOrder, viewOf, type State } from "@/lib/model";
 import { Segmented, Empty } from "@/components/ui/misc";
 import { Tip } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
-import { Hint, StateBadge, Time, laneSpend } from "./common";
+import { ExtLink, Hint, LaneLinks, StateBadge, Time, laneSpend } from "./common";
 
 const STATES = [
   { value: "all", label: "All", test: (_: any) => true },
@@ -115,7 +115,7 @@ export function BoardView() {
         />
         <label className="flex items-center gap-2 text-base text-muted-foreground">
           Group by
-          <Tip content="Splits the board into one section per repository, work item or host">
+          <Tip content="Splits the board into one section per repository, tracker project or parent work item">
             <select
               className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground"
               value={by}
@@ -184,7 +184,7 @@ export function BoardView() {
 }
 
 export function LaneCard({ lane: l }: { lane: any }) {
-  const { open, spend } = useApp();
+  const { open, spend, s } = useApp();
   const title = str(l.title) || l.id;
   const helpers = arr(obj(l.data)?.subagents).length;
   const cost = laneSpend(spend, l.id);
@@ -194,42 +194,57 @@ export function LaneCard({ lane: l }: { lane: any }) {
   const pr = lanePr(l);
   const branch = laneBranch(l);
   const tries = num(obj(l.recovery)?.attempts);
+  const limit = recoveryLimit(s);
   const cause = str(a.cause);
+  const prText = `${pr?.number ? `PR #${pr.number}` : "Pull request"}${pr?.merged ? ", merged" : ""}`;
   return (
-    <Tip content="Opens the lane panel with its status, history and actions">
-    <button
-      type="button"
-      onClick={() => open({ kind: "lane", id: l.id })}
-      aria-label={`${title}. Open the lane panel`}
-      className="group flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-    >
-      <Hint tip={title} focusable={false} className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</Hint>
-      <span className="flex flex-wrap gap-1.5">
-        <StateBadge lane={l} focusable={false} />
-        {foundByScan(l) ? <ScanBadge /> : null}
-      </span>
-      <Hint tip={laneDoing(l)} focusable={false} className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}{d.doingAt && str(l.doing) ? `, since ${ago(d.doingAt)}` : ""}</Hint>
-      {cause ? <Hint tip="Why Foreman shows this state" focusable={false} className="line-clamp-2 break-words text-sm text-amber-300">{cause}</Hint> : null}
-      {tries ? <Hint tip="Foreman retries a failed step up to 3 times before it asks you" focusable={false} className="text-sm text-amber-300">Retry {tries} of 3</Hint> : null}
-      {pr || branch ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          {pr ? <Hint tip={pr.merged ? "The lane's pull request has merged" : "The lane's pull request. Open the lane panel for the link."} focusable={false} className={pr.merged ? "text-emerald-300" : undefined}>{pr.number ? `PR #${pr.number}` : "Pull request"}{pr.merged ? ", merged" : ""}</Hint> : null}
-          {branch ? <Hint tip={`Branch: ${branch}`} focusable={false} className="min-w-0 truncate font-mono">{branch}</Hint> : null}
-        </span>
+    <div className="flex min-w-0 flex-col rounded-lg border border-border bg-card transition-colors hover:border-primary focus-within:border-primary">
+      <Tip content="Opens the lane panel with its status, history and actions">
+        <button
+          type="button"
+          onClick={() => open({ kind: "lane", id: l.id })}
+          aria-label={`${title}. Open the lane panel`}
+          className="flex w-full min-w-0 flex-col gap-2 rounded-lg p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Hint tip={title} focusable={false} className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</Hint>
+          <span className="flex flex-wrap gap-1.5">
+            <StateBadge lane={l} focusable={false} />
+            {foundByScan(l) ? <ScanBadge /> : null}
+          </span>
+          {!str(l.phase) ? <Hint tip="The lane has not reported a phase yet, so the board shows it at the start" focusable={false} className="text-sm text-muted-foreground">{phaseText(l)}</Hint> : null}
+          <Hint tip={laneDoing(l)} focusable={false} className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}{d.doingAt && str(l.doing) ? `, since ${ago(d.doingAt)}` : ""}</Hint>
+          {cause ? <Hint tip="Why Foreman shows this state" focusable={false} className="line-clamp-2 break-words text-sm text-amber-300">{cause}</Hint> : null}
+          {tries ? <Hint tip={`Foreman retries a failed step up to ${limit} times before it asks you`} focusable={false} className="text-sm text-amber-300">Retry {tries} of {limit}</Hint> : null}
+          {branch ? <Hint tip={`Branch: ${branch}`} focusable={false} className="min-w-0 truncate font-mono text-sm text-muted-foreground">{branch}</Hint> : null}
+          {num(l.attempt) && num(l.attempt)! > 1 ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try." focusable={false} className="text-sm text-amber-300">Attempt {l.attempt}</Hint> : null}
+          <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <Hint tip="The tool running this lane's session" focusable={false}>{hostName(l.harness)}</Hint>
+            {l.lastEventAt ? <Time at={l.lastEventAt} focusable={false} className="font-mono">{ago(l.lastEventAt)}</Time> : <span className="font-mono">not reported yet</span>}
+            {helpers ? <Hint tip={`Helper agents this lane started: ${helpers}`} focusable={false} className="inline-flex items-center gap-1"><Users className="size-4" aria-hidden />{helpers}</Hint> : null}
+            {cost ? <Hint tip="What this lane has cost so far, from CodeBurn" focusable={false} className="inline-flex items-center gap-1"><Coins className="size-4" aria-hidden />{cost}</Hint> : null}
+          </span>
+        </button>
+      </Tip>
+      {pr || deps.length ? (
+        <div className="flex min-w-0 flex-col gap-1 border-t border-border px-4 py-2 text-sm text-muted-foreground">
+          {pr ? (
+            pr.url ? (
+              <ExtLink href={pr.url} tip={pr.merged ? "Opens the lane's merged pull request on the code host" : "Opens the lane's pull request on the code host"}>{prText}</ExtLink>
+            ) : (
+              <Hint tip={pr.merged ? "The lane's pull request has merged" : "The lane reported a pull request without a link"} className={pr.merged ? "text-emerald-300" : undefined}>{prText}</Hint>
+            )
+          ) : null}
+          {deps.length ? (
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <Hint tip="Lanes that must merge before Foreman starts this one">Waits on</Hint>
+              <LaneLinks lanes={deps} />
+            </span>
+          ) : null}
+        </div>
       ) : null}
-      {deps.length ? <Hint tip="Lanes that must merge before Foreman starts this one" focusable={false} className="text-sm text-muted-foreground">Waits on {deps.map((d: any) => str(d.title) || d.id).join(", ")}</Hint> : null}
-      {num(l.attempt) && num(l.attempt)! > 1 ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try." focusable={false} className="text-sm text-amber-300">Attempt {l.attempt}</Hint> : null}
-      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <Hint tip="The tool running this lane's session" focusable={false}>{hostName(l.harness)}</Hint>
-        {l.lastEventAt ? <Time at={l.lastEventAt} focusable={false} className="font-mono">{ago(l.lastEventAt)}</Time> : <span className="font-mono">not reported yet</span>}
-        {helpers ? <Hint tip={`Helper agents this lane started: ${helpers}`} focusable={false} className="inline-flex items-center gap-1"><Users className="size-4" aria-hidden />{helpers}</Hint> : null}
-        {cost ? <Hint tip="What this lane has cost so far, from CodeBurn" focusable={false} className="inline-flex items-center gap-1"><Coins className="size-4" aria-hidden />{cost}</Hint> : null}
-      </span>
-    </button>
-    </Tip>
+    </div>
   );
 }
-
 export function ScanBadge() {
   return (
     <Tip content="This lane has not reported yet. Foreman found it by scanning sessions.">
@@ -296,7 +311,7 @@ function HistoryRow({ lane: l }: { lane: any }) {
             );
           })}
         </ol>
-        <span className="text-sm text-muted-foreground">Now: {columnOf(l)}, {laneDoing(l)}</span>
+        <span className="text-sm text-muted-foreground">Now: {phaseText(l)}, {laneDoing(l)}</span>
         {back.map((x, i) => (
           <Hint key={i} tip="The lane returned to an earlier phase, for example after a review asked for changes" focusable={false} className="text-sm text-amber-300">From {x.from}: back to {x.to}{x.attempt ? `, attempt ${x.attempt}` : ""}{x.by ? ` (${x.by})` : ""}</Hint>
         ))}

@@ -172,7 +172,9 @@ export function classify(lane, now = Date.now()) {
   if (!lane.waiting && Number.isFinite(disconnected) && !(at(lane.connectedAt) > disconnected) && !(lastEvent > disconnected)) {
     return { category: "recovering", word: "Stalled", inbox: false, stalled: true, disconnected: true, cause: `its lane tools disconnected (${lane.stopReason || "terminal closed"})` };
   }
-  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) return { category: "recovering", word: "Stalled", inbox: false, stalled: true };
+  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) {
+    return { category: "recovering", word: "Stalled", inbox: false, stalled: true, quietSince: new Date(lastEvent).toISOString(), cause: `no report for ${Math.round((now - lastEvent) / 60000)} minutes` };
+  }
   if (lane.recovery && lane.recovery.attempts > 0) return { category: "recovering", word: "Recovering", inbox: false, recovery: lane.recovery };
   return { category: "moving", word: "Moving", inbox: false };
 }

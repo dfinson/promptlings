@@ -3,15 +3,15 @@ import { AlertTriangle, ChevronRight, Clock, ExternalLink, Hand, MessageSquare, 
 import { useApp } from "@/lib/ctx";
 import { ago, when } from "@/lib/format";
 import { arr, endless, num, obj, plural, str } from "@/lib/utils";
-import { INBOX_GROUPS, allFileNeeds, crByNum, deliveryWord, entryOf, fileNeeds, hostName, inboxItems, isDeferred, kindOf, laneById, nameOf, needGroup, permissionText, repliesFor, retryBind, type State } from "@/lib/model";
+import { INBOX_GROUPS, allFileNeeds, crByNum, deliveryWord, entryOf, fileNeeds, hostName, inboxItems, isDeferred, kindOf, laneById, nameOf, needGroup, permissionText, phaseText, repliesFor, retryBind, type State } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
 import { Empty, Section, Textarea } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { Tip } from "@/components/ui/tooltip";
-import { Hint, OpenInSession, Row, Time } from "./common";
+import { Hint, LaneLinks, OpenInSession, Row, Time } from "./common";
 
-const GROUP_ICON: Record<string, React.ElementType> = { authorization: ShieldCheck, judgment: Hand, outside: AlertTriangle };
+const GROUP_ICON: Record<string, React.ElementType> = { authorization: ShieldCheck, judgment: Hand, outside: AlertTriangle, stalled: Clock };
 
 // The answer already recorded for exactly this request; a second answer would only repeat it.
 function answeredOf(lane: any, item: any, bind: any) {
@@ -26,6 +26,7 @@ export function questionText(item: any, s?: State | null) {
   const rec = obj(item.recovery);
   if (item.notReporting) return `Not reporting: ${str(item.cause) || "no connection and no turn within 2 minutes of starting"}`;
   if (item.stoppedWithoutReason) return "Stopped without saying why";
+  if (item.category === "stalled") return `Stalled: ${str(item.cause) || "no report recently"}`;
   if (!str(r.question) && item.category === "authorization") {
     const p = permissionText(lanePermission(s, item));
     return p ? `Asking permission to ${p}` : "Asking for permission in its session";
@@ -46,7 +47,7 @@ function itemMeta(s: State | null, i: any) {
   return [
     str(i.title) || str(lane?.title) || i.lane,
     e ? nameOf(e) : str(i.repo),
-    str(lane?.phase),
+    lane ? phaseText(lane) : "",
     hostName(i.harness || lane?.harness),
   ];
 }
@@ -104,7 +105,8 @@ export function ItemBody({ item }: { item: any }) {
           {links.map((x, i) => <Tip key={i} content="Opens this link in a new tab"><a href={x.url} target="_blank" rel="noreferrer" className="tap inline-flex items-center gap-1 text-primary hover:underline">{x.label}<ExternalLink className="size-4" aria-hidden /></a></Tip>)}
         </div>
       ) : null}
-      {arr(item.dependsOn).length ? <p className="text-muted-foreground">Depends on {arr(item.dependsOn).map((d: any) => str(d.title) || d.id).join(", ")}</p> : null}
+      {arr(item.dependsOn).length ? <p className="text-muted-foreground">Depends on <LaneLinks lanes={arr(item.dependsOn)} /></p> : null}
+      {item.category === "stalled" ? <p className="text-muted-foreground">The lane has not reported in a while. Open its session to see whether it is still working, or defer this if you know it is.</p> : null}
       {b ? (
         <p className="text-sm text-muted-foreground">
           This answer applies to {str(b.kind).replace(/-/g, " ")}{str(b.revision) && str(b.revision) !== "none" ? `, revision ${str(b.revision)}` : ""}, <Hint tip="The lane's try number when it asked. An answer for an older try is not applied.">lane attempt {str(b.attempt)}</Hint>.
@@ -298,7 +300,7 @@ export function NeedPanel({ lane: id }: { lane: string }) {
     );
   }
   return (
-    <SheetContent title={str(item.title) || str(lane?.title) || id} description={[str(lane?.phase) || str(item.phase), str(item.word), ago(item.at)].filter(Boolean).join(", ")}>
+    <SheetContent title={str(item.title) || str(lane?.title) || id} description={[lane ? phaseText(lane) : str(item.phase), str(item.word), ago(item.at)].filter(Boolean).join(", ")}>
       <div className="space-y-6">
         <ItemBody item={item} />
         <DecisionActions item={item} />

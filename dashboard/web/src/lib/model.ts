@@ -21,6 +21,7 @@ export const ATTENTION: Record<string, { label: string; tone: Tone; needsYou: bo
   authorization: { label: "Needs your authorization", tone: "red", needsYou: true },
   judgment: { label: "Needs your judgment", tone: "red", needsYou: true },
   outside: { label: "Needs action outside the session", tone: "red", needsYou: true },
+  stalled: { label: "Stalled", tone: "amber", needsYou: true },
   recovering: { label: "Recovering", tone: "amber", needsYou: false },
   dependency: { label: "Queued", tone: "muted", needsYou: false },
   moving: { label: "Moving", tone: "blue", needsYou: false },
@@ -31,6 +32,7 @@ export const INBOX_GROUPS: [string, string][] = [
   ["authorization", "Needs your authorization"],
   ["judgment", "Needs your judgment"],
   ["outside", "Needs action outside the session"],
+  ["stalled", "Stalled lanes"],
 ];
 
 export const HOSTS: Record<string, string> = {
@@ -130,6 +132,7 @@ export type State = {
   update: any;
   requests: any[];
   deferredNeeds?: Record<string, string>;
+  recoveryLimit?: number;
   feedId?: number;
 };
 
@@ -152,9 +155,13 @@ export function sortedEntries(s: State | null) {
 // ---------- lanes ----------
 
 export const laneById = (s: State | null, id: string) => arr(s?.lanes).find((l) => l.id === id) || null;
-export const needsYou = (l: any) => Boolean(ATTENTION[str(obj(l?.attention)?.category)]?.needsYou);
+// A stalled lane needs you too: it has stopped and only you can restart it.
+export const needsYou = (l: any) => Boolean(ATTENTION[str(obj(l?.attention)?.category)]?.needsYou || (obj(l?.attention)?.stalled && !l?.endedAt));
 export const foundByScan = (l: any) => !l.verified && !l.lastEventAt;
+// A lane with no phase yet is shown in Specify, where every lane starts; its text says "Starting".
 export const columnOf = (l: any) => (PHASES.includes(str(l.phase) as any) ? str(l.phase) : obj(l.attention)?.category === "done" ? "Done" : "Specify");
+export const phaseText = (l: any) => str(l?.phase) || (obj(l?.attention)?.category === "done" ? "Done" : "Starting, in Specify");
+export const recoveryLimit = (s: State | null) => num(s?.recoveryLimit) ?? 3;
 export const startOrder = (a: any, b: any) => (parse(a.startedAt) ?? 0) - (parse(b.startedAt) ?? 0) || str(a.id).localeCompare(str(b.id));
 
 export function laneStateBadge(l: any): { word: string; tone: Tone; icon: string } {

@@ -1,19 +1,19 @@
 import * as React from "react";
-import { Clock, MessageSquare, Users } from "lucide-react";
+import { ChevronDown, Clock, MessageSquare, Users } from "lucide-react";
 import { useApp } from "@/lib/ctx";
 import { ago, when } from "@/lib/format";
 import { arr, endless, num, obj, plural, str } from "@/lib/utils";
-import { deliveryWord, foundByScan, hostName, inboxFor, isDeferred, laneBranch, laneById, laneDoing, lanePr, permissionText } from "@/lib/model";
+import { deliveryWord, entryOf, foundByScan, hostName, inboxFor, isDeferred, laneBranch, laneById, laneDoing, lanePr, nameOf, permissionText, phaseText, recoveryLimit, repliesFor } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
+import { Tip } from "@/components/ui/tooltip";
 import { Facts, Textarea } from "@/components/ui/misc";
-import { CopyBlock, ExtLink, Hint, OpenInSession, StateBadge, Time, laneSpend } from "./common";
+import { CopyBlock, ExtLink, Hint, LaneLinks, OpenInSession, StateBadge, Time, laneSpend } from "./common";
 import { ScanBadge } from "./board";
 import { DecisionActions, ItemBody } from "./inbox";
 import { countWords, laneSites, siteKindTip, siteKindWord } from "./reviews";
 
 const H3 = "text-sm font-medium uppercase tracking-wide text-muted-foreground";
-const RECOVERY_LIMIT = 3;
 
 // One lane event in words, never a raw kind or identifier.
 function eventWords(e: any): string {
@@ -35,6 +35,8 @@ export function LanePanel({ id }: { id: string }) {
   const lane = laneById(s, id);
   const [ask, setAsk] = React.useState("");
   const [asking, setAsking] = React.useState(false);
+  const [allHelpers, setAllHelpers] = React.useState(false);
+  const [openEvent, setOpenEvent] = React.useState<string | null>(null);
   if (!lane) {
     return (
       <SheetContent title="Lane not found">
@@ -60,6 +62,9 @@ export function LanePanel({ id }: { id: string }) {
   const rr = obj(lane.reviewRequest);
   const rec = obj(lane.recovery);
   const tries = num(rec?.attempts);
+  const limit = recoveryLimit(s);
+  const repoEntry = entryOf(s, str(lane.repo));
+  const asks = repliesFor(s, { lane: id, title: str(lane.title) });
   const why = endless(a.cause) || (a.stalled && lane.lastEventAt ? `no report for ${ago(lane.lastEventAt).replace(/ ago$/, "")}` : "");
   const prText = pr ? `${pr.number ? `#${pr.number}` : "Pull request"}${pr.merged ? `, merged${pr.mergedAt ? ` ${when(pr.mergedAt)}` : ""}${lane.verified ? " and verified" : ""}` : ""}` : "";
   return (
@@ -85,22 +90,22 @@ export function LanePanel({ id }: { id: string }) {
           <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Where it stands</h3>
           <Facts
             rows={[
-              ["Phase", num(lane.attempt) ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try.">{`${str(lane.phase) || "Starting"}, attempt ${lane.attempt}`}</Hint> : str(lane.phase) || "Starting"],
-              ["State", `${str(a.word) || "Unknown"}${why && !item ? `: ${why}` : ""}`],
+              ["Phase", (num(lane.attempt) ?? 0) > 1 ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try.">{`${phaseText(lane)}, attempt ${lane.attempt}`}</Hint> : phaseText(lane)],
+              ["State", `${str(a.word) || "Unknown"}${why ? `: ${why}` : ""}`],
               ["Doing", d.doingAt && str(lane.doing) ? <Time at={d.doingAt}>{`${endless(lane.doing)}, since ${ago(d.doingAt)}`}</Time> : null],
               ["Asking to", d.permission ? <Hint tip="The permission prompt waiting in the lane's session. Answer it there.">{`${permissionText(d.permission) || "do something that needs your permission"}${obj(d.permission)?.at ? `, waiting since ${ago(obj(d.permission)?.at)}` : ""}`}</Hint> : null],
-              ["Retries", rec && tries ? <Hint tip={`Foreman retries a failed step up to ${RECOVERY_LIMIT} times before it asks you`}>{`${tries} of ${RECOVERY_LIMIT}${endless(rec.what) ? `, ${endless(rec.what)}` : ""}${endless(rec.fix) ? `. Trying: ${endless(rec.fix)}` : ""}`}</Hint> : null],
+              ["Retries", rec && tries ? <Hint tip={`Foreman retries a failed step up to ${limit} times before it asks you`}>{`${tries} of ${limit}${endless(rec.what) ? `, ${endless(rec.what)}` : ""}${endless(rec.fix) ? `. Trying: ${endless(rec.fix)}` : ""}`}</Hint> : null],
               ["Testing", lane.testing || d.testing ? "Checks or journeys are running now" : null],
               ["Escalations", num(d.escalations) ? <Hint tip="How many times this lane raised a question to you after its own retries ran out">{String(d.escalations)}</Hint> : null],
               ["Last report", lane.lastEventAt ? <Time at={lane.lastEventAt}>{ago(lane.lastEventAt)}</Time> : "No report yet"],
               ["Started", lane.startedAt ? when(lane.startedAt) : null],
               ["Spent", laneSpend(spend, id) ? <Hint tip="What this lane has cost so far, from CodeBurn">{laneSpend(spend, id)}</Hint> : "Nothing recorded yet"],
               ["Session", session],
-              ["Repository", str(lane.repo) || null],
+              ["Repository", str(lane.repo) ? <Hint tip={str(lane.repo)}>{repoEntry ? nameOf(repoEntry) : str(lane.repo).split(/[\\/]/).filter(Boolean).pop() || str(lane.repo)}</Hint> : null],
               ["Worktree", str(lane.worktree) ? <span className="break-all font-mono text-sm">{str(lane.worktree)}</span> : null],
               ["Tab", str(lane.tab) || null],
-              ["Waits on", deps.length ? deps.map((d: any) => `${str(d.title) || d.id}${d.merged ? " (merged)" : ""}`).join(", ") : null],
-              ["Blocks", arr(lane.blocks).length ? arr(lane.blocks).map((b: any) => str(b.title) || b.id).join(", ") : null],
+              ["Waits on", deps.length ? <LaneLinks lanes={deps} /> : null],
+              ["Blocks", arr(lane.blocks).length ? <LaneLinks lanes={arr(lane.blocks)} /> : null],
               ["Last answer", last ? <Hint tip="Your latest answer to this lane and whether it reached the lane">{`${str(last.answer)}, ${deliveryWord(last)}`}</Hint> : null],
             ]}
           />
@@ -172,7 +177,7 @@ export function LanePanel({ id }: { id: string }) {
           <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Working with</h3>
           {helpers.length ? (
             <ul className="space-y-2">
-              {helpers.slice(-8).reverse().map((h: any, i: number) => (
+              {(allHelpers ? helpers : helpers.slice(-8)).slice().reverse().map((h: any, i: number) => (
                 <li key={i} className="flex items-start gap-3">
                   <Users className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">{str(h.who) || "Helper"}{str(h.what) ? <span className="text-muted-foreground">: {str(h.what)}</span> : null}</span>
@@ -181,20 +186,58 @@ export function LanePanel({ id }: { id: string }) {
               ))}
             </ul>
           ) : <p className="text-muted-foreground">No helpers started yet.</p>}
-          {helpers.length > 8 ? <p className="text-sm text-muted-foreground">and {plural(helpers.length - 8, "earlier helper")}</p> : null}
+          {helpers.length > 8 ? (
+            <Button variant="ghost" size="sm" tip={allHelpers ? "Shows only the latest 8 helpers" : "Lists every helper this lane started"} onClick={() => setAllHelpers((v) => !v)}>
+              {allHelpers ? "Show fewer" : `Show all ${plural(helpers.length, "helper")}`}
+            </Button>
+          ) : null}
         </section>
         <section className="space-y-3">
           <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Recent events</h3>
           {events.length ? (
             <ol className="space-y-2">
-              {events.map((e: any) => (
-                <li key={e.seq ?? `${e.at}-${e.kind}`} className="flex items-start gap-3">
-                  <Time at={e.at} className="w-28 shrink-0 font-mono text-sm text-muted-foreground">{when(e.at)}</Time>
-                  <span className="min-w-0 flex-1 break-words">{eventWords(e)}</span>
-                </li>
-              ))}
+              {events.map((e: any) => {
+                const key = str(e.seq ?? `${e.at}-${e.kind}`);
+                const shown = openEvent === key;
+                const details = Object.entries(obj(e.report) || {}).filter(([k, v]) => !["lane", "laneId", "kind"].includes(k) && v != null && str(typeof v === "object" ? JSON.stringify(v) : v));
+                return (
+                  <li key={key}>
+                    <Tip content={shown ? "Hides this event's details" : "Shows everything this event reported"}>
+                      <button type="button" aria-expanded={shown} onClick={() => setOpenEvent(shown ? null : key)} className="tap flex w-full items-start gap-3 rounded-md px-2 py-1 text-left hover:bg-accent">
+                        <span className="w-28 shrink-0 font-mono text-sm text-muted-foreground">{when(e.at)}</span>
+                        <span className="min-w-0 flex-1 break-words">{eventWords(e)}</span>
+                        <ChevronDown className={`mt-1 size-4 shrink-0 text-muted-foreground transition-transform ${shown ? "rotate-180" : ""}`} aria-hidden />
+                      </button>
+                    </Tip>
+                    {shown ? (
+                      <dl className="ml-[8.5rem] mt-1 space-y-1 text-sm">
+                        {details.length ? details.map(([k, v]) => (
+                          <div key={k} className="flex gap-2">
+                            <dt className="shrink-0 text-muted-foreground">{k.replace(/([A-Z])/g, " $1").toLowerCase()}</dt>
+                            <dd className="min-w-0 break-words">{typeof v === "object" ? JSON.stringify(v) : str(v)}</dd>
+                          </div>
+                        )) : <p className="text-muted-foreground">This event reported nothing more.</p>}
+                        {e.at ? <p className="text-muted-foreground">at <Time at={e.at}>{when(e.at)}</Time>, {ago(e.at)}</p> : null}
+                      </dl>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ol>
           ) : <p className="text-muted-foreground">This lane has not reported any events yet.</p>}
+        </section>
+        <section className="space-y-3">
+          <h3 className={H3}>Your questions to Foreman</h3>
+          {asks.length ? (
+            <ul className="space-y-2">
+              {asks.map((r: any) => (
+                <li key={str(r.id)} className="space-y-1 rounded-md border px-3 py-2">
+                  <p className="break-words">{str(obj(r.request)?.text || r.text || r.displayPrompt)}</p>
+                  <p className="text-sm text-muted-foreground">Sent <Time at={r.at}>{ago(r.at)}</Time>, waiting for Foreman to read it</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-muted-foreground">No questions waiting. Foreman answers in its own session; open it from the Chat with Foreman button.</p>}
         </section>
         <form
           className="space-y-2"
@@ -211,7 +254,7 @@ export function LanePanel({ id }: { id: string }) {
           <Textarea id={`ask-${id}`} maxLength={1000} value={ask} onChange={(ev) => setAsk(ev.target.value)} placeholder="For example: why is this lane stalled?" />
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <OpenInSession lane={id} repo={str(lane.repo)} primary={!item} />
-            <Button type="submit" variant="outline" tip="Sends your question to Foreman. The answer appears in this lane's history." reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
+            <Button type="submit" variant="outline" tip="Sends your question to Foreman. Foreman answers in its own session, which the Chat with Foreman button opens." reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
               <MessageSquare aria-hidden />Ask Foreman
             </Button>
             <Button
