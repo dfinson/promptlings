@@ -36,14 +36,25 @@ const loopback = (v: unknown) => {
   }
 };
 
-export type Site = { kind: Kind; address: string; owner: string | null; title: string; state: string; revision: string; counts: Record<string, unknown>; laneId: string; laneName: string };
+// The owner's copy opens only through the private launch link the lane reports.
+const ownerLaunch = (v: unknown) => {
+  const address = loopback(v);
+  if (!address) return null;
+  const u = new URL(address);
+  return u.pathname === "/_review/owner" && u.searchParams.get("token") ? address : null;
+};
+// A cross-site frame cannot set the owner's SameSite cookie, so only a same-host owner copy opens on this page.
+const inlineOwner = (owner: string | null) => (owner && new URL(owner).hostname === location.hostname ? owner : null);
+
+export type Site = { kind: Kind; address: string; owner: string | null; here: string | null; title: string; state: string; revision: string; counts: Record<string, unknown>; laneId: string; laneName: string };
 
 // The loopback review sites one lane reports.
 export function laneSites(l: any): Site[] {
   return arr(obj(l?.data)?.sites).filter((x) => obj(x) && COLUMNS[x.kind as Kind] && loopback(x.address)).map((x) => ({
     kind: x.kind as Kind,
     address: loopback(x.address) as string,
-    owner: loopback(x.ownerAddress),
+    owner: ownerLaunch(x.ownerAddress),
+    here: inlineOwner(ownerLaunch(x.ownerAddress)),
     title: str(x.title) || KIND_WORD[x.kind as Kind],
     state: str(x.state),
     revision: str(x.revision),
@@ -87,7 +98,7 @@ export function ReviewsView() {
     return () => { live = false; window.clearInterval(t); };
   }, []);
   const sites = sitesOf(s);
-  const current = sites.find((x) => x.address === shown) || null;
+  const current = sites.find((x) => x.address === shown && x.here) || null;
   const frameRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { if (current) frameRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [current?.address]);
 
@@ -104,12 +115,12 @@ export function ReviewsView() {
         <section ref={frameRef} aria-label={`${current.title}, open here`} className="space-y-3 rounded-lg border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="min-w-0 flex-1 text-lg font-semibold">{current.title}</h2>
-            <Button variant="outline" asChild tip="Opens the site in a new browser tab">
-              <a href={current.address} target="_blank" rel="noreferrer"><ExternalLink className="size-4" aria-hidden />Open in new tab</a>
+            <Button variant="outline" asChild tip={current.kind === "spec" ? "Opens your own copy in a new browser tab, where you comment and approve" : "Opens your own copy in a new browser tab, where findings are posted"}>
+              <a href={current.owner as string} target="_blank" rel="noreferrer" referrerPolicy="no-referrer"><ExternalLink className="size-4" aria-hidden />Open in new tab</a>
             </Button>
             <Button variant="ghost" onClick={() => setShown(null)} tip="Closes the site on this page"><X className="size-4" aria-hidden />Close</Button>
           </div>
-          <iframe src={current.address} title={`${current.title}, ${KIND_WORD[current.kind]}`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" className="h-[75vh] w-full rounded-md border bg-background" />
+          <iframe src={current.here as string} referrerPolicy="no-referrer" title={`${current.title}, ${KIND_WORD[current.kind]}`} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" className="h-[75vh] w-full rounded-md border bg-background" />
         </section>
       ) : null}
       {(["code-review", "spec"] as Kind[]).map((kind) => {
@@ -147,18 +158,22 @@ export function ReviewsView() {
                           <div className="text-base font-medium">{x.title}</div>
                           <Tip content="Opens the panel of the lane serving this site"><button type="button" className="text-left text-sm text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: x.laneId })}>Lane: {x.laneName}</button></Tip>
                           <p className="text-sm text-muted-foreground"><Hint tip="Waiting: not yet acted on. Included: taken into a revision. Posted: sent to the change. Stale: written against an older version.">{countWords(x)}</Hint></p>
+                          {!x.owner ? <p role="status" className="text-sm text-amber-400">Owner link missing. The lane must report its private launch link.</p>
+                            : !x.here ? <p role="status" className="text-sm text-muted-foreground">Open in a new tab to start your private owner session.</p> : null}
                           <div className="flex flex-wrap gap-2">
-                            <Button size="sm" variant={isShown ? "secondary" : "default"} aria-expanded={isShown} reason={down ? "The site is not answering. Its lane may have stopped serving it." : null} tip="Shows the site on this page" onClick={() => setShown(isShown ? null : x.address)}>
+                            <Button size="sm" variant={isShown ? "secondary" : "default"} aria-expanded={isShown}
+                              reason={down ? "The site is not answering. Its lane may have stopped serving it." : !x.owner ? "The lane has not reported its private launch link, so your copy cannot open." : !x.here ? "Your copy is served from another host, so it opens only in a new tab." : null}
+                              tip="Shows your own copy on this page" onClick={() => setShown(isShown ? null : x.address)}>
                               {isShown ? "Close" : "Open here"}
                             </Button>
-                            <Button size="sm" variant="outline" asChild tip="Opens the site in a new browser tab">
-                              <a href={x.address} target="_blank" rel="noreferrer">Open in new tab</a>
-                            </Button>
                             {x.owner ? (
-                              <Button size="sm" variant="outline" asChild tip={x.kind === "spec" ? "Your own copy, where approval is recorded" : "Your own copy, where findings are posted"}>
-                                <a href={x.owner} target="_blank" rel="noreferrer">{x.kind === "spec" ? "Approve on your copy" : "Post on your copy"}</a>
+                              <Button size="sm" variant="outline" asChild tip={x.kind === "spec" ? "Opens your own copy in a new browser tab, where you comment and approve" : "Opens your own copy in a new browser tab, where findings are posted"}>
+                                <a href={x.owner} target="_blank" rel="noreferrer" referrerPolicy="no-referrer">Open in new tab</a>
                               </Button>
                             ) : null}
+                            <Button size="sm" variant="outline" asChild tip="Opens the shared reviewer copy, which carries no owner access">
+                              <a href={x.address} target="_blank" rel="noreferrer">Reviewer copy</a>
+                            </Button>
                           </div>
                         </article>
                       );

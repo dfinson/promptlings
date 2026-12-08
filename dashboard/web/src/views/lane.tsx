@@ -127,8 +127,11 @@ export function LanePanel({ id }: { id: string }) {
             <ul className="space-y-3">
               {sites.map((x) => (
                 <li key={x.address} className="space-y-1">
-                  <ExtLink href={x.address} tip={`${siteKindTip(x)}. Opens in a new tab.`}>{`${siteKindWord(x)}: ${x.title}`}</ExtLink>
+                  <ExtLink href={x.owner || x.address} tip={x.owner ? `${siteKindTip(x)}. Opens your own copy in a new tab.` : `${siteKindTip(x)}. Opens the reviewer copy in a new tab, because the lane has not reported your private launch link.`}>{`${siteKindWord(x)}: ${x.title}`}</ExtLink>
                   <p className="text-sm text-muted-foreground">{[x.revision, x.state, countWords(x)].filter(Boolean).join(", ")}</p>
+                  {x.owner ? (
+                    <ExtLink href={x.address} tip="Opens the shared reviewer copy, which carries no owner access">Reviewer copy</ExtLink>
+                  ) : <p role="status" className="text-sm text-amber-400">Owner link missing. The lane must report its private launch link.</p>}
                 </li>
               ))}
             </ul>

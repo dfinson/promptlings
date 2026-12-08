@@ -49,6 +49,41 @@ coded-name rule requires. Submission, client and reviewer IDs, and
 library-generated note IDs, may be opaque (for example UUIDs) because readers
 never navigate by them.
 
+## Open the owner's review copy
+
+Use one handoff for specification and code-review sites. After the server
+starts, read its `<store>/owner-url` and give the user that complete private
+launch link as **Open review**. Use it when opening a browser canvas too,
+including a new panel or a reopened review. Never substitute the bare owner
+origin or the reviewer address: neither establishes an owner session. An
+owner link is a credential. Keep it in the private handoff, not in the spec,
+tracker, shared link, screenshots, logs or project memory. Record the store
+path instead, so another authorized session can retrieve the current link.
+When reporting a site to the local owner's dashboard, `ownerAddress` is this
+complete launch link and `address` remains the reviewer address.
+
+The link establishes the owner cookie and redirects to the reading page.
+Keep `127.0.0.1` throughout. The shared template must isolate owner cookies
+between owner ports and support opening the launch link from outside the site.
+Never infer owner authority from a loopback address, a typed reviewer name,
+a tunnel's rewritten Host or Origin, or the agent's reply credential.
+Collaborators always receive the reviewer address, never the owner link.
+Opening sharing does not change identities or require an authentication-mode
+switch.
+
+Before handoff, verify in the browser surface the user will use that the
+launch link reaches the page, the expected owner controls appear, and they
+survive reload. For a frozen specification, that includes Approve labelled
+with its revision. An HTTP client or a different browser proves neither this
+browser's cookie nor its controls. Do not approve, share or post as a probe.
+If the owner session is missing, reopen the recorded launch link once in that
+surface. If it still fails, report the observed failure without guessing that
+cookies were dropped. Keep the reviewer copy available, and accept explicit
+chat approval of the named frozen specification revision through the existing
+close-note path. Do not make the user debug authentication, repeat an already
+recorded approval, or weaken the private-port checks. Code-review posting
+keeps its separate authorization contract.
+
 ## Ingest feedback on a defined trigger
 
 The trigger depends on who is reviewing.
@@ -71,8 +106,9 @@ The review opens with Spec Master's first watcher wait, which writes
 `<store>/review.json`. It closes only when one of these is recorded after it
 opened: a page approval of the frozen revision, or a close note,
 `<store>/closed.json` with `time` and `quote`, that the coordinator writes when
-the user approves a revision in chat or asks in chat to close the review,
-quoting that message. A wait on a
+the user explicitly approves the named frozen revision in chat or asks in chat
+to close the review, quoting that message. When no coordinator exists, Spec
+Master writes the same close note from that explicit user message. A wait on a
 closed review exits at once with `"reason": "closed"` and leaves it closed;
 only a wait with `--reopen`, run when the user asks in chat to reopen it, opens
 it again. Nothing else ends a review: not a quiet page, the
@@ -106,9 +142,8 @@ state the page shows. While the review is open, `status`, `pending`, `mark`
 and a running wait on every beat restart a page server that does not answer,
 from its recipe, and confirm the page answers; once it has closed, nothing
 restarts the server. The watcher has no command that stops, pauses or
-closes a review, and no instruction here ends one. Any local agent could still
-write a close note; what this contract removes is the command and the
-instruction path.
+closes a review. The only chat-driven close-note path is the explicit user
+approval or close request above, never an agent's decision to stop monitoring.
 
 From handing the page to the reviewer until the review closes, Spec Master
 stays reachable, with no exception. Two mechanisms keep it so:
@@ -266,8 +301,10 @@ The coordinator keeps the review answered while Spec Master is not holding:
   relays the approval or acts on the request, because the watcher restarts a
   stopped server while the review is open. After a chat approval Spec Master
   takes the review down (below); after a close request the coordinator stops
-  the page server by its owned process ID. Spec Master never writes the close
-  note. A review the user abandons stays open until the user closes it.
+  the page server by its owned process ID. While a coordinator exists, Spec
+  Master never writes the close note. Standalone Spec Master owns that same
+  close-note step only when no coordinator exists. A review the user abandons
+  stays open until the user closes it.
 
 A store with records but no `handled.json` (a resumed or pre-existing review)
 is seeded: the first run reports those records with `"reason": "seeded"` and
@@ -357,8 +394,11 @@ with real `node_modules` rather than a directory junction, which `js.Build`
 does not resolve through. One `node:http` server passes requests to
 `createAnnotationsHandler` with `fsStorage` pointed at the recorded store
 (through `toNodeMiddleware`), and everything it does not handle falls through
-to a static server for Hugo's `public` output. A single local reviewer uses
-`staticAuth` with the owner's name, so there is no sign-in. Notes are one JSON file per page, keyed by the URL path
+to a static server for Hugo's `public` output. The private launch link admits
+the owner under the configured reviewer identity without an account sign-in.
+The review port always uses separate signed reviewer identities, including
+for a single local reviewer. Typed names do not establish ownership.
+Notes are one JSON file per page, keyed by the URL path
 without its trailing slash (the home page is `index`). The API lives under
 `/_annotations`. A reply carries `replyTo` (the thread's root note ID) and
 `inReplyTo` (the note it answers), and the thread renders nested to any depth.
@@ -451,7 +491,7 @@ official documentation before using flags.
 
 ### Share button
 
-A locally served site has a Share button in its header. When
+A locally served owner copy has a Share button in its header. When
 the review server starts, check that `devtunnel` is on PATH and
 `devtunnel user show` reports a signed-in account. If either check fails, show
 the button disabled with the reason, for example "Sign in with
@@ -463,11 +503,22 @@ the button disabled with the reason, for example "Sign in with
   wakes the agent.
   Before the agent opens an anonymous link, it confirms that with the user in
   conversation.
-- **Opening the tunnel**: the agent restarts the server with per-reviewer
-  names in place of `staticAuth`, keeping the owner's reviewer ID. It
-  creates the tunnel with the expiry and access entry, hosts only the review
-  port, and starts `devtunnel host` detached. It then writes the URL to
-  `share\status.json`, and the page shows the URL with a copy button.
+- **Opening the tunnel**: owner and reviewer identities stay unchanged. The agent
+  creates the tunnel with the expiry and an audience `connect` access entry.
+  A tenant share requires `devtunnel access create <id> --tenant --scopes connect`;
+  a tunnel with only its default owner access is not a tenant share. Check
+  `devtunnel access list <id>` before reporting it live. Host only the review
+  port, never the private owner port, and start `devtunnel host` detached with
+  `--host-header "127.0.0.1:<review-port>"` and
+  `--origin-header "http://127.0.0.1:<review-port>"`. The CLI's default localhost
+  rewrites do not match the review server's exact allowed origin. Keep the
+  server's owner-session and cross-origin checks intact.
+  Write only the resulting public HTTPS review URL, without an owner path,
+  token or owner port, to `share\status.json`. The page shows that URL with a
+  copy button, including when Share was opened inside the local dashboard.
+  Verify it as an audience-authorized reviewer without an owner cookie: the
+  specification and feedback work, while Approve, Share and Post are absent.
+  Devtunnel sign-in grants reviewer access, never specification ownership.
 - **Stop**: once a share is live, the button becomes Stop sharing. The agent deletes
   the tunnel and writes `stopped` only after `devtunnel list` no longer shows
   it. It does the same when the review closes or the session ends, unless the
@@ -556,11 +607,14 @@ revision and will be read before any later revision, then `mark` it. Leave
 comments that mention only people (`needsReply` false) and seeded records
 from a resumed review that the user has not asked to handle deferred, without
 a reply. A page approval has already closed the review; a chat approval is
-closed by the coordinator's close note. Run `status` and continue only when
+closed by the coordinator's close note, or by Spec Master's identical note
+when no coordinator exists. It must quote the user's explicit approval of the
+named frozen revision, not inferred approval. Run `status` and continue only when
 its `review.open` is `false`. While the review is still open, leave the server
 running, since the watcher would restart it, and tell the coordinator the
-close note is missing; with no coordinator, tell the user to approve with the
-page's Approve button. Then delete any live share tunnel (see Stop above),
+close note is missing. Without a coordinator, write or correct the close note
+from the already recorded explicit user message, then check `status` again.
+Do not send the user back to an inaccessible Approve button. Then delete any live share tunnel (see Stop above),
 even one the user asked to keep, stop the page server by its owned process ID
 and confirm neither the review port nor the owner-only port answers. Report
 the review as closed together with the approval, with the count of deferred
