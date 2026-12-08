@@ -33,4 +33,4 @@ Keep code readable at final playback size and highlight the line being narrated,
 
 ## Deliver
 
-Narrate in the Azure Andrew voice for now, through `tts-setup`. Every claim traces to a diff line, a test or observed behavior. Once the automated audio checks pass (audio present, -14 LUFS plus or minus 1, true peak at most -1 dBTP), attach the video to the pull request without waiting for the user to watch it or asking for review first.
+Use `tts-setup` for synthetic speech. Every claim traces to a diff line, a test or observed behavior. Hand the finished video to the user for review, and offer to attach it to the pull request.
