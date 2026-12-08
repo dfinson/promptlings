@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -62,7 +62,7 @@ test("install: a Cohortex arm home records hashes of exactly the installed selec
   assert.ok(seen.agents.some((a) => a.startsWith("sparring-partner")));
 });
 
-test("install: a source whose shrinkwrap matches the checkout reuses its node_modules without running npm", async () => {
+test("install: evaluated source extraction uses content without installing dependencies", async () => {
   const root = tempDir("install-lock");
   const bin = join(root, "bin");
   const calls = join(root, "npm-calls.txt");
@@ -70,19 +70,10 @@ test("install: a source whose shrinkwrap matches the checkout reuses its node_mo
   // A recording npm first on PATH: the real one would hit the network and take minutes.
   writeFileSync(join(bin, "npm.cmd"), `@echo npm %*>>"${calls}"\r\n@exit /b 0\r\n`);
   writeFileSync(join(bin, "npm"), `#!/bin/sh\necho "npm $*" >> "${calls}"\n`, { mode: 0o755 });
-  // Reuse needs the checkout's node_modules. A checkout before `npm ci` gets an empty stub for this check only.
-  const modules = join(repoRoot, "node_modules");
-  const stub = !existsSync(modules);
-  if (stub) mkdirSync(modules);
-  let source;
-  try {
-    source = await withParentEnv({ PATH: `${bin}${delimiter}${process.env.PATH}` }, () =>
-      install.prepareSource("HEAD", { root: join(root, "artifacts") }));
-  } finally {
-    if (stub) rmSync(modules, { recursive: true, force: true });
-  }
+  const source = await withParentEnv({ PATH: `${bin}${delimiter}${process.env.PATH}` }, () =>
+    install.prepareSource("HEAD", { root: join(root, "artifacts") }));
   assert.equal(existsSync(calls), false, `npm ran: ${existsSync(calls) ? readFileSync(calls, "utf8") : ""}`);
-  assert.ok(lstatSync(join(source.dir, "node_modules")).isSymbolicLink(), "node_modules links to the checkout's");
+  assert.equal(existsSync(join(source.dir, "node_modules")), false);
 });
 
 // Every selection form the runner accepts, plus every installing arm declared by a shipped suite.
@@ -92,8 +83,6 @@ function selectionCases() {
     ["null", null],
     ["all", "all"],
     ["review", "review"],
-    ["raw --review", "--review"],
-    ["raw --agents list", "--agents sparring-partner,the-nitcracker"],
     ["agent list", "sparring-partner,the-nitcracker"],
     ["array", ["--agents", "sparring-partner"]],
   ].map(([label, selection]) => ({ label, arm: { id: label, ref: "HEAD", selection } }));
@@ -109,17 +98,18 @@ function selectionCases() {
   return cases;
 }
 
-test("install: every selection form and every shipped suite arm passes the installer's publish --dry-run", () => {
-  assert.deepEqual(install.selectionArgs("--review"), ["--review"]);
-  assert.deepEqual(install.selectionArgs("all"), [], "publish rejects --all because it includes an agent that needs dependencies");
+test("install: every supported selection and shipped suite arm passes internal publication preflight", () => {
+  assert.deepEqual(install.selectionArgs("review"), ["--agents", "the-nitcracker,sparring-partner"]);
+  assert.deepEqual(install.selectionArgs("all"), []);
   for (const { label, arm } of selectionCases()) {
     const { args, plan } = install.preflightInstall(arm);
     assert.ok(!args.includes("--dry-run"), label);
-    assert.match(plan, /^Agents: .+$/m, `${label}: the installer printed an agent plan`);
+    assert.match(plan, /^Stage agents: .+$/, `${label}: preflight printed an agent plan`);
   }
 });
 
-test("install: a selection the installer rejects fails preflight with the arm and the installer's message", () => {
-  assert.throws(() => install.preflightInstall({ id: "bad", ref: "HEAD", selection: "--agents" }), /Arm bad selection "--agents" is rejected by the installer.*--agents requires a value/s);
-  assert.throws(() => install.preflightInstall({ id: "unknown", ref: "HEAD", selection: "no-such-agent" }), /Unknown agent: no-such-agent/);
+test("install: unsupported arguments and unknown agents fail internal preflight", () => {
+  assert.throws(() => install.preflightInstall({ id: "bad", ref: "HEAD", selection: "--agents" }), /Use selection/);
+  assert.throws(() => install.preflightInstall({ id: "bad", ref: "HEAD", selection: ["--review"] }), /Raw evaluation arguments/);
+  assert.throws(() => install.preflightInstall({ id: "unknown", ref: "HEAD", selection: "no-such-agent" }), /Arm unknown: unknown agent no-such-agent/);
 });

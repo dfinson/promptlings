@@ -4,9 +4,11 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { load } from "js-yaml";
+import { parse as parseJsonc } from "jsonc-parser";
 import { discoverAgents, packageRoot, prDescriptionRule, prRuleStart, readSideRule, skillFiles, stageRulesync, withTargets } from "../lib/content.js";
 import { laneHarnesses, publish, registerLaneTools, installDashboard } from "../lib/publish.js";
-import { experienceAgent, parseArgs, phases, reviewAgents } from "../lib/options.js";
+import { experienceAgent, parseArgs } from "../lib/options.js";
 import { dpkgInstalled, externalSkillSources, listedNames, mergeSkillLocks, npmMissing, pendingSkillSources, regString, skillSourceInstalled, skillsAddConcurrent, verifyExperience, windowsPackageIds } from "../lib/tools.js";
 import { pins } from "../lib/pins.js";
 import { configureMemory, deps, installMemory, memoryConfigDirectory, provisionMemoryPostgres, retargetMemoryAliases } from "../lib/memory.js";
@@ -15,6 +17,7 @@ import { capture, packageBin, quoteForCmd, runBuffered, which } from "../lib/run
 import { launchAgentPlist, systemdUnit, windowsServerScript, windowsStopScript, windowsTaskName, windowsTaskScript, windowsTaskSettings } from "../lib/services.js";
 
 const cli = join(packageRoot, "bin", "cohortex.js");
+const reviewAgents = ["the-nitcracker", "sparring-partner"];
 const temporary = (t) => {
   const directory = mkdtempSync(join(tmpdir(), "cohortex-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -137,19 +140,16 @@ test("memory backend choice preserves existing storage unless explicitly selecte
 test("Postgres options are explicit, scoped to memory and never use 5432 or service ports", () => {
   const all = [...discoverAgents().keys()];
   assert.equal(parseArgs([], all).memoryBackend, undefined);
-  assert.equal(parseArgs(["memory", "--memory-backend", "postgres"], all).memoryPostgresPort, 5433);
+  assert.equal(parseArgs(["--memory-backend", "postgres"], all).memoryPostgresPort, 5433);
   assert.equal(parseArgs(["--memory-backend", "sqlite"], all).memoryBackend, "sqlite");
-  assert.equal(parseArgs(["memory", "--memory-backend", "postgres", "--memory-postgres-port", "6543"], all).memoryPostgresPort, 6543);
+  assert.equal(parseArgs(["--memory-backend", "postgres", "--memory-postgres-port", "6543"], all).memoryPostgresPort, 6543);
   for (const args of [
     ["--memory-backend", "other"],
-    ["publish", "--memory-backend", "postgres"],
-    ["tools", "--memory-backend", "postgres"],
-    ["--no-memory", "--memory-backend", "postgres"],
     ["--memory-postgres-port", "6543"],
     ["--memory-backend", "sqlite", "--memory-postgres-port", "6543"],
     ...["5432", "8000", "8001", "0", "65536"].map((port) => ["--memory-backend", "postgres", "--memory-postgres-port", port]),
   ]) assert.throws(() => parseArgs(args, all), /backend|port|require/);
-  const result = cohortex("memory", "--memory-backend", "postgres", "--dry-run");
+  const result = cohortex("--memory-backend", "postgres", "--dry-run");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Dedicated pgvector Postgres container: loopback port=5433/);
   assert.doesNotMatch(result.stdout, /postgresql\+asyncpg:|POSTGRES_PASSWORD=/);
@@ -403,36 +403,31 @@ test("frontmatter gains rulesync targets", () => {
   assert.match(prDescriptionRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- cohortex-pr-description-writing-start -->/);
 });
 
-test("options select agents and phases", () => {
+test("options select agents for a complete installation", () => {
   const all = [...discoverAgents().keys()];
-  assert.deepEqual(parseArgs(["--review"], all).agents, reviewAgents);
-  assert.deepEqual(phases(parseArgs([], all)), { tools: true, publish: true, memory: true });
-  assert.deepEqual(phases(parseArgs(["publish"], all)), { tools: false, publish: true, memory: false });
-  assert.deepEqual(phases(parseArgs(["--no-memory"], all)), { tools: true, publish: true, memory: false });
+  assert.deepEqual(parseArgs(["--agents", reviewAgents.join(",")], all).agents, reviewAgents);
+  assert.deepEqual(parseArgs([], all).agents, all);
+  assert.equal(parseArgs(["--agents", "sparring-partner"], all).memory, true);
   assert.equal(parseArgs(["--memory-port", "8123"], all).memoryPort, 8123);
-  assert.throws(() => parseArgs(["--review", "--all"], all), /only one/);
+  assert.throws(() => parseArgs(["--agents", "sparring-partner", "--agents", "the-nitcracker"], all), /once/);
   assert.throws(() => parseArgs(["--agents", "nope"], all), /Unknown agent/);
   assert.throws(() => parseArgs(["--memory-port", "70000"], all), /port/);
-  assert.throws(() => parseArgs(["--no-dependencies"], all), /--no-dependencies was removed/);
-  assert.throws(() => parseArgs(["memory", "--no-memory"], all), /--no-memory does not apply to the memory command/);
-  assert.throws(() => parseArgs(["publish", "--no-demo"], all), /--no-demo does not apply to the publish command/);
+  for (const arg of ["install", "publish", "memory", "tools", "--all", "--review", "--no-dependencies",
+    "--no-system-packages", "--no-skills", "--no-readside", "--no-memory", "--no-startup",
+    "--no-playwright", "--no-hyperframes", "--no-demo", "--no-dashboard", "--no-codeburn"]) {
+    assert.throws(() => parseArgs([arg], all), /Run npx cohortex to install Cohortex/);
+  }
   assert.throws(() => parseArgs(["--agents", "-x"], all), /requires a value/);
 });
 
-test("interactive presentation installs its toolkit and publish skips it", () => {
+test("interactive presentation selection installs its complete toolkit", () => {
   const all = [...discoverAgents().keys()];
   assert.ok(all.includes(experienceAgent));
-  const install = parseArgs(["--agents", experienceAgent, "--no-playwright"], all);
+  const install = parseArgs(["--agents", experienceAgent], all);
   assert.equal(install.experience, true);
   assert.equal(install.playwright, true);
-  assert.equal(install.notices.length, 1);
-  const publish = parseArgs(["publish"], all);
-  assert.equal(publish.experience, false);
-  assert.ok(!publish.agents.includes(experienceAgent));
-  assert.match(publish.notices[0], /skipped/);
-  assert.throws(() => parseArgs(["publish", "--agents", experienceAgent], all), /requires its dependencies/);
-  assert.throws(() => parseArgs(["publish", "--all"], all), /requires its dependencies/);
-  assert.equal(parseArgs(["--review"], all).experience, false);
+  assert.equal(parseArgs([], all).experience, true);
+  assert.equal(parseArgs(["--agents", reviewAgents.join(",")], all).experience, false);
 });
 
 test("experience toolkit verification checks installed versions", (t) => {
@@ -585,7 +580,6 @@ test("memory installs, starts, waits, then registers clients", async (t) => {
     which: (name) => (name === "basic-memory" ? "/bin/basic-memory" : `/bin/${name}`),
     run: (command) => log.push(`run ${command}`),
     stopPreviousServer: () => log.push("stop"),
-    migrateLegacyMemory: () => log.push("migrate"),
     uvToolInstall: (spec, extra) => {
       assert.equal(spec, pins.memory);
       assert.deepEqual(extra, [pins.memoryProxy]);
@@ -604,11 +598,11 @@ test("memory installs, starts, waits, then registers clients", async (t) => {
     retargetMemoryAliases: () => log.push("aliases"),
   });
   await installMemory({ skills: false, startup: true, memoryPort: 8123 }, {});
-  assert.deepEqual(log, ["stop", "migrate", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["stop", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
 
   log.length = 0;
   await installMemory({ skills: false, startup: true, memoryPort: 8123 }, {});
-  assert.deepEqual(log, ["stop", "migrate", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["stop", "configure", "install", "run basic-memory", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
 
   log.length = 0;
   deps.waitUntilReady = async () => { throw new Error("not ready"); };
@@ -643,13 +637,13 @@ test("memory installs, starts, waits, then registers clients", async (t) => {
     ["reindex", "--full", "--project", "legacy notes"],
     ["reindex", "--full", "--project", "mirrored"],
   ]);
-  assert.deepEqual(log, ["postgres", "stop", "migrate", "configure", "install", "run basic-memory", "reindex", "reindex", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["postgres", "stop", "configure", "install", "run basic-memory", "reindex", "reindex", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
   log.length = 0;
   reindexes.length = 0;
   projects = { remote: { mode: "cloud" } };
   await installMemory({ skills: false, startup: true, memoryPort: 8123, memoryBackend: "postgres" }, {});
   assert.deepEqual(reindexes, [["reindex", "--full"]]);
-  assert.deepEqual(log, ["postgres", "stop", "migrate", "configure", "install", "run basic-memory", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
+  assert.deepEqual(log, ["postgres", "stop", "configure", "install", "run basic-memory", "reindex", "contracts", "readside", "runtime", "start", "ready", "register", "aliases"]);
   log.length = 0;
   reindexes.length = 0;
   projects = undefined;
@@ -724,14 +718,14 @@ test("CLI lists agents and prints a dry-run plan", () => {
   const list = cohortex("--list");
   assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), [...discoverAgents().keys()].sort());
-  const plan = cohortex("publish", "--review", "--dry-run");
+  const plan = cohortex("--agents", reviewAgents.join(","), "--dry-run");
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /Agents: the-nitcracker, sparring-partner\r?\n/);
   assert.match(plan.stdout, /Dry run\. Nothing was downloaded or written\./);
-  assert.doesNotMatch(plan.stdout, /Basic Memory:/);
+  assert.match(plan.stdout, /Basic Memory: login startup=yes/);
   const invalid = cohortex("--bogus");
   assert.equal(invalid.status, 1);
-  assert.match(invalid.stderr, /^Installation incomplete: Unknown option: --bogus/);
+  assert.match(invalid.stderr, /^Installation incomplete: Unsupported argument: --bogus/);
 });
 
 test("pinned publishers resolve to runnable entry points", async () => {
@@ -777,7 +771,25 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
   environment(t, { HOME: home, USERPROFILE: home, HOME_DIR: home, XDG_CONFIG_HOME: join(home, ".config"),
     APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"), COPILOT_HOME: "",
     HERMES_HOME: "", KIMI_CODE_HOME: "", DEEPAGENTS_HOME: "" });
+  const pool = join(home, ".config", "poolside", "settings.yaml");
+  mkdirSync(dirname(pool), { recursive: true });
+  writeFileSync(pool, "subagents:\n  default: personal\n  agents:\n    personal:\n      description: Keep my agent\n      prompt: Preserve my instructions.\n");
+  const references = ["memories/personal.md", "notes/first.md", "memories/personal.md"];
+  const configs = ["opencode", "mimocode"].map((tool) => join(home, ".config", tool, `${tool}.jsonc`));
+  for (const path of configs) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `{\n  // Personal instructions\n  "instructions": ${JSON.stringify(references)},\n}\n`);
+  }
   publish({ agents: [...reviewAgents, "experiment-director"], memory: false, readside: true, dashboard: false }, home);
+  const poolSettings = load(readFileSync(pool, "utf8"));
+  assert.equal(poolSettings.subagents.default, "personal");
+  assert.deepEqual(poolSettings.subagents.agents.personal, {
+    description: "Keep my agent", prompt: "Preserve my instructions.",
+  });
+  for (const path of configs) {
+    const text = readFileSync(path, "utf8");
+    assert.deepEqual(parseJsonc(text).instructions.slice(0, references.length), references);
+  }
   assert.deepEqual(readdirSync(join(home, "rulesync", "rules")).sort(),
     ["cohortex-code-review-routing.md", "cohortex-pr-description-writing.md"]);
   assert.ok(existsSync(join(home, ".claude", "agents", "sparring-partner.md")));
@@ -806,4 +818,7 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
   const copilotRule = join(home, ".copilot", "instructions", "cohortex-pr-description-writing.instructions.md");
   assert.match(readFileSync(copilotRule, "utf8").replace(/\r\n/g, "\n"), /^---\napplyTo: '\*\*\/\*'\n---\n/);
   assert.ok(!existsSync(join(home, ".claude", "rules", "cohortex-memory.md")));
+  writeFileSync(configs[0], '{ "instructions": invalid }');
+  assert.throws(() => publish({ agents: reviewAgents, memory: false, dashboard: false }, home),
+    /Invalid assistant configuration/);
 });

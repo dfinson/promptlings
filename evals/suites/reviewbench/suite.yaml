@@ -110,7 +110,7 @@ arms:
     limits: { maxAiCredits: 5000 }
   - id: nitcracker
     ref: candidate
-    selection: --review
+    selection: review
     agent: the-nitcracker
     model: gpt-6.1-sol
     reasoningEffort: high
@@ -120,7 +120,7 @@ arms:
     limits: { maxAiCredits: 5000 }
   - id: sparring-partner
     ref: candidate
-    selection: --review
+    selection: review
     agent: sparring-partner
     model: gpt-6.1-sol
     reasoningEffort: high
@@ -130,7 +130,7 @@ arms:
     limits: { maxAiCredits: 5000 }
   - id: previous
     ref: previous
-    selection: --review
+    selection: review
     agent: the-nitcracker
     model: gpt-6.1-sol
     reasoningEffort: high
