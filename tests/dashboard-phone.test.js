@@ -124,7 +124,7 @@ async function setup(t, { devtunnel = fakeDevtunnel(), dir } = {}) {
   const now = () => clock.now;
   const store = storeModule.openStore(join(dir, "foreman.db"), { clock: now });
   store.registerLane({
-    id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli", sessionId: "11111111-1111-1111-1111-111111111111",
+    id: "core", repo: "cohortex", title: "Core", harness: "copilot-cli", sessionId: "11111111-1111-1111-1111-111111111111",
     worktree: "C:\\work\\core", startedAt: new Date(clock.now).toISOString(),
   });
   store.connection("core", true);
@@ -285,8 +285,8 @@ test("lane tools, store files and setup actions are refused on the phone port", 
   await listener.setup("start");
   const cookie = await pair(listener);
   const paths = [
-    "/api/talk?repo=promptlings", "/api/screenshot?repo=promptlings&id=a", "/api/refresh?repo=promptlings", "/api/tools", "/api/lane-tools",
-    "/foreman.db", "/phone.json", "/status/promptlings.json", "/dashboard.json", "/app.js", "/index.html", "/..%2fphone.json",
+    "/api/talk?repo=cohortex", "/api/screenshot?repo=cohortex&id=a", "/api/refresh?repo=cohortex", "/api/tools", "/api/lane-tools",
+    "/foreman.db", "/phone.json", "/status/cohortex.json", "/dashboard.json", "/app.js", "/index.html", "/..%2fphone.json",
     "/api/phone", "/api/phone/start", "/api/phone/stop", "/api/phone/extend", "/api/phone/code", "/api/phone/unpair", "/api/spec", "/api/session",
   ];
   for (const path of paths) {
@@ -296,6 +296,28 @@ test("lane tools, store files and setup actions are refused on the phone port", 
     }
   }
   assert.equal((await listener.setup("status")).body.on, true, "nothing on the phone port changed access");
+});
+
+test("when another program holds the phone port, phone access listens on a free port and says which one it moved from", async (t) => {
+  const { phone, context } = await setup(t);
+  const blocker = createServer();
+  await new Promise((done) => blocker.listen(0, "127.0.0.1", done));
+  const busy = blocker.address().port;
+  const dir = mkdtempSync(join(tmpdir(), "foreman-phone-busy-"));
+  const moved = phone.startPhoneListener(context, { port: busy, dataDir: dir, clock: () => Date.parse("2026-11-20T10:00:00Z"), devtunnel: { ...fakeDevtunnel(), restartDelay: 0 } });
+  t.after(async () => {
+    await moved.stop();
+    await new Promise((done) => blocker.close(done));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  await moved.ready;
+  assert.ok(moved.port && moved.port !== busy, "a free port was chosen");
+  const status = (await moved.setup("status")).body;
+  assert.equal(status.portError, null);
+  assert.equal(status.preferredPort, busy);
+  assert.deepEqual(status.portMoved, { from: busy, to: moved.port, reason: "in-use" });
+  assert.deepEqual(moved.footer().portMoved, { from: busy, to: moved.port, reason: "in-use" });
+  assert.equal((await request(moved.port, "GET", "/")).status, 200, "the moved port serves the phone page");
 });
 
 test("a pairing survives a dashboard restart, and the persistent tunnel is hosted again", async (t) => {
@@ -555,7 +577,7 @@ test("the PC dashboard serves the phone setup routes with its page key, and only
     rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
-  const info = join(home, ".promptlings", "foreman", "dashboard.json");
+  const info = join(home, ".cohortex", "foreman", "dashboard.json");
   const deadline = Date.now() + 15000;
   let phone;
   let key;

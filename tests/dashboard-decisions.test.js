@@ -30,7 +30,7 @@ const request = (seq, revision = "r7", attempt = 1) => ({
 function laneWaitingForApproval(t) {
   const tmp = temporary(t);
   const store = tmp.open("foreman.db", { clock });
-  store.registerLane({ id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli", sessionId: "11111111-1111-1111-1111-111111111111" });
+  store.registerLane({ id: "core", repo: "cohortex", title: "Core", harness: "copilot-cli", sessionId: "11111111-1111-1111-1111-111111111111" });
   assert.equal(store.report({ lane: "core", seq: 1, kind: "phase", phase: "Review spec", revision: "r7" }).ok, true);
   assert.equal(store.report(request(2)).ok, true);
   return { store, tmp };
@@ -286,7 +286,7 @@ test("an applied decision returns the lane to Moving without waiting for another
 test("a lane's 40 s wait cycles keep the same attention on both sides of each wait, so Foreman's agenda does not change", (t) => {
   const tmp = temporary(t);
   const store = tmp.open("foreman.db", { clock });
-  store.registerLane({ id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli" });
+  store.registerLane({ id: "core", repo: "cohortex", title: "Core", harness: "copilot-cli" });
   store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", revision: "r7" });
   now += 30 * 60 * 1000;
   const words = [];
@@ -305,7 +305,7 @@ test("a lane's 40 s wait cycles keep the same attention on both sides of each wa
 test("work the session history shows keeps a lane out of Stalled without another report, and never moves its alive time back", (t) => {
   const tmp = temporary(t);
   const store = tmp.open("foreman.db", { clock });
-  store.registerLane({ id: "core", repo: "promptlings", title: "Core", harness: "copilot-cli" });
+  store.registerLane({ id: "core", repo: "cohortex", title: "Core", harness: "copilot-cli" });
   store.report({ lane: "core", seq: 1, kind: "phase", phase: "Implement", revision: "r7" });
   now += 30 * 60 * 1000;
   assert.equal(classify(store.lane("core"), now).word, "Stalled");

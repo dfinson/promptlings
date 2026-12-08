@@ -45,6 +45,7 @@ export function validateReport(report) {
   if (!KINDS.includes(r.kind)) missing.push(`kind: one of ${KINDS.join(", ")}`);
   if (r.kind === "phase" && !PHASES.includes(r.phase)) missing.push(`phase: one of ${PHASES.join(", ")}`);
   if (r.kind === "applied" && !text(r.decision)) missing.push("decision: the id of the decision applied");
+  if (r.sites !== undefined && !Array.isArray(r.sites)) missing.push("sites: a list of the review sites the lane serves (an empty list when it serves none)");
   if (r.kind === "decision") {
     for (const field of ["question", "why", "recommendation", "reasoning"]) if (!text(r[field])) missing.push(`${field}: ${INBOX_FIELDS[field]}`);
     if (!list(r.alternatives) || !r.alternatives.every((a) => a && text(a.option) && text(a.consequence))) missing.push(`alternatives: ${INBOX_FIELDS.alternatives}`);
@@ -56,6 +57,41 @@ export function validateReport(report) {
     if (!CATEGORIES.includes(r.category)) missing.push(`category: ${INBOX_FIELDS.category}`);
   }
   return missing.length ? { ok: false, missing, message: `Report refused. Add: ${missing.join("; ")}.` } : { ok: true };
+}
+
+// ---------- review sites ----------
+
+export const SITE_KINDS = ["spec", "code-review"];
+const MAX_SITES = 20;
+const SITE_COUNTS = ["waiting", "included", "posted", "stale"];
+// A review site runs on this PC, so only a loopback http address is kept; anything else is dropped.
+export function loopbackAddress(value) {
+  if (typeof value !== "string" || value.length > 300) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname) ? url.href : null;
+  } catch { return null; }
+}
+// The review sites a lane serves, as it last reported them. Entries with an unknown kind or an address away from this PC are dropped.
+export function cleanSites(sites) {
+  const out = [];
+  for (const site of Array.isArray(sites) ? sites : []) {
+    if (out.length >= MAX_SITES) break;
+    if (!site || typeof site !== "object" || !SITE_KINDS.includes(site.kind)) continue;
+    const address = loopbackAddress(site.address);
+    if (!address) continue;
+    const counts = {};
+    for (const key of SITE_COUNTS) {
+      const n = site.counts?.[key];
+      if (Number.isInteger(n) && n >= 0) counts[key] = n;
+    }
+    const clip = (value, n) => (typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, n) : "");
+    out.push({
+      kind: site.kind, title: clip(site.title, 200), address, ownerAddress: loopbackAddress(site.ownerAddress),
+      revision: clip(site.revision, 40), state: clip(site.state, 40).toLowerCase(), counts,
+    });
+  }
+  return out;
 }
 
 // ---------- harness and launching ----------
@@ -126,7 +162,8 @@ export function classify(lane, now = Date.now()) {
   }
   if (lane.recovery?.needs === "outside") return { category: "outside", word: "Needs outside action", inbox: true, recovery: lane.recovery };
   if ((lane.recovery?.attempts ?? 0) >= RECOVERY_LIMIT) return { category: "judgment", word: "Needs judgment", inbox: true, recovery: lane.recovery, escalated: true };
-  if (lane.turnEndedAt && !lane.waiting && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
+  // A lane holding its open pull request ends its turn between rechecks on purpose; Stalled still catches one that stops waking.
+  if (lane.turnEndedAt && !lane.waiting && lane.phase !== "PR open" && at(lane.turnEndedAt) >= (at(lane.lastAskAt) || 0)) {
     return { category: "judgment", word: "Needs judgment", inbox: true, stoppedWithoutReason: true, lastMessage: lane.lastMessage ?? null };
   }
   const waitsOn = (lane.dependsOn ?? []).filter((dep) => !dep.merged);
@@ -136,9 +173,29 @@ export function classify(lane, now = Date.now()) {
   if (!lane.waiting && Number.isFinite(disconnected) && !(at(lane.connectedAt) > disconnected) && !(lastEvent > disconnected)) {
     return { category: "recovering", word: "Stalled", inbox: false, stalled: true, disconnected: true, cause: `its lane tools disconnected (${lane.stopReason || "terminal closed"})` };
   }
-  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) return { category: "recovering", word: "Stalled", inbox: false, stalled: true };
+  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) {
+    return { category: "recovering", word: "Stalled", inbox: false, stalled: true, quietSince: new Date(lastEvent).toISOString(), cause: `no report for ${Math.round((now - lastEvent) / 60000)} minutes` };
+  }
   if (lane.recovery && lane.recovery.attempts > 0) return { category: "recovering", word: "Recovering", inbox: false, recovery: lane.recovery };
   return { category: "moving", word: "Moving", inbox: false };
+}
+
+// The board's attention, folded into the few states the sidebar footer names, in this order.
+const COUNT_STATES = ["need you", "working", "stalled", "queued", "done"];
+export function laneCounts(lanes) {
+  const counts = Object.fromEntries(COUNT_STATES.map((state) => [state, 0]));
+  for (const lane of lanes) {
+    const attention = lane.attention ?? {};
+    const state = attention.inbox ? "need you"
+      : attention.category === "done" ? "done"
+        : attention.category === "dependency" ? "queued"
+          : attention.stalled ? "stalled"
+            : "working";
+    counts[state] += 1;
+  }
+  const parts = COUNT_STATES.filter((state) => counts[state]).map((state) => `${counts[state]} ${state}`);
+  const text = `${lanes.length} ${lanes.length === 1 ? "lane" : "lanes"}${parts.length ? `: ${parts.join(", ")}` : ""}`;
+  return { total: lanes.length, ...counts, text };
 }
 
 // ---------- tracker ----------
@@ -361,6 +418,8 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     if (text(report.reviewer)) Object.assign(data, { reviewer: report.reviewer.trim().slice(0, 100) }), (dataChanged = true);
     // The parent work item groups the lane under it, whichever tracker holds it.
     if (text(report.parent)) Object.assign(data, { parent: report.parent.trim().slice(0, 200) }), (dataChanged = true);
+    // The latest list of review sites replaces the earlier one; an empty list clears it.
+    if (Array.isArray(report.sites)) Object.assign(data, { sites: cleanSites(report.sites), sitesAt: at }), (dataChanged = true);
     if (report.kind === "phase") {
       const attempt = Number.isInteger(report.attempt) ? report.attempt : lane.attempt;
       set.phase = report.phase;
@@ -616,6 +675,19 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const until = (meta("deferred") ?? {})[laneId];
     return until && Date.parse(until) > clock() ? until : null;
   };
+  // Items only Foreman's status file knows about have no lane in the store, so they are deferred by the page's item key.
+  const deferNeed = (key, until) => {
+    const all = meta("deferred-needs") ?? {};
+    const now = clock();
+    for (const [k, value] of Object.entries(all)) if (Date.parse(value) <= now) delete all[k];
+    if (until) all[key] = until; else delete all[key];
+    meta("deferred-needs", all);
+    return until ?? null;
+  };
+  const deferredNeeds = () => {
+    const now = clock();
+    return Object.fromEntries(Object.entries(meta("deferred-needs") ?? {}).filter(([, until]) => Date.parse(until) > now));
+  };
 
   const recordMove = tx(({ item, lane = null, from = null, to, by = "Foreman" }) => {
     const at = iso();
@@ -665,7 +737,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   return {
     db, registerLane, report, decide, take, received, setWaiting, connection, observe, markMerged, markVerified, vanish, restarted, recordMove,
-    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil,
+    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil, deferNeed, deferredNeeds,
     feed: (type, laneId, body) => feed(type, laneId, body),
     close: () => db.close(),
   };

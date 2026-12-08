@@ -31,7 +31,7 @@ const tags = fs.readFileSync(tagsFile, "utf8").trim().split("\n").filter(Boolean
   const [name, object, peeled, subject] = line.split("|");
   const version = name.slice(1);
   assert.equal(semver.valid(version), version, `Invalid release tag: ${name}`);
-  return {version, sha: peeled || object, type: subject?.replace(/^promptlings-release:/, "")};
+  return {version, sha: peeled || object, type: subject?.replace(/^cohortex-release:/, "")};
 });
 const versions = [baseline, ...Object.keys(registry.versions), ...tags.map(tag => tag.version)];
 for (const version of versions) assert.equal(semver.valid(version), version, `Invalid version: ${version}`);
@@ -56,7 +56,7 @@ registry_metadata() {
   curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
     --connect-timeout 10 --max-time 30 --retry-max-time 120 \
     --header 'Cache-Control: no-cache' \
-    "https://registry.npmjs.org/promptlings?release_check=$(date +%s%N)" \
+    "https://registry.npmjs.org/cohortex?release_check=$(date +%s%N)" \
     --output "$directory/registry.json"
 }
 
@@ -82,9 +82,9 @@ const assert = require("node:assert/strict");
 const {createHash} = require("node:crypto");
 const [directory, version] = process.argv.slice(2);
 const [pack] = JSON.parse(fs.readFileSync(path.join(directory, "pack.json")));
-assert.equal(pack.name, "promptlings");
+assert.equal(pack.name, "cohortex");
 assert.equal(pack.version, version);
-assert.equal(pack.filename, `promptlings-${version}.tgz`);
+assert.equal(pack.filename, `cohortex-${version}.tgz`);
 const bytes = fs.readFileSync(path.join(directory, pack.filename));
 assert.equal(`sha512-${createHash("sha512").update(bytes).digest("base64")}`, pack.integrity);
 assert.equal(createHash("sha1").update(bytes).digest("hex"), pack.shasum);
@@ -101,7 +101,7 @@ NODE
 main() {
   require_main
   local command="${1:?Expected prepare, publish or verify}"
-  local directory="${RUNNER_TEMP:?Missing runner temporary directory}/promptlings-release"
+  local directory="${RUNNER_TEMP:?Missing runner temporary directory}/cohortex-release"
   local type="${RELEASE_TYPE:-alpha}"
   mkdir -p "$directory"
   case "$command" in
@@ -132,7 +132,7 @@ main() {
         fi
       else
         git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
-          tag -a "$tag" "$GITHUB_SHA" -m "promptlings-release:$type"
+          tag -a "$tag" "$GITHUB_SHA" -m "cohortex-release:$type"
       fi
       git push origin "refs/tags/$tag"
       npm version "$RELEASE_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
@@ -142,7 +142,7 @@ main() {
       if [[ "$status" == published ]]; then
         echo "Identical $RELEASE_VERSION is already published. Continuing to verification."
       else
-        npm publish "$directory/promptlings-$RELEASE_VERSION.tgz" \
+        npm publish "$directory/cohortex-$RELEASE_VERSION.tgz" \
           --ignore-scripts --access public --provenance --tag latest
       fi
       ;;
@@ -167,7 +167,7 @@ NODE
         echo "Registry verification failed. Rerun the failed verification job." >&2
         return 1
       fi
-      npm pack "promptlings@$RELEASE_VERSION" --registry=https://registry.npmjs.org --prefer-online \
+      npm pack "cohortex@$RELEASE_VERSION" --registry=https://registry.npmjs.org --prefer-online \
         --ignore-scripts --pack-destination "$directory" --json > "$directory/pack.json"
       [[ "$(check_package)" == published ]]
       node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[2],JSON.stringify(JSON.parse(fs.readFileSync(process.argv[1]))["dist-tags"],null,2)+"\n")' \

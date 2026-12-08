@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { discoverAgents, stageRulesync } from "../../lib/content.js";
 import { hashTree } from "./evidence.js";
 import { artifactRoot, repoRoot } from "./paths.js";
 
@@ -18,16 +20,7 @@ export function resolveRef(ref) {
   return run("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: repoRoot }).trim();
 }
 
-// npm prefers npm-shrinkwrap.json over package-lock.json. Line endings are normalized because the checkout may
-// use CRLF where `git archive` emits LF.
-function lockHash(dir) {
-  const name = ["npm-shrinkwrap.json", "package-lock.json"].find((n) => existsSync(join(dir, n)));
-  if (!name) return null;
-  const text = readFileSync(join(dir, name), "utf8").replace(/\r\n/g, "\n");
-  return createHash("sha256").update(`${name}\n${text}`).digest("hex");
-}
-
-// Extracts the Promptlings tree at `ref` into a cached, read-only source directory with its dependencies.
+// Extracts evaluated content. Publication uses this runner's runtime, never the evaluated CLI.
 export function prepareSource(ref, { root = artifactRoot() } = {}) {
   const sha = resolveRef(ref);
   const target = join(root, "sources", sha);
@@ -39,15 +32,6 @@ export function prepareSource(ref, { root = artifactRoot() } = {}) {
     run("git", ["archive", "--format=tar", `--output=${archive}`, sha], { cwd: repoRoot });
     run("tar", ["-xf", archive, "-C", staging]);
     rmSync(archive, { force: true });
-    const sameLock = lockHash(staging) && lockHash(staging) === lockHash(repoRoot);
-    if (sameLock && existsSync(join(repoRoot, "node_modules"))) {
-      symlinkSync(join(repoRoot, "node_modules"), join(staging, "node_modules"), "junction");
-    } else {
-      const npmArgs = ["ci", "--no-fund", "--no-audit", "--ignore-scripts"];
-      // npm.cmd needs a shell on Windows; one fixed command string avoids passing arguments to it.
-      if (process.platform === "win32") run(`npm ${npmArgs.join(" ")}`, [], { cwd: staging, shell: true });
-      else run("npm", npmArgs, { cwd: staging });
-    }
     writeFileSync(join(staging, ".ready"), `${sha}\n`);
     try {
       renameSync(staging, target);
@@ -62,28 +46,18 @@ export function prepareSource(ref, { root = artifactRoot() } = {}) {
   return { sha, dir: target };
 }
 
-/**
- * Installer selection flags for an arm's `selection`:
- * - absent, null or "all": no flag, so publish installs every agent it can (it skips agents that need
- *   dependencies, which an explicit --all would reject);
- * - "review": --review;
- * - a string starting with "--": raw installer flags, split on whitespace (for example "--review");
- * - an array: raw installer arguments as given;
- * - any other string: a comma-separated agent list for --agents.
- */
 export function selectionArgs(selection) {
-  if (Array.isArray(selection)) return selection.map(String);
+  if (Array.isArray(selection)) {
+    if (selection.length === 2 && selection[0] === "--agents" && typeof selection[1] === "string") return selection;
+    throw new Error('Raw evaluation arguments support only ["--agents", "NAME,NAME"].');
+  }
   if (selection === undefined || selection === null) return [];
   if (typeof selection !== "string") throw new Error(`Arm selection must be a string or an array, got ${JSON.stringify(selection)}.`);
   const text = selection.trim();
   if (!text || text === "all") return [];
-  if (text === "review") return ["--review"];
-  if (text.startsWith("--")) return text.split(/\s+/);
+  if (text === "review") return ["--agents", "the-nitcracker,sparring-partner"];
+  if (text.startsWith("--")) throw new Error("Use selection: review, all, agent names or an explicit --agents array.");
   return ["--agents", text];
-}
-
-export function publishArgs(arm) {
-  return ["publish", ...selectionArgs(arm.selection), "--no-readside"];
 }
 
 function installerEnv(home) {
@@ -94,24 +68,21 @@ function installerEnv(home) {
   return env;
 }
 
-/**
- * Runs `promptlings publish --dry-run` with the arm's selection against the given source checkout, so a
- * selection the installer rejects fails once, before any trial starts. Writes nothing and needs no network.
- * Returns the installer arguments and its printed plan.
- */
-export function preflightInstall(arm, { sourceDir = repoRoot, home = sourceDir } = {}) {
-  const args = [...publishArgs(arm), "--dry-run"];
-  const result = spawnSync(process.execPath, [join(sourceDir, "bin", "promptlings.js"), ...args], {
-    cwd: sourceDir,
-    env: installerEnv(home),
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  if (result.error || result.status !== 0) {
-    const detail = (result.error?.message || result.stderr || result.stdout || "").trim();
-    throw new Error(`Arm ${arm.id} selection ${JSON.stringify(arm.selection ?? null)} is rejected by the installer (promptlings ${args.join(" ")}): ${detail}`);
+export function preflightInstall(arm, { sourceDir = repoRoot } = {}) {
+  const args = selectionArgs(arm.selection);
+  const available = [...discoverAgents(sourceDir).keys()];
+  const agents = args.length ? args[1].split(",") : available;
+  const unknown = agents.filter((name) => !available.includes(name));
+  if (!agents.length || unknown.length) {
+    throw new Error(`Arm ${arm.id}: unknown agent ${unknown.join(", ") || "(empty)"}.`);
   }
-  return { args: args.filter((a) => a !== "--dry-run"), plan: result.stdout.trim() };
+  const temporary = mkdtempSync(join(tmpdir(), "cohortex-eval-preflight-"));
+  try {
+    stageRulesync(temporary, { agents, includeMemory: false, readSide: false }, sourceDir);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+  return { args, agents, plan: `Stage agents: ${agents.join(", ")}. Publish bundled content in the isolated arm home.` };
 }
 
 /** Prepares each installing arm's source and checks its selection with preflightInstall. */
@@ -154,7 +125,7 @@ export function resolveArmRefs(arms, { candidateRef, previousRef } = {}) {
   return { refs, arms: resolved };
 }
 
-// Installs the arm's Promptlings ref into the isolated home and returns the hashes of every file it wrote.
+// Installs the arm's Cohortex ref into the isolated home and returns the hashes of every file it wrote.
 // A stock arm installs nothing.
 export function installArm(arm, { home, env, root }) {
   if (isStockArm(arm)) return { installedHashes: {}, sourceSha: null };
@@ -162,10 +133,23 @@ export function installArm(arm, { home, env, root }) {
   const ref = arm.resolvedRef ?? (arm.ref === "candidate" ? "HEAD" : arm.ref);
   const source = prepareSource(ref, { root });
   const before = hashTree(home);
-  const args = [join(source.dir, "bin", "promptlings.js"), ...publishArgs(arm), "--yes"];
-  const result = spawnSync(process.execPath, args, { cwd: home, env, encoding: "utf8", windowsHide: true });
+  const { agents } = preflightInstall(arm, { sourceDir: source.dir });
+  const program = `
+    import { mkdtempSync, rmSync } from "node:fs";
+    import { tmpdir } from "node:os";
+    import { join } from "node:path";
+    import { publish } from ${JSON.stringify(pathToFileURL(join(repoRoot, "lib", "publish.js")).href)};
+    const temporary = mkdtempSync(join(tmpdir(), "cohortex-eval-"));
+    try {
+      publish({ agents: ${JSON.stringify(agents)}, memory: false, readside: false, dashboard: false },
+        temporary, ${JSON.stringify(source.dir)});
+    } finally { rmSync(temporary, { recursive: true, force: true }); }
+  `;
+  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
+    cwd: home, env: { ...installerEnv(home), ...env }, encoding: "utf8", windowsHide: true,
+  });
   if (result.error || result.status !== 0) {
-    throw new Error(`Promptlings publish failed (${result.status}): ${(result.error?.message || result.stderr || result.stdout || "").trim()}`);
+    throw new Error(`Evaluation content publication failed (${result.status}): ${(result.error?.message || result.stderr || result.stdout || "").trim()}`);
   }
   const after = hashTree(home);
   const installedHashes = {};

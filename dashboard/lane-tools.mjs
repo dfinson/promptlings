@@ -4,13 +4,13 @@
 // Foreman uses the same tools with the lane name "foreman" to record the lanes it starts and to wait for requests.
 // Everything goes to the dashboard on this PC only; reports are kept on disk while it is down and sent in order later.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { validateReport, KINDS, LANE_ID, WAIT_LIMIT_MS } from "./store.mjs";
+import { foremanBase } from "./paths.mjs";
 
 const VERSION = "1.0.0";
-const base = join(homedir(), ".promptlings", "foreman");
+const base = foremanBase();
 const infoFile = join(base, "dashboard.json");
 const spoolDir = join(base, "spool");
 const BEAT_MS = 30 * 1000;
@@ -184,18 +184,39 @@ const TOOLS = [
     description: "Report to the Foreman dashboard: a phase change, a decision you need, a recovery, a decision you applied, a subagent, completion or the end of the lane. "
       + "A decision request must carry every field an Inbox item shows (question, why, recommendation, reasoning, alternatives each with option and consequence, links, attempt, dependencies, binds with kind, revision and attempt, and category judgment, authorization or outside); "
       + "one missing any field is refused and names what to add, so correct it and report again in the same turn. The sequence number is assigned for you. "
-      + "Foreman reports with lane \"foreman\" and kind register, move, taken or hello.",
+      + "Foreman reports with lane \"foreman\" and kind register, move, taken, reply or hello. "
+      + "A reply answers dashboard chat: text, ids of the chat messages it answers, and forLane when it concerns one lane. Report taken with a chat id after relaying that message to a lane's session.",
     inputSchema: {
       type: "object",
       properties: {
         lane: laneProperty,
-        kind: { type: "string", description: `One of ${KINDS.join(", ")}; for Foreman one of register, move, taken, hello.` },
+        kind: { type: "string", description: `One of ${KINDS.join(", ")}; for Foreman one of register, move, taken, reply, hello.` },
+        text: { type: "string", description: "Foreman reply only: the answer shown in the dashboard chat." },
+        ids: { type: "array", items: { type: "string" }, description: "Foreman taken or reply: the request or chat message ids handled." },
+        forLane: { type: "string", description: "Foreman move or reply: the lane it concerns." },
         phase: { type: "string", description: "For a phase report: Specify, Review spec, Implement, Spar, PR open or Done." },
         doing: { type: "string", description: "Optional. One short line on what the lane is doing now." },
         branch: { type: "string", description: "Optional. The lane's branch; report it once the branch exists." },
         pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane verified once the code host shows it open, and merged once it merges." },
         parent: { type: "string", description: "Optional. The parent work item, for grouping by parent." },
         specNote: { type: "string", description: "Optional, for a specification approval: the review's state in one short phrase, such as 3 comments, all answered, review passed." },
+        sites: {
+          type: "array",
+          description: "Optional. Every review site the lane serves now, shown on the dashboard's Reviews board. The latest list replaces the earlier one; send an empty list when the lane serves none.",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["spec", "code-review"] },
+              title: { type: "string" },
+              address: { type: "string", description: "The site's own loopback address, such as http://127.0.0.1:4801/." },
+              ownerAddress: { type: "string", description: "The complete private launch URL from <store>/owner-url, including /_review/owner?token=..., for the local owner's dashboard only. Never use the bare owner origin or include this credential in shared links." },
+              revision: { type: ["integer", "string"] },
+              state: { type: "string", description: "spec: open or approved. code-review: reviewing, written-up, posting, posted or stale." },
+              counts: { type: "object", description: "Whole numbers: waiting, included, posted, stale.", additionalProperties: { type: "integer", minimum: 0 } },
+            },
+            required: ["kind", "address"],
+          },
+        },
         seq: { type: "integer", description: "Optional. Leave it out and the lane tools number the report." },
       },
       required: ["lane", "kind"],
@@ -210,7 +231,8 @@ const TOOLS = [
   {
     name: "wait",
     description: "Wait for your decision instead of ending your turn when you need the person. Returns the decision as soon as it is made, or returns empty with waitAgain before its time limit, so call wait again. "
-      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda as soon as it changes; "
+      + "It may instead return a message the person typed to your lane on the dashboard: answer it in your reply in this session, act on it if it asks for something, then call wait again. "
+      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda (chat, requests, moves, startable, resume, attention) as soon as it changes; "
       + "when the harness sends a progress token, Foreman's wait keeps the call open with progress notices until the agenda changes, whatever timeoutMs says, so an idle Foreman makes no model calls.",
     inputSchema: {
       type: "object",

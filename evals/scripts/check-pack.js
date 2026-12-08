@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// AC-1: the published promptlings package must not contain any evals/ file.
+// AC-1: the published cohortex package must not contain any evals/ file.
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

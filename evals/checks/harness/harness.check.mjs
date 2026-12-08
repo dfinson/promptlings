@@ -33,7 +33,7 @@ test('harness runs two arms by three repeats as six distinct uncached trials', a
     prompt: 'Do: {{task.text}}',
     arms: [
       { id: 'stock', model: 'gpt-5.6-terra', selection: 'none' },
-      { id: 'promptlings', model: 'gpt-5.6-terra', selection: 'all' },
+      { id: 'cohortex', model: 'gpt-5.6-terra', selection: 'all' },
     ],
     tasks: [{ id: 'task-a', text: 'FAKE_PASS alpha', score: 1 }],
     adapterModule: fakeAdapter,
@@ -61,12 +61,12 @@ test('harness runs two arms by three repeats as six distinct uncached trials', a
   }
   const runs = runner.trialCalls.slice(before);
   assert.equal(runs.length, 6, 'the runner ran once per trial');
-  assert.deepEqual(runs.map((r) => r.armId).sort(), ['promptlings', 'promptlings', 'promptlings', 'stock', 'stock', 'stock']);
+  assert.deepEqual(runs.map((r) => r.armId).sort(), ['cohortex', 'cohortex', 'cohortex', 'stock', 'stock', 'stock']);
   assert.ok(adapter.materialized.slice(-6).every((m) => m.artifactRoot === artifactRoot));
 
   assert.equal(scores.trials.length, 6);
   const keys = scores.trials.map((t) => `${t.arm}/${t.repeat}`).sort();
-  assert.deepEqual(keys, ['promptlings/0', 'promptlings/1', 'promptlings/2', 'stock/0', 'stock/1', 'stock/2']);
+  assert.deepEqual(keys, ['cohortex/0', 'cohortex/1', 'cohortex/2', 'stock/0', 'stock/1', 'stock/2']);
   assert.ok(scores.trials.every((t) => t.metrics.quality === 1 && t.metrics.answered === 1 && t.status === 'completed'));
   assert.ok(fs.existsSync(path.join(runDir, 'scores.json')));
   assert.ok(fs.existsSync(path.join(runDir, 'promptfooconfig.json')));
@@ -91,7 +91,7 @@ test('harness passes ctx to adapter hooks, uses buildPrompt, accepts a runTrial-
   const budgeted = await import(pathToFileURL(path.join(here, 'fake-budgeted.mjs')).href);
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'evals-harness-judged-'));
   const artifactRoot = path.join(runDir, 'artifacts');
-  const suite = { name: 'reviewbench', prompt: 'Review {{review_request}}', reviewRequests: { default: 'Review this PR.', promptlings: 'Use the-nitcracker.' }, analysis: { minPairedN: 2 } };
+  const suite = { name: 'reviewbench', prompt: 'Review {{review_request}}', reviewRequests: { default: 'Review this PR.', cohortex: 'Use the-nitcracker.' }, analysis: { minPairedN: 2 } };
   const saved = process.env.FAKE_TRIAL_STATUS;
   delete process.env.FAKE_TRIAL_STATUS;
 
@@ -100,7 +100,7 @@ test('harness passes ctx to adapter hooks, uses buildPrompt, accepts a runTrial-
     split: 'eval',
     arms: [
       { id: 'stock', model: 'gpt-5.6-terra', selection: 'none' },
-      { id: 'promptlings', model: 'gpt-5.6-terra', selection: 'all' },
+      { id: 'cohortex', model: 'gpt-5.6-terra', selection: 'all' },
     ],
     adapterModule: adapterPath,
     runnerModule: path.join(here, 'fake-budgeted.mjs'),
@@ -124,7 +124,7 @@ test('harness passes ctx to adapter hooks, uses buildPrompt, accepts a runTrial-
     assert.equal(call.ctx.runDir, path.resolve(runDir));
   }
   const promptOf = (arm) => fs.readFileSync(path.join(runDir, 'trials', 'owner_repo_1-aaaaaaaa', arm, '0', 'prompt.txt'), 'utf8');
-  assert.equal(promptOf('promptlings'), 'Use the-nitcracker. owner_repo_1-aaaaaaaa');
+  assert.equal(promptOf('cohortex'), 'Use the-nitcracker. owner_repo_1-aaaaaaaa');
   assert.equal(promptOf('stock'), 'Review this PR. owner_repo_1-aaaaaaaa');
 
   assert.equal(adapter.calls.scoreRun.at(-1).runDir, path.resolve(runDir));
@@ -134,7 +134,7 @@ test('harness passes ctx to adapter hooks, uses buildPrompt, accepts a runTrial-
   assert.equal(scores.context.minPairedN, 3, 'the stage minimum overrides the suite minimum');
   assert.deepEqual(scores.context.stageAnalysis, { verdict: false, minPairedN: 3 }, 'the stage analysis is recorded for the report');
   const trial = (task, arm, repeat) => scores.trials.find((t) => t.task === task && t.arm === arm && t.repeat === repeat);
-  const scored = trial('owner_repo_1-aaaaaaaa', 'promptlings', 1);
+  const scored = trial('owner_repo_1-aaaaaaaa', 'cohortex', 1);
   assert.equal(scored.judge, 'scored');
   assert.equal(scored.metrics.grounded_recall, 0.6);
   assert.equal(scored.metrics.grounded_precision, undefined, 'a null rate is not a value');

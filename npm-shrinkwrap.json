@@ -1,20 +1,22 @@
 {
-  "name": "promptlings",
+  "name": "cohortex",
   "version": "0.1.0-alpha.5",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
-      "name": "promptlings",
+      "name": "cohortex",
       "version": "0.1.0-alpha.5",
       "license": "Apache-2.0",
       "dependencies": {
         "add-mcp": "2.6.0",
+        "js-yaml": "5.5.0",
+        "jsonc-parser": "3.3.1",
         "rulesync": "42.0.0",
         "skills": "1.7.4"
       },
       "bin": {
-        "promptlings": "bin/promptlings.js"
+        "cohortex": "bin/cohortex.js"
       },
       "devDependencies": {
         "semver": "7.7.3"

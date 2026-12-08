@@ -27,6 +27,20 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
     steps:
+      - name: Require repository administrators for the run and rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ github.actor }}
+          RELEASE_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          for actor in "$RELEASE_ACTOR" "$RELEASE_TRIGGERING_ACTOR"; do
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)
+            if [ "$permission" != admin ]; then
+              echo "::error::Repository administrator permission is required for $actor."
+              exit 1
+            fi
+          done
       - name: Require a manual run from main
         run: |
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
@@ -54,6 +68,20 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Require repository administrators for the run and rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ github.actor }}
+          RELEASE_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          for actor in "$RELEASE_ACTOR" "$RELEASE_TRIGGERING_ACTOR"; do
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)
+            if [ "$permission" != admin ]; then
+              echo "::error::Repository administrator permission is required for $actor."
+              exit 1
+            fi
+          done
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
@@ -82,6 +110,20 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Require repository administrators for the run and rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ github.actor }}
+          RELEASE_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          for actor in "$RELEASE_ACTOR" "$RELEASE_TRIGGERING_ACTOR"; do
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)
+            if [ "$permission" != admin ]; then
+              echo "::error::Repository administrator permission is required for $actor."
+              exit 1
+            fi
+          done
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
@@ -104,6 +146,20 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Require repository administrators for the run and rerun
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ github.actor }}
+          RELEASE_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          for actor in "$RELEASE_ACTOR" "$RELEASE_TRIGGERING_ACTOR"; do
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" --jq .permission)
+            if [ "$permission" != admin ]; then
+              echo "::error::Repository administrator permission is required for $actor."
+              exit 1
+            fi
+          done
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
@@ -116,7 +172,7 @@ jobs:
       - name: Retain the published npm package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: promptlings-release-${{ github.run_id }}
-          path: ${{ runner.temp }}/promptlings-release/
+          name: cohortex-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/cohortex-release/
           if-no-files-found: error
           retention-days: 14

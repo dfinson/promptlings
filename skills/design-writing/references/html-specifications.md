@@ -25,7 +25,7 @@ under Starlight's MIT license, with no Hugo theme underneath. Reuse the stored
 Hugo spec-site template at the durable location the host's environment memory
 records. It provides Mermaid code blocks and donut, bars and line shortcodes.
 Use the [adaptive review authoring guidance](../assets/adaptive-review/README.md)
-for the reading scale, local comment placement, section widths and first-visit
+for the reading scale, local comment placement, section widths and on-demand
 tutorial. It supplies procedures and static tutorial resources, not a copy-only
 runtime correction. Make necessary production changes through the existing
 template clients in the authorized external site workspace, and record its

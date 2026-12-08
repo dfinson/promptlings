@@ -1,18 +1,18 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "promptlings",
-  "description": "Promptlings marketplace for Claude Code. Currently distributes the code review agent; the other promptlings stay install-by-hand.",
+  "name": "cohortex",
+  "description": "Cohortex marketplace for Claude Code. Currently distributes the code review agent; the other cohortex stay install-by-hand.",
   "owner": {
     "name": "dfinson",
     "url": "https://github.com/dfinson"
   },
   "plugins": [
     {
-      "name": "promptlings-code-review",
-      "source": "./plugins/promptlings-code-review",
+      "name": "cohortex-code-review",
+      "source": "./plugins/cohortex-code-review",
       "description": "The-nitcracker, a pull request review writer, and the design-forks-and-bets skill it loads. It presents a Sparring Partner review of the same revision as one writeup: a narrative of the change, ready-to-post comments, and appendices for design forks and implicit bets. Sparring Partner is installed separately; without it, the writeup states that no review ran.",
       "category": "development",
-      "homepage": "https://github.com/dfinson/promptlings/tree/main/plugins/promptlings-code-review"
+      "homepage": "https://github.com/dfinson/cohortex/tree/main/plugins/cohortex-code-review"
     }
   ]
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Feedback watcher for a Promptlings specification review store.
+// Feedback watcher for a Cohortex specification review store.
 // Waits on a recursive file-change watch plus a rescan every 5 seconds, prints every record not yet in
 // handled.json and exits. It has no time limit: it leaves only when records arrive or the review closes.
 // Only one watcher runs per store.
@@ -20,7 +20,8 @@
 //   node review-watcher.mjs <store> status                     report the review, the watcher, the page server and the page's presence state
 //   node review-watcher.mjs <store> probe                      prove change notification on each channel
 //
-// --channels share wakes for share requests, page approvals and notes or answers that mention Spec Master.
+// --channels share wakes for share requests, page approvals and notes or answers that mention the review's agent
+// (Spec Master unless the page server was started with SPEC_AGENT_NAME).
 // A note or answer that mentions only people never wakes the agent: it is deferred for the next incorporation.
 //
 // Exit codes: 0 records printed, review closed or command done, 1 probe failed, 2 usage or unreadable store,
@@ -47,7 +48,7 @@ const STALE_MS = 20000;
 // How long a restarted page server gets to answer, and how long another restart's lock is honoured.
 const READY_MS = 10000;
 const LOCK_MS = 30000;
-const AGENT_NAME = 'spec master';
+const AGENT_DEFAULT = 'spec master';
 
 const fail = (message) => {
 	process.stderr.write(`review-watcher: ${message}\n`);
@@ -76,6 +77,12 @@ if (reopen) args.splice(args.indexOf('--reopen'), 1);
 const watched = channelOption === 'share' ? ['share', 'approvals'] : CHANNELS;
 // Share mode still reads notes and answers, but only those mentioning Spec Master count as new.
 const shareOnly = channelOption === 'share';
+// The page server records its settings in its recipe: SPEC_AGENT_NAME names the agent this review mentions
+// (for example The Nitcracker), and agent replies go to the private owner port, SPEC_SHARE_PORT or SPEC_PORT + 1.
+const recipeOnStart = await readFile(path.join(root, RECIPE), 'utf8').then((text) => JSON.parse(text)).catch(() => undefined);
+const AGENT_NAME = recipeOnStart?.env?.SPEC_AGENT_NAME?.trim().toLowerCase() || AGENT_DEFAULT;
+const recipePort = Number(recipeOnStart?.port ?? recipeOnStart?.env?.SPEC_PORT);
+const OWNER_PORT = Number(recipeOnStart?.env?.SPEC_SHARE_PORT) || (recipePort ? recipePort + 1 : null);
 
 const isAlive = (pid) => {
 	if (!pid) return false;
@@ -231,7 +238,8 @@ const quoteOf = (note) => {
 	return undefined;
 };
 
-// The page server writes agent-token once, keeps it across restarts and credits a reply to Spec Master only when it carries this header.
+// The page server writes agent-token once, keeps it across restarts and credits a reply to the agent only when it
+// carries this header and is sent to the owner port; the public review port refuses it.
 async function agentHeaders() {
 	try {
 		return { 'X-Spec-Agent': (await readFile(path.join(root, 'agent-token'), 'utf8')).trim() };
@@ -269,7 +277,7 @@ async function readRecords(channels) {
 					mentions,
 					mentionsAgent: agent,
 					needsReply: !peopleOnly,
-					reply: { method: 'POST', path: '/_annotations/api', headers, body: { page: doc.page, change: { action: 'reply', replyTo: threadRoot, inReplyTo: note.id, body: '<your reply>' } } },
+					reply: { method: 'POST', port: OWNER_PORT, path: '/_annotations/api', headers, body: { page: doc.page, change: { action: 'reply', replyTo: threadRoot, inReplyTo: note.id, body: '<your reply>' } } },
 				});
 			}
 		}
@@ -296,7 +304,7 @@ async function readRecords(channels) {
 				mentions,
 				mentionsAgent: agent,
 				needsReply: !peopleOnly && (isReply || agent || Boolean(entry.other || entry.explanation)),
-				reply: { method: 'POST', path: '/_review/answers', headers, body: { inReplyTo: entry.id, other: '<your reply>', picks: [], name: '<owner name>', clientId: 'agent' } },
+				reply: { method: 'POST', port: OWNER_PORT, path: '/_review/answers', headers, body: { inReplyTo: entry.id, other: '<your reply>', picks: [], name: '<owner name>', clientId: 'agent' } },
 			});
 		}
 	}
@@ -324,6 +332,7 @@ async function readRecords(channels) {
 				needsReply: true,
 				reply: {
 					method: 'POST',
+					port: OWNER_PORT,
 					path: '/_review/answers',
 					headers,
 					body: { questionId: 'discussion', other: `Received your approval of ${label} and passed it to my coordinator.`, picks: [], clientId: 'agent' },

@@ -13,4 +13,4 @@ These are design influences, not runtime dependencies or sources for claims in a
 | [W3C: planning accessible audio and video](https://www.w3.org/WAI/media/av/planning/) | Plan spoken information with the visual content and audience needs | Writing a script does not prove accessibility or successful production |
 | [Agent Skills specification](https://agentskills.io/specification) | Discoverable skill entry points and selectively loaded references | No portable dependency resolver is declared by the specification |
 
-Promptlings separates shared expression from spoken delivery and artifact-specific writing. The fidelity rules are explicit safeguards: style changes cannot establish evidence, approve a decision, invent ownership, or discard a required distinction.
+Cohortex separates shared expression from spoken delivery and artifact-specific writing. The fidelity rules are explicit safeguards: style changes cannot establish evidence, approve a decision, invent ownership, or discard a required distinction.

@@ -15,6 +15,8 @@ The walkthrough ships regardless - a review with no findings still gets a full n
  
 This skill assumes the human running it has high taste and high cost-of-being-wrong. They would rather receive three sharp comments than ten plausible ones. They would rather see "nothing flagged" than padded output. They will catch invented claims, hedging, and stock metaphors and they will be unhappy about it.
 
+Em dashes are banned from all output. Use commas, colons, semicolons, periods, or parentheses instead.
+
 ## Review snapshot
 
 Before mapping the diff, bind the review to one target:
@@ -25,7 +27,7 @@ Before mapping the diff, bind the review to one target:
 
 Before presenting the final review, recheck the selected commits, patch, and cited source content. For a PR, also refresh its provider-resolved base/head IDs. If any reviewed content changed, mark the draft stale and stop until it is reviewed again against the new snapshot. A failed freshness check is unresolved, not evidence that the target is unchanged.
 
-Immediately before any external posting, repeat the freshness check and require the PR to remain open. Post only with user authorization. A saved draft or an earlier approval never permits posting findings against a changed target.
+Immediately before any external posting, repeat the freshness check and require the PR to remain open. Post only with user authorization. A saved draft or an earlier approval never permits posting findings against a changed target. When the review has a review site, the user's authorization is a Post request from the owner copy of that site, and posting follows "Posting from the owner copy" below.
 
 ## Sparring Partner's review
 
@@ -34,6 +36,7 @@ Bind the snapshot first, then find the review that goes with it.
 - A Sparring Partner review is usable only when it names the same revision: the same repository and head commit ID, the same base commit ID for a comparison, and, when the target includes uncommitted changes, a working-tree diff fingerprint that matches the one you recompute with the command the review names. A supplied patch matches only the same supplied snapshot.
 - A supplied review that names no revision, or a different one, is stale. Set it aside and say so in one sentence at the top of the writeup. Never present findings from a review of another revision: their anchors point at the wrong lines.
 - When no usable review exists, run the Sparring Partner agent on the bound revision before step 1, passing it the bound target and asking for its change review. Use what it returns, after checking that it names the bound revision.
+- For a pull request, the review's findings live in its findings record, `findings-<head12>.json` beside its `review-map.md`, whose `reviewedHead` must equal the bound head. Read the findings from that record. Never write a second copy of them: the writeup, the review site and the posted review all read the record.
 - When Sparring Partner is not installed or cannot be started on this host, produce the one writeup without it. State at its top, in one sentence, that no review ran, so no findings, forks or bets appear, and that a Sparring Partner run on this revision supplies them. Never find them yourself: skip steps 2, 3, 3b and 4, and let the narrative explain the change without naming judgment calls of its own. The triage map and the diff in layers still appear when the change is large enough for them.
  
 ## Pipeline
@@ -361,7 +364,7 @@ The writeup is the highest-risk output this skill produces, because the failure 
  
 - Requests to "review" without access to the diff. Ask for the PR URL, branch name, or file list and stop. Do not invent.
 - Requests to "give it a thorough review" that imply quantity is the goal. The writeup presents what the review found; quantity is a function of the diff, not the prompt.
-- Requests to soften an output that already cleared the red-team pass. The user can edit; the skill does not pre-soften to taste.
+- Requests to soften an output that already cleared the red-team pass. The user can edit; the skill does not pre-soften to taste. A comment on a review site card asking for different wording is the user's edit, not a request to refuse: reword it as "Review site" describes.
 - Requests to skip the narrative writeup. The writeup is always produced; it is not optional.
  
 ## What "done" looks like
@@ -396,3 +399,40 @@ After you have completed the review and have your final output (narrative + all 
 Use the `create` tool or equivalent file-writing tool to write the file. If the file already exists at that path, overwrite it (use powershell to write if `create` refuses).
 
 After writing the file, report the absolute path in your response. Then include the complete review text in full. Never truncate, abridge, or summarize your own output.
+
+## Review site
+
+For a pull request review with a findings record, also present the review as a commentable review site, built from the record. The site is a view of the record, never a second copy of the findings: you write the story, and every finding the site or the writeup shows comes from the record. Build and project it yourself from these instructions; there is no projection script.
+
+**Build.** Copy the shared Hugo spec-site template (its durable location is in the host's environment memory, as design-writing's visual specification guidance describes) into a review-specific scratch folder outside the source tree. Set `params.kind: code-review` in its `hugo.yaml`, which draws the pages as a tab strip. Copy the record verbatim to `data/record.json`. Write these pages, in this tab order:
+
+- **Overview** (`_index.md`): what the change does and what the review concluded, in a few plain sentences, then `{{< head-banner >}}`.
+- **Issues by area** (`issues.md`): `{{< findings severity="issue" >}}`.
+- **Judgment calls** (`judgment.md`): `{{< findings severity="judgment" >}}`.
+- **Journeys** (`journeys.md`): the review's E2E validation journeys with their status and evidence.
+- **What holds up** (`holds-up.md`): what the review checked and found sound, from its coverage.
+- **History** (`history.md`): each earlier head from `earlierRecords`, newest first, with what was posted on it.
+- **Blog** (`blog.md`): your narrative writeup. Where the narrative names a finding, link to its card instead of restating it, and replace the inline-comment appendix with `{{< findings-appendix >}}`. The forks, bets, triage map and layers appendices stay as you write them.
+
+The cards come from the template's shortcodes, so no page shows a finding's internal ID. Nor does any page show a commit hash, a local folder path, a process ID or a port: name evidence in words and link to it. Build with Hugo as the template describes.
+
+**Serve.** Serve the site with the template's page server and commenting, started with `SPEC_AGENT_NAME` set to `The Nitcracker` so your replies and mentions carry your name, with a feedback store chosen and recorded as `spec-delivery`'s collaborative review reference describes, on a review port and the owner port one above it. Only the owner port, which is bound to loopback and never tunnelled, draws Include and Post. Follow that reference's "Open the owner's review copy" handoff: **Open review** uses the complete private launch link from `<store>/owner-url`, never a bare owner address, and Include and Post must be verified in the user's browser surface after entry and reload without posting as a probe. A shared link gets the review address only. Watch the store with that skill's bundled `scripts/review-watcher.mjs` and hold for comments as the reference describes.
+
+**Comments.** A comment on any card or passage wakes you. Reply in its thread within the minute. When it asks for different wording, update that finding's `comment` in the record and in `data/record.json`, rebuild, and say what changed. Rewording keeps the finding, its anchor and its classification. A reason given for the new wording, such as calling the point minor or a matter of style, is still a wording request: soften the text and keep the classification. When it asks for a new finding, a different classification, or anything outside the wording, reply that it needs a fresh Sparring Partner run on this head, and leave the record unchanged.
+
+**Report the site.** In a Foreman lane, report the site in every lane report as one `sites` entry: `kind` `code-review`, `title` (for example "Pull request 2991"), `address` (review port), `ownerAddress` (the complete private launch link from `<store>/owner-url`, for the local owner's dashboard only), `revision` (for example "Review round 2"), `state` and `counts` (`waiting` comments, `included`, `posted`, `stale`). `state` is `reviewing` while Sparring Partner runs, `written-up` once the site is served, `posting` while a Post request is in progress, `posted` once everything included was posted, and `stale` when findings are held back as stale. Report `sites: []` once the site is taken down.
+
+**Close.** The review round ends when the user says in chat that it is done, or when the PR is merged or closed. Only then write the store's close note, `closed.json` with `time` and a `quote` of the user's message or of the PR's merged or closed state, as the collaborative review reference describes for code review sites. Then take the site down: delete any share tunnel, stop the page server by its owned process ID, confirm its ports no longer answer, and report `sites: []`.
+
+### Posting from the owner copy
+
+The site never posts. Pressing Post on the owner copy writes a request, `share/request-<id>.json` in the store with `action` `post`, the `event` (`COMMENT` or `REQUEST_CHANGES`), each included finding's `id` and `bodySha256`, and the `reviewedHead`. The watcher wakes you with it. That request is the user's authorization to post exactly those findings with exactly that text, and nothing else. Handle it in this order:
+
+1. Read the PR's state, current head and open review threads. If the PR is closed or merged, post nothing: write `posting/status.json` with `state` `refused` and a message saying so, and stop.
+2. For each requested finding, recompute the SHA-256 of its current `comment` text. If it does not equal the requested `bodySha256`, the text changed after the user saw it: do not send that finding, and set its `posting.state` to `refused` with the reason.
+3. When the head moved past `reviewedHead`, read the new commits. A finding is stale only when they change its fact, its conclusion or its risk. Set a stale finding's `freshness` to `stale` with a one-sentence reason and its `posting.state` to `held`, and keep it out of this review. The other findings still post, on the current head. Record `newerHead` with the head, the time, the included count and the stale count. A held finding posts only after a fresh Sparring Partner review of the new head carries it into a new record.
+4. Check each remaining line anchor against the diff at the head you post on. A finding with `postAs` `general`, or whose line is no longer in the diff, goes into the review body as a general comment, with its `moveNote` saying so.
+5. Create one review in a single request with the exact `comment` text of every remaining finding and the requested event. Never post comments one at a time, never approve, and never change the text.
+6. Record each sent finding's comment URL and `bodySha256` and set its `posting.state` to `posted`. Write `posting/status.json` with `state` `posted` when every requested finding was sent, `partial` when some were held or refused, or `refused` when none was, and a message naming what was sent and what was not. Update `data/record.json`, rebuild, reply to the request with the record's reply route, and report the lane's new `state` and `counts`.
+
+When a later read of the PR shows a posted comment whose text no longer matches its `bodySha256`, set that finding's `posting.state` to `differs`, so its card reads "Posted text differs".

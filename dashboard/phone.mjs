@@ -7,10 +7,10 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classify } from "./store.mjs";
+import { foremanBase } from "./paths.mjs";
 
 export const PHONE_PORT = 4894;
 // A second dashboard on the same PC, such as one under test, names its own phone port here; 0 picks a free one.
@@ -120,7 +120,7 @@ export function readJsonBody(request, limit = BODY_LIMIT) {
 
 export function startPhoneListener(context, options = {}) {
   const clock = options.clock ?? Date.now;
-  const dataDir = options.dataDir ?? join(homedir(), ".promptlings", "foreman");
+  const dataDir = options.dataDir ?? foremanBase();
   const file = join(dataDir, "phone.json");
   const tunnel = { ...defaultDevtunnel(), ...(options.devtunnel ?? {}) };
   const store = context.store;
@@ -153,6 +153,8 @@ export function startPhoneListener(context, options = {}) {
   };
 
   let port = null;
+  const preferred = options.port ?? portFromEnvironment() ?? PHONE_PORT;
+  let movedFrom = null;
   let listening = false;
   let portError = null;
   let closed = false;
@@ -324,6 +326,8 @@ export function startPhoneListener(context, options = {}) {
       tunnelId: access.tunnelId,
       signInNeeded: Boolean(access.signInNeeded),
       port,
+      preferredPort: preferred,
+      portMoved: movedFrom != null && port != null ? { from: movedFrom, to: port, reason: "in-use" } : null,
       portError: portError ? portError.message : null,
       code: data.code && Date.parse(data.code.expires) > now ? { expires: data.code.expires } : null,
       pairings: data.pairings.map((pairing) => ({
@@ -344,13 +348,13 @@ export function startPhoneListener(context, options = {}) {
       changed();
       return { status: 409, body: { ...status(), error: "sign-in", message: "The PC's tunnel sign-in has lapsed. Run devtunnel user login with the Microsoft account that owns this PC's tunnel, then start phone access again." } };
     }
-    return { status: 502, body: { ...status(), error: "devtunnel", message: `${what} failed: ${text || `exit code ${result.code}`}` } };
+    return { status: 502, body: { ...status(), error: "devtunnel", message: `${what} did not work. The tunnel tool reported: ${text || `exit code ${result.code}`}` } };
   };
 
   const start = async () => {
     checkExpiry();
     if (data.access.on) return { status: 200, body: status() };
-    if (!listening) return { status: 503, body: { ...status(), error: "port", message: `The phone port is not listening${portError ? `: ${portError.message}` : "."}` } };
+    if (!listening) return { status: 503, body: { ...status(), error: "port", message: "Phone access could not open a port on this PC. Restart the dashboard and try again." } };
     const name = `foreman-phone-${randomBytes(4).toString("hex")}`;
     const created = await tunnel.run(["create", name, "-e", "24h", "-j"]);
     if (created.code !== 0) return failure(created, "Creating the tunnel");
@@ -575,8 +579,8 @@ export function startPhoneListener(context, options = {}) {
     const body = await readJsonBody(request);
     const attempt = Number(body.attempt);
     const answer = typeof body.answer === "string" ? body.answer.trim() : "";
-    const note = typeof body.note === "string" ? body.note.trim().slice(0, 2000) : "";
-    if (typeof body.lane !== "string" || typeof body.kind !== "string" || body.revision == null || !Number.isInteger(attempt) || !answer || answer.length > 4000) {
+    const note = typeof body.note === "string" ? body.note.trim() : "";
+    if (typeof body.lane !== "string" || typeof body.kind !== "string" || body.revision == null || !Number.isInteger(attempt) || !answer) {
       json(response, 400, { ok: false, error: "invalid", message: "A decision needs a lane, kind, revision, attempt and answer." });
       return;
     }
@@ -677,18 +681,28 @@ export function startPhoneListener(context, options = {}) {
     });
   });
 
+  // The preferred port is tried first; when another program holds it, the system picks a free one.
   const ready = new Promise((resolve) => {
-    server.once("error", (error) => {
+    const listen = (target) => server.listen(target, "127.0.0.1");
+    server.on("listening", () => {
+      port = server.address().port;
+      listener.port = port;
+      listening = true;
+      if (movedFrom != null) log(`port ${movedFrom} was in use, so phone access listens on port ${port}`);
+      restore().catch((error) => log(`could not restore access: ${error.message}`)).finally(resolve);
+    });
+    server.on("error", (error) => {
+      if (listening) return;
+      if (error.code === "EADDRINUSE" && preferred !== 0 && movedFrom == null) {
+        movedFrom = preferred;
+        listen(0);
+        return;
+      }
       portError = error;
       log(`the phone port could not listen: ${error.message}`);
       resolve();
     });
-    server.listen(options.port ?? portFromEnvironment() ?? PHONE_PORT, "127.0.0.1", () => {
-      port = server.address().port;
-      listener.port = port;
-      listening = true;
-      restore().catch((error) => log(`could not restore access: ${error.message}`)).finally(resolve);
-    });
+    listen(preferred);
   });
 
   let stopping = null;
@@ -711,8 +725,10 @@ export function startPhoneListener(context, options = {}) {
     footer: () => {
       checkExpiry();
       const access = data.access;
-      if (access.on) return { on: true, until: access.until, url: access.url, paired: data.pairings.length, signInNeeded: Boolean(access.signInNeeded) };
-      return access.signInNeeded ? { on: false, signInNeeded: true } : null;
+      const moved = movedFrom != null && port != null ? { from: movedFrom, to: port, reason: "in-use" } : null;
+      if (access.on) return { on: true, until: access.until, url: access.url, paired: data.pairings.length, signInNeeded: Boolean(access.signInNeeded), port, portMoved: moved };
+      if (access.signInNeeded) return { on: false, signInNeeded: true, port, portMoved: moved };
+      return moved ? { on: false, signInNeeded: false, port, portMoved: moved } : null;
     },
     // Stops listening and hosting without ending access, so a restarted dashboard hosts the same tunnel.
     stop: () => {

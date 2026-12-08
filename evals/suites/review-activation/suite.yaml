@@ -33,7 +33,7 @@ prompt: >-
 arms:
   - id: nitcracker
     ref: HEAD
-    selection: --review
+    selection: review
     agent: the-nitcracker
     model: gpt-6.1-sol
     reasoningEffort: medium
@@ -58,7 +58,7 @@ arms:
     customInstructions: true
   - id: sparring-partner
     ref: HEAD
-    selection: --review
+    selection: review
     agent: sparring-partner
     model: gpt-6.1-sol
     reasoningEffort: medium

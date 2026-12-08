@@ -108,7 +108,7 @@ automatic capture guarantee, or proof that long/compacted sessions are fully ret
 ## Durable asynchronous queue verification
 
 Run `node --test tests\memory-proxy.test.js` with
-`PROMPTLINGS_MEMORY_PYTHON` selecting an isolated interpreter containing the pinned
+`COHORTEX_MEMORY_PYTHON` selecting an isolated interpreter containing the pinned
 FastMCP runtime. The fixture uses real loopback MCP sessions and disposable journals,
 not the installed Memory service. Never enable the installed-service acceptance
 environment variables without explicit approval for that run.

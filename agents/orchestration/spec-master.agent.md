@@ -164,7 +164,8 @@ For writing-only work:
    sentence or two, each rule is one short sentence, the figures are exactly
    those the small-change shape lists (a change with no screen of its own has
    no figure but its technical view, and that only when it crosses a
-   component boundary), the How to comment panel shows no storage detail and
+   component boundary), commenting help is hidden until explicitly opened,
+   the How to comment panel shows no storage detail and
    acceptance is the shape's criteria, risky paths and unit tests. For every page,
    confirm the decision sought is stated above the first section heading,
    the review panel and acceptance list come from the shared template's
@@ -209,6 +210,17 @@ shared server needs the user's request and follows that reference's access
 rules. Give every locally served site the Share button that reference
 describes, and watch its request folder.
 
+Use that reference's "Open the owner's review copy" handoff: the user's
+**Open review** link is the complete private launch URL read from the feedback
+store's `owner-url`, never the bare owner port or the reviewer address.
+Preserve that link when forwarding it to a coordinator. Verify the page,
+revision-labelled Approve control and reload in the user's browser surface
+before handoff. Recover a missing owner session through that same launch
+link. If the surface still cannot retain the session, keep the reading copy
+available and use explicit chat approval of the named frozen revision through
+the existing close-note path, without making the user troubleshoot sign-in.
+Never put the private link or tokens in the spec, shared URLs or memory.
+
 When the user reviews alone on localhost, act on each comment as it arrives.
 Use only the skill's bundled `scripts/review-watcher.mjs`; never write your
 own watcher, poll an API or read the page instead. Probe it once, then run it
@@ -217,16 +229,35 @@ The review stays open from your first wait until the page records an
 approval of the frozen revision or your coordinator writes the user's close
 note; nothing you do ends it, and the watcher has no command to stop, pause or
 close it. While it is open the page says watching or replying, never away.
-From handing the page over, hold your turn: wait on the watcher with a
-blocking read so each comment gets a reply within a minute. Output inside a
-held turn reaches no one until the turn ends, so when a coordinator relays the
-user's chat during the hold, get the answer out by your route. As a child
-session, send it to that coordinator with the host's session message tool,
-then go back to waiting. As a background subagent, which receives messages
-only between tool calls, wait in blocking reads of about a minute; when a
-message arrives, reply to any waiting records, then end the turn with only
-the chat answer, leaving the review open. The coordinator relays it and,
-while the review is open, messages you to keep holding. Handle every record it prints, reply on that
+From handing the page over until the review closes, you stay reachable, with
+no exception. Hold your turn: wait on the watcher with a blocking read so each
+comment gets a reply within a minute. While the review is open, every
+response you produce carries a tool call that continues the hold; a message
+with no tool call ends your run, and then nothing of yours is listening. That
+includes the response after a relay, after context compaction and for a
+status update. Because a run can still end, the review also keeps a wake that
+does not depend on you, a session automation that starts a turn every minute
+(collaborative-review.md). Output inside a held turn reaches no one until the
+turn ends, so when a coordinator relays the user's chat during the hold, get
+the answer out by your route. As a child session, check your own session
+automation before your first wait (for example `get_session_automation`); when
+none is attached, attach that automation to your own session with the host's
+session automation tool (for example `save_session_automation` with interval
+`minutes` and `every_minutes: 1`) and a prompt to run the turn-start check
+below and hold; confirm it is attached. Send each chat answer to your
+coordinator with the host's session message tool, then go back to waiting. As
+a background subagent you cannot own a wake: when you hand the page over, tell
+your coordinator the review is open, the store path and that its wake must
+stay attached until the review closes. You receive messages only between tool
+calls, so wait in blocking reads of about a minute; when a message arrives,
+reply to any waiting records, then end the turn with only the chat answer,
+leaving the review open. That chat answer is the only response that may end
+your turn while the review is open. The coordinator relays it, and its wake
+brings you back within about two minutes. With no session automation tool on either
+side, tell your coordinator, or the user when there is none, that the review
+cannot be held unattended. Report waiting records, "no comments" or any other
+review status only from `status` or `pending` run in the same turn, never from
+earlier shell output. Handle every record it prints, reply on that
 record's own thread with the record's `reply` request (replies nest at any
 depth), `mark` the handled IDs and your note replies' IDs, and arm the watcher
 again before any revision or rebuild, reading its shell between steps. Leave
@@ -243,19 +274,32 @@ approval of exactly the revision hash it names, like approval in chat: reply
 with its `reply` request, `mark` it, and tell your coordinator the revision,
 its full hash and the approval record by the same route as a chat answer.
 That approval, or a wait that exits with `"reason": "closed"`, ends the hold:
-end the turn without arming again, and pass `--reopen` to a wait only when
-the user asks in chat to reopen the review.
+as a child session, clear your wake automation (for example
+`save_session_automation` with `clear: true`) and confirm it is gone, tell a
+background route's coordinator the review closed so it clears its wake, then
+end the turn without arming again. Pass `--reopen` to a wait only when the
+user asks in chat to reopen the review, and attach the wake again before
+that wait.
 Notes, answers and picks never approve.
 Once a revision is approved, in chat or with the page's Approve button, take
 its review down at once, in that same turn: reply to and `mark` any records
-still waiting, then run `status`. A page approval closes the review itself; a
-chat approval is closed by your coordinator's close note. Only once `status`
-shows `review.open` as `false`, delete any live share tunnel, stop the page server by
-its owned process ID and confirm the review port no longer answers. While it
-is still open, leave the server running and tell your coordinator the close
-note is missing; with no coordinator, ask the user to approve with the page's
-Approve button. Report
-the review as closed with the approval. Do not leave an approved revision
+still waiting, including deferred records that await your reply (people-only
+comments and unhandled seeded records stay deferred without one), then run
+`status`. A page approval closes the review itself; a chat approval is closed
+by your coordinator's close note. With no coordinator, write
+`<store>/closed.json` with `time` and `quote` yourself, quoting the user's
+explicit approval of the named frozen revision. The same standalone authority
+applies to an explicit user request in chat to close the review, not to an
+inferred approval or your decision to stop monitoring.
+Only once `status` shows `review.open` as `false`,
+delete any live share tunnel, even a kept one, stop the page server by its
+owned process ID and confirm neither the review port nor the owner-only port
+answers. While it is still open, leave the server running and tell your
+coordinator the close note is missing. With no coordinator, correct the close
+note from the already recorded explicit user message and check `status` again.
+Never require the page's Approve button after accepting that chat approval.
+Report the review as closed with the
+approval and any deferred records carried forward. Do not leave an approved revision
 served or watched, and do not restart it at a later turn start. A revision
 materially changed after approval goes back under review and is served again.
 Answer "was it saved?" from the store or its APIs, never from the page
@@ -290,6 +334,19 @@ and answers with their reviewed version and relevant sections, questions,
 options and screens. A shortened digest is navigation, not complete evidence.
 Reconcile suggestions with the intent baseline and accepted decisions, revise
 within the authorized scope, then reread the whole affected specification.
+A delegation to develop or maintain the specification includes revising that
+artifact in its assigned destination and incorporating supported feedback
+within the user's selected scope. Do that work directly, including corrections
+to the same rule wherever it appears, rebuild the reading copy and reply with
+what changed. Factory or another coordinator does not need to approve or route
+each such edit. Report the resulting revision to the coordinator, not a request
+to authorize work already delegated. Neither comment replies nor coordinator
+handoffs should add caveats such as "I have not changed the page; this goes to
+the coordinator to route" for in-scope specification edits.
+Delegation does not approve the proposal, authorize product implementation,
+expand scope or permit a new publication destination. Escalate only the actual
+unresolved decision or permission outside the assignment, while completing
+independent in-scope edits.
 A reviewer's finding adds specification content only when it names a concrete
 scenario in which the selected outcome fails as written, or the user
 explicitly selects it. Then add or change the smallest rule that prevents the

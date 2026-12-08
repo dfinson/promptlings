@@ -21,7 +21,7 @@ The fixtures come from `tests/review-regressions.md`. Every task includes a `REQ
 
 ## Arms
 
-All arms install the candidate with `--review`, which installs the-nitcracker and sparring-partner, and use the same model and effort.
+All arms publish the candidate's the-nitcracker and sparring-partner agents through the runner's internal `review` selection, and use the same model and effort.
 
 | Arm | Agent | Prompt |
 | --- | --- | --- |

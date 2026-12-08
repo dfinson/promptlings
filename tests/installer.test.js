@@ -4,9 +4,11 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { load } from "js-yaml";
+import { parse as parseJsonc } from "jsonc-parser";
 import { discoverAgents, packageRoot, prDescriptionRule, prRuleStart, readSideRule, skillFiles, stageRulesync, withTargets } from "../lib/content.js";
-import { laneHarnesses, publish, registerLaneTools } from "../lib/publish.js";
-import { experienceAgent, parseArgs, phases, reviewAgents } from "../lib/options.js";
+import { laneHarnesses, publish, registerLaneTools, installDashboard } from "../lib/publish.js";
+import { experienceAgent, parseArgs } from "../lib/options.js";
 import { dpkgInstalled, externalSkillSources, listedNames, mergeSkillLocks, npmMissing, pendingSkillSources, regString, skillSourceInstalled, skillsAddConcurrent, verifyExperience, windowsPackageIds } from "../lib/tools.js";
 import { pins } from "../lib/pins.js";
 import { configureMemory, deps, installMemory, memoryConfigDirectory, provisionMemoryPostgres, retargetMemoryAliases } from "../lib/memory.js";
@@ -14,9 +16,10 @@ import { adaptMemorySkill, installMemorySkillContracts } from "../lib/memory-ski
 import { capture, packageBin, quoteForCmd, runBuffered, which } from "../lib/run.js";
 import { launchAgentPlist, systemdUnit, windowsServerScript, windowsStopScript, windowsTaskName, windowsTaskScript, windowsTaskSettings } from "../lib/services.js";
 
-const cli = join(packageRoot, "bin", "promptlings.js");
+const cli = join(packageRoot, "bin", "cohortex.js");
+const reviewAgents = ["the-nitcracker", "sparring-partner"];
 const temporary = (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "promptlings-test-"));
+  const directory = mkdtempSync(join(tmpdir(), "cohortex-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 };
@@ -30,7 +33,7 @@ const environment = (t, values) => {
   });
   Object.assign(process.env, values);
 };
-const promptlings = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+const cohortex = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
 
 test("Windows task keeps Normal priority and bounded failure recovery without an execution limit", { skip: process.platform !== "win32" }, () => {
   const script = `$ErrorActionPreference = 'Stop'; $settings = ${windowsTaskSettings}; ` +
@@ -81,7 +84,7 @@ test("Windows service resolves pythonw from the installed uv environment", { ski
       "--fastmcp-version", pins.memoryProxy.split("==")[1]]));
 });
 
-const pythonw = process.env.PROMPTLINGS_TEST_PYTHONW || which("pythonw");
+const pythonw = process.env.COHORTEX_TEST_PYTHONW || which("pythonw");
 
 test("memory configuration follows explicit and XDG directories and preserves project settings", (t) => {
   const home = temporary(t);
@@ -137,19 +140,16 @@ test("memory backend choice preserves existing storage unless explicitly selecte
 test("Postgres options are explicit, scoped to memory and never use 5432 or service ports", () => {
   const all = [...discoverAgents().keys()];
   assert.equal(parseArgs([], all).memoryBackend, undefined);
-  assert.equal(parseArgs(["memory", "--memory-backend", "postgres"], all).memoryPostgresPort, 5433);
+  assert.equal(parseArgs(["--memory-backend", "postgres"], all).memoryPostgresPort, 5433);
   assert.equal(parseArgs(["--memory-backend", "sqlite"], all).memoryBackend, "sqlite");
-  assert.equal(parseArgs(["memory", "--memory-backend", "postgres", "--memory-postgres-port", "6543"], all).memoryPostgresPort, 6543);
+  assert.equal(parseArgs(["--memory-backend", "postgres", "--memory-postgres-port", "6543"], all).memoryPostgresPort, 6543);
   for (const args of [
     ["--memory-backend", "other"],
-    ["publish", "--memory-backend", "postgres"],
-    ["tools", "--memory-backend", "postgres"],
-    ["--no-memory", "--memory-backend", "postgres"],
     ["--memory-postgres-port", "6543"],
     ["--memory-backend", "sqlite", "--memory-postgres-port", "6543"],
     ...["5432", "8000", "8001", "0", "65536"].map((port) => ["--memory-backend", "postgres", "--memory-postgres-port", port]),
   ]) assert.throws(() => parseArgs(args, all), /backend|port|require/);
-  const result = promptlings("memory", "--memory-backend", "postgres", "--dry-run");
+  const result = cohortex("--memory-backend", "postgres", "--dry-run");
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Dedicated pgvector Postgres container: loopback port=5433/);
   assert.doesNotMatch(result.stdout, /postgresql\+asyncpg:|POSTGRES_PASSWORD=/);
@@ -285,7 +285,7 @@ test("memory skill adaptation reads external publisher state and preserves local
 test("Windows command helpers suppress child consoles at process creation", {
   skip: process.platform !== "win32",
 }, async () => {
-  assert.ok(pythonw, "Windows tests require pythonw on PATH or PROMPTLINGS_TEST_PYTHONW.");
+  assert.ok(pythonw, "Windows tests require pythonw on PATH or COHORTEX_TEST_PYTHONW.");
   const python = join(dirname(pythonw), "python.exe");
   const args = ["-c", "import ctypes;print(ctypes.windll.kernel32.GetConsoleWindow())"];
   assert.equal(capture(python, args, { quiet: true }), "0");
@@ -297,7 +297,7 @@ test("Windows command helpers suppress child consoles at process creation", {
 test("Windows server wrapper retries failures within its bound and never allocates a console", {
   skip: process.platform !== "win32",
 }, (t) => {
-  assert.ok(pythonw, "Windows tests require pythonw on PATH or PROMPTLINGS_TEST_PYTHONW.");
+  assert.ok(pythonw, "Windows tests require pythonw on PATH or COHORTEX_TEST_PYTHONW.");
   for (const [failures, attempts, code, missing] of [[0, 1, 0, false], [1, 2, 0, false], [9, 4, 37, false], [9, 4, 1, true]]) {
     const directory = temporary(t);
     const metadata = join(directory, "basic_memory-0.0.dist-info");
@@ -347,7 +347,7 @@ time.sleep = delay
 
 test("macOS launch agent runs the HTTP server interactively", (t) => {
   const plist = launchAgentPlist("/Users/me/memory bin/basic-memory", 8123, "/Users/me");
-  assert.match(plist, /<key>Label<\/key><string>com\.promptlings\.basic-memory<\/string>/);
+  assert.match(plist, /<key>Label<\/key><string>com\.cohortex\.basic-memory<\/string>/);
   assert.match(plist, /<key>ProcessType<\/key><string>Interactive<\/string>/);
   assert.match(plist, /<array><string>\/Users\/me\/memory bin\/basic-memory<\/string><string>mcp<\/string><string>--transport<\/string><string>streamable-http<\/string><string>--host<\/string><string>127\.0\.0\.1<\/string><string>--port<\/string><string>8123<\/string><\/array>/);
   assert.match(plist, /<key>KeepAlive<\/key><dict><key>SuccessfulExit<\/key><false\/><\/dict>/);
@@ -373,7 +373,7 @@ test("Linux user service keeps normal scheduling", (t) => {
     mkdirSync(join(directory, "memory bin"));
     writeFileSync(executable, "#!/bin/sh\nexit 0\n");
     chmodSync(executable, 0o755);
-    const path = join(directory, "promptlings-memory.service");
+    const path = join(directory, "cohortex-memory.service");
     writeFileSync(path, systemdUnit(executable, 8123));
     const result = spawnSync("systemd-analyze", ["--user", "verify", path], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -385,8 +385,8 @@ test("agents and skills are discovered from the package", () => {
   for (const name of [...reviewAgents, "memory-manager", "spec-master", "experiment-director"]) assert.ok(agents.has(name), name);
   const withMemory = skillFiles({ includeMemory: true });
   const withoutMemory = skillFiles({ includeMemory: false });
-  assert.ok(withMemory.includes("promptlings-memory-capture/SKILL.md"));
-  assert.ok(!withoutMemory.some((path) => path.startsWith("promptlings-memory-capture/")));
+  assert.ok(withMemory.includes("cohortex-memory-capture/SKILL.md"));
+  assert.ok(!withoutMemory.some((path) => path.startsWith("cohortex-memory-capture/")));
   assert.ok(withoutMemory.includes("spec-delivery/references/spec-template.md"));
   assert.ok(withoutMemory.includes("intent-alignment/SKILL.md"));
   for (const path of ["ab-testing/SKILL.md", "comparative-evaluation/SKILL.md", "reasoning-first-writing/SKILL.md",
@@ -400,39 +400,34 @@ test("frontmatter gains rulesync targets", () => {
   assert.equal(withTargets("---\r\nname: x\r\n---\r\nbody\r\n", "x"), '---\ntargets: ["*"]\nname: x\n---\nbody\n');
   assert.throws(() => withTargets("name: x", "x"), /No frontmatter/);
   assert.match(readSideRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- memory-manager-read-side-start -->/);
-  assert.match(prDescriptionRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- promptlings-pr-description-writing-start -->/);
+  assert.match(prDescriptionRule(), /^---\ntargets: \["\*"\]\nglobs: \["\*\*\/\*"\]\n---\n<!-- cohortex-pr-description-writing-start -->/);
 });
 
-test("options select agents and phases", () => {
+test("options select agents for a complete installation", () => {
   const all = [...discoverAgents().keys()];
-  assert.deepEqual(parseArgs(["--review"], all).agents, reviewAgents);
-  assert.deepEqual(phases(parseArgs([], all)), { tools: true, publish: true, memory: true });
-  assert.deepEqual(phases(parseArgs(["publish"], all)), { tools: false, publish: true, memory: false });
-  assert.deepEqual(phases(parseArgs(["--no-memory"], all)), { tools: true, publish: true, memory: false });
+  assert.deepEqual(parseArgs(["--agents", reviewAgents.join(",")], all).agents, reviewAgents);
+  assert.deepEqual(parseArgs([], all).agents, all);
+  assert.equal(parseArgs(["--agents", "sparring-partner"], all).memory, true);
   assert.equal(parseArgs(["--memory-port", "8123"], all).memoryPort, 8123);
-  assert.throws(() => parseArgs(["--review", "--all"], all), /only one/);
+  assert.throws(() => parseArgs(["--agents", "sparring-partner", "--agents", "the-nitcracker"], all), /once/);
   assert.throws(() => parseArgs(["--agents", "nope"], all), /Unknown agent/);
   assert.throws(() => parseArgs(["--memory-port", "70000"], all), /port/);
-  assert.throws(() => parseArgs(["--no-dependencies"], all), /--no-dependencies was removed/);
-  assert.throws(() => parseArgs(["memory", "--no-memory"], all), /--no-memory does not apply to the memory command/);
-  assert.throws(() => parseArgs(["publish", "--no-demo"], all), /--no-demo does not apply to the publish command/);
+  for (const arg of ["install", "publish", "memory", "tools", "--all", "--review", "--no-dependencies",
+    "--no-system-packages", "--no-skills", "--no-readside", "--no-memory", "--no-startup",
+    "--no-playwright", "--no-hyperframes", "--no-demo", "--no-dashboard", "--no-codeburn"]) {
+    assert.throws(() => parseArgs([arg], all), /Run npx cohortex to install Cohortex/);
+  }
   assert.throws(() => parseArgs(["--agents", "-x"], all), /requires a value/);
 });
 
-test("interactive presentation installs its toolkit and publish skips it", () => {
+test("interactive presentation selection installs its complete toolkit", () => {
   const all = [...discoverAgents().keys()];
   assert.ok(all.includes(experienceAgent));
-  const install = parseArgs(["--agents", experienceAgent, "--no-playwright"], all);
+  const install = parseArgs(["--agents", experienceAgent], all);
   assert.equal(install.experience, true);
   assert.equal(install.playwright, true);
-  assert.equal(install.notices.length, 1);
-  const publish = parseArgs(["publish"], all);
-  assert.equal(publish.experience, false);
-  assert.ok(!publish.agents.includes(experienceAgent));
-  assert.match(publish.notices[0], /skipped/);
-  assert.throws(() => parseArgs(["publish", "--agents", experienceAgent], all), /requires its dependencies/);
-  assert.throws(() => parseArgs(["publish", "--all"], all), /requires its dependencies/);
-  assert.equal(parseArgs(["--review"], all).experience, false);
+  assert.equal(parseArgs([], all).experience, true);
+  assert.equal(parseArgs(["--agents", reviewAgents.join(",")], all).experience, false);
 });
 
 test("experience toolkit verification checks installed versions", (t) => {
@@ -720,17 +715,17 @@ test("which honors PATHEXT on Windows", { skip: process.platform !== "win32" }, 
 });
 
 test("CLI lists agents and prints a dry-run plan", () => {
-  const list = promptlings("--list");
+  const list = cohortex("--list");
   assert.equal(list.status, 0, list.stderr);
   assert.deepEqual(list.stdout.trim().split(/\r?\n/).sort(), [...discoverAgents().keys()].sort());
-  const plan = promptlings("publish", "--review", "--dry-run");
+  const plan = cohortex("--agents", reviewAgents.join(","), "--dry-run");
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /Agents: the-nitcracker, sparring-partner\r?\n/);
   assert.match(plan.stdout, /Dry run\. Nothing was downloaded or written\./);
-  assert.doesNotMatch(plan.stdout, /Basic Memory:/);
-  const invalid = promptlings("--bogus");
+  assert.match(plan.stdout, /Basic Memory: login startup=yes/);
+  const invalid = cohortex("--bogus");
   assert.equal(invalid.status, 1);
-  assert.match(invalid.stderr, /^Installation incomplete: Unknown option: --bogus/);
+  assert.match(invalid.stderr, /^Installation incomplete: Unsupported argument: --bogus/);
 });
 
 test("pinned publishers resolve to runnable entry points", async () => {
@@ -752,14 +747,51 @@ test("lane tools register only in the harnesses Foreman starts lanes in", async 
   assert.equal(calls.length, 1);
 });
 
+test("reinstalling the dashboard removes files the package no longer ships and keeps the settings", (t) => {
+  const home = temporary(t);
+  const target = join(home, ".cohortex", "foreman-dashboard");
+  mkdirSync(join(target, "public", "vendor"), { recursive: true });
+  writeFileSync(join(target, "public", "old-app.js"), "stale");
+  writeFileSync(join(target, "public", "vendor", "extra.css"), "stale");
+  writeFileSync(join(target, "leftover.mjs.bak"), "stale");
+  mkdirSync(join(home, ".cohortex", "foreman"), { recursive: true });
+  writeFileSync(join(home, ".cohortex", "foreman", "settings.json"), "{\"pollMinutes\": 9}\n");
+  installDashboard(home);
+  const list = (root, at = "") => readdirSync(join(root, at), { withFileTypes: true })
+    .flatMap((entry) => (entry.isDirectory() ? list(root, join(at, entry.name)) : [join(at, entry.name)])).sort();
+  const shipped = join(packageRoot, "dashboard");
+  for (const folder of ["public", "providers"]) assert.deepEqual(list(join(target, folder)), list(join(shipped, folder)), folder);
+  assert.equal(existsSync(join(target, "leftover.mjs.bak")), false);
+  assert.ok(existsSync(join(target, "server.mjs")) && existsSync(join(target, "version.json")));
+  assert.equal(readFileSync(join(home, ".cohortex", "foreman", "settings.json"), "utf8"), "{\"pollMinutes\": 9}\n");
+});
+
 test("publish writes staged agents, skills and the PR rule into an isolated home", (t) => {
   const home = temporary(t);
   environment(t, { HOME: home, USERPROFILE: home, HOME_DIR: home, XDG_CONFIG_HOME: join(home, ".config"),
     APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"), COPILOT_HOME: "",
     HERMES_HOME: "", KIMI_CODE_HOME: "", DEEPAGENTS_HOME: "" });
+  const pool = join(home, ".config", "poolside", "settings.yaml");
+  mkdirSync(dirname(pool), { recursive: true });
+  writeFileSync(pool, "subagents:\n  default: personal\n  agents:\n    personal:\n      description: Keep my agent\n      prompt: Preserve my instructions.\n");
+  const references = ["memories/personal.md", "notes/first.md", "memories/personal.md"];
+  const configs = ["opencode", "mimocode"].map((tool) => join(home, ".config", tool, `${tool}.jsonc`));
+  for (const path of configs) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `{\n  // Personal instructions\n  "instructions": ${JSON.stringify(references)},\n}\n`);
+  }
   publish({ agents: [...reviewAgents, "experiment-director"], memory: false, readside: true, dashboard: false }, home);
+  const poolSettings = load(readFileSync(pool, "utf8"));
+  assert.equal(poolSettings.subagents.default, "personal");
+  assert.deepEqual(poolSettings.subagents.agents.personal, {
+    description: "Keep my agent", prompt: "Preserve my instructions.",
+  });
+  for (const path of configs) {
+    const text = readFileSync(path, "utf8");
+    assert.deepEqual(parseJsonc(text).instructions.slice(0, references.length), references);
+  }
   assert.deepEqual(readdirSync(join(home, "rulesync", "rules")).sort(),
-    ["promptlings-code-review-routing.md", "promptlings-pr-description-writing.md"]);
+    ["cohortex-code-review-routing.md", "cohortex-pr-description-writing.md"]);
   assert.ok(existsSync(join(home, ".claude", "agents", "sparring-partner.md")));
   assert.ok(existsSync(join(home, ".claude", "agents", "the-nitcracker.md")));
   assert.ok(!existsSync(join(home, ".claude", "agents", "pr-walkthrough.md")));
@@ -779,11 +811,14 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
     instructionBody(join(packageRoot, "skills", "reasoning-first-writing", "SKILL.md")));
   assert.ok(existsSync(join(home, ".claude", "skills", "comparative-evaluation", "references", "protocol-template.md")));
   assert.ok(existsSync(join(home, ".claude", "skills", "comparative-evaluation", "references", "sources.md")));
-  assert.ok(!existsSync(join(home, ".claude", "skills", "promptlings-memory-capture")));
-  const claudeRule = join(home, ".claude", "rules", "promptlings-pr-description-writing.md");
+  assert.ok(!existsSync(join(home, ".claude", "skills", "cohortex-memory-capture")));
+  const claudeRule = join(home, ".claude", "rules", "cohortex-pr-description-writing.md");
   assert.ok(readFileSync(claudeRule, "utf8").startsWith(prRuleStart), "Claude Code rule must not be path-scoped");
   assert.equal(instructionBody(claudeRule), instructionBody(join(packageRoot, "rules", "pr-description-writing.md")));
-  const copilotRule = join(home, ".copilot", "instructions", "promptlings-pr-description-writing.instructions.md");
+  const copilotRule = join(home, ".copilot", "instructions", "cohortex-pr-description-writing.instructions.md");
   assert.match(readFileSync(copilotRule, "utf8").replace(/\r\n/g, "\n"), /^---\napplyTo: '\*\*\/\*'\n---\n/);
-  assert.ok(!existsSync(join(home, ".claude", "rules", "promptlings-memory.md")));
+  assert.ok(!existsSync(join(home, ".claude", "rules", "cohortex-memory.md")));
+  writeFileSync(configs[0], '{ "instructions": invalid }');
+  assert.throws(() => publish({ agents: reviewAgents, memory: false, dashboard: false }, home),
+    /Invalid assistant configuration/);
 });

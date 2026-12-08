@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "cohortex-code-review",
+  "displayName": "Cohortex Code Review",
+  "description": "The-nitcracker, a pull request review writer, and the design-forks-and-bets skill it loads. It presents a Sparring Partner review of the same revision as one writeup: a narrative of the change, ready-to-post comments, and appendices for design forks and implicit bets. Sparring Partner is installed separately; without it, the writeup states that no review ran.",
+  "version": "0.2.0",
+  "author": {
+    "name": "dfinson",
+    "url": "https://github.com/dfinson"
+  },
+  "homepage": "https://github.com/dfinson/cohortex/tree/main/plugins/cohortex-code-review",
+  "repository": "https://github.com/dfinson/cohortex",
+  "license": "Apache-2.0",
+  "keywords": [
+    "code-review",
+    "pull-requests",
+    "agents",
+    "subagents"
+  ]
+}

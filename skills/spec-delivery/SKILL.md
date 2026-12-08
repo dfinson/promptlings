@@ -11,7 +11,10 @@ For specification-only requests, use design-writing and
 `references/spec-template.md`, then stop at a human-reviewable specification
 and any requested review cycle. Load `references/collaborative-review.md` for
 every human specification site: commenting is always on, and sharing or
-feedback incorporation follows its contract. Watch for feedback only with the
+feedback incorporation follows its contract. Its "Open the owner's review
+copy" section owns the private launch-link handoff, browser verification and
+authentication recovery. Apply it before presenting or opening the page.
+Watch for feedback only with the
 bundled `scripts/review-watcher.mjs` as that reference describes; never write
 your own watcher.
 Before reviewing a specification's content or requesting its approval, check

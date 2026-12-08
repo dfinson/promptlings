@@ -149,11 +149,11 @@ test('report refuses a verdict on confounded arms', async () => {
   assert.match(md, /No verdict is given/);
   assert.match(report.comparisons.find((c) => c.b === 'other-model').metrics[0].verdictNote, /confounded/);
 
-  const otherRun = scoresDoc(trialsFor('promptlings', { effect: 0.3 }), [arm('promptlings')], {
+  const otherRun = scoresDoc(trialsFor('cohortex', { effect: 0.3 }), [arm('cohortex')], {
     runId: 'r2',
     context: { suite: 'reviewbench', datasetPin: 'different', graders: [{ id: 'rubric', model: 'gpt-5.6-terra' }], judge: { model: 'gpt-6.1-sol' } },
   });
-  const cross = buildReport([scoresDoc(trialsFor('stock'), [arm('stock')]), otherRun], { comparisons: [['r1/stock', 'r2/promptlings']] });
+  const cross = buildReport([scoresDoc(trialsFor('stock'), [arm('stock')]), otherRun], { comparisons: [['r1/stock', 'r2/cohortex']] });
   assert.equal(cross.comparisons[0].confounded, true);
   assert.ok(cross.comparisons[0].confoundedBy.includes('run.datasetPin'));
 });

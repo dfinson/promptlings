@@ -110,7 +110,7 @@ arms:
     limits: { maxAiCredits: 5000 }
   - id: nitcracker
     ref: candidate
-    selection: --review
+    selection: review
     agent: the-nitcracker
     model: gpt-6.1-sol
     reasoningEffort: high
@@ -120,7 +120,7 @@ arms:
     limits: { maxAiCredits: 5000 }
   - id: sparring-partner
     ref: candidate
-    selection: --review
+    selection: review
     agent: sparring-partner
     model: gpt-6.1-sol
     reasoningEffort: high
@@ -130,7 +130,7 @@ arms:
     limits: { maxAiCredits: 5000 }
   - id: previous
     ref: previous
-    selection: --review
+    selection: review
     agent: the-nitcracker
     model: gpt-6.1-sol
     reasoningEffort: high
@@ -139,7 +139,7 @@ arms:
     customInstructions: false
     limits: { maxAiCredits: 5000 }
   # Spec Amendments 3 and 6: Microsoft hve-core's Code Review orchestrator as an external
-  # comparator, in two arms that differ only in the required team. No Promptlings install; the
+  # comparator, in two arms that differ only in the required team. No Cohortex install; the
   # runner fetches the pinned commit once per run, verifies it and passes --plugin-dir. The agent
   # is human-gated unless an automation host declares its hidden workflow mode, and it reviews
   # small diffs directly unless told otherwise (rb-qual-3 and rb-qual-4), so each arm's prompt is
