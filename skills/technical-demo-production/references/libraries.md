@@ -92,7 +92,7 @@ code into a film unless the entry says so.
 
 Every entry, and anything a film copies from one, must be MIT, BSD, ISC or
 Apache-2.0 through every transitive, native and bundled part. Record each in
-the production record with its upstream address, revision, path, SPDX license
+the production notes with its upstream address, revision, path, SPDX license
 and notices. GPL, LGPL, MPL, noncommercial, source-available and
 unknown-license material stays out of this reference. That excludes Remotion
 components, which need their own runtime and terms (the existing Remotion route
