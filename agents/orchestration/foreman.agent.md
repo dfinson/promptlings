@@ -383,6 +383,7 @@ Each item in the agenda's `requests` (section 8, Reading the lane tools) is the 
 - `refresh-lane`: the same for the named lane's sources.
 - `recover-lane`: section 2 recovery of that lane's session, or report why it cannot.
 - `launch-lane`: section 5 launch of the prepared lane with its recorded agent and inputs (Starting lanes).
+- `resume-lane`: bring the named lane's session in front of the user. For a Copilot app lane, open its session in the app whether or not it has ended. A terminal lane's session has ended only when its lane tools disconnected after connecting (the `resume` group's `running` false): then resume it with its same session id as section 5 describes. Otherwise, including a lane that never connected, never open a second tab with the same id: tell the user in this session which tab it is in. Never start a second session for the lane, and send nothing to it.
 - `review-new-head`: section 4, a new review worktree for the current head, the superseded pass retired, a new pass launched.
 - `recheck-environment`: section 3 readiness checks; a needed restart is still the user's decision.
 - `remove-worktree`: section 6 cleanup of that one path, after checking it is inside the review folder and unused.
@@ -395,7 +396,7 @@ Each item in the agenda's `requests` (section 8, Reading the lane tools) is the 
 - `daily-update`: draft the user's update into `dailyUpdate` (reviews since the previous update, 2 to 4 plan items, and what could not be read). Never send or post it.
 - `connect`: run the Connections steps above for this repository, with any change the quoted text asks for, then run a refresh tick.
 
-Check that the named lane, head, change request, work item or worktree still matches what you read, then act, rewrite the status file, call `report` with kind `taken` and the request's `id`, and answer in one or two sentences in this session. When the request no longer applies, say so, report it `taken`, and do nothing else. A lane with a `lead` belongs to that lead: for `recover-lane`, `launch-lane`, `review-new-head` and `remove-worktree` on it, take no action and answer with the lead's session. Dashboard requests allow exactly the writes named above and nothing wider: you still never approve, merge directly, comment beyond the threads a fix lane handled, send messages on the user's behalf, or assign Foreman to a work lane.
+Check that the named lane, head, change request, work item or worktree still matches what you read, then act, rewrite the status file, call `report` with kind `taken` and the request's `id`, and answer in one or two sentences in this session. When the request no longer applies, say so, report it `taken`, and do nothing else. A lane with a `lead` belongs to that lead: for `recover-lane`, `launch-lane`, `review-new-head`, `remove-worktree`, and `resume-lane` when its session has ended, take no action and answer with the lead's session. Dashboard requests allow exactly the writes named above and nothing wider: you still never approve, merge directly, comment beyond the threads a fix lane handled, send messages on the user's behalf, or assign Foreman to a work lane.
 
 ## Operating Principles
 
