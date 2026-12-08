@@ -2322,7 +2322,7 @@
       h("span", { class: "small text-secondary ms-auto" }, src));
     if (!d) return section("spend", "Spend", null, refresh, empty(SPEND.error || "Reading spend\u2026"));
     if (d.status === "missing") return section("spend", "Spend", null, refresh, h("p", { class: "mb-1 fw-medium" }, "CodeBurn not installed"),
-      empty("Spend reads CodeBurn's export on this PC. Run npx cohortex tools, then open Spend again. The first read can take a couple of minutes."));
+      empty("Spend reads CodeBurn's export on this PC. Run npx cohortex to install CodeBurn with Foreman, then open Spend again. The first read can take a couple of minutes."));
     const p = obj(obj(d.periods)?.[period]);
     const notes = [
       SPEND.error ? h("p", { class: "small c-red mb-2" }, SPEND.error) : null,

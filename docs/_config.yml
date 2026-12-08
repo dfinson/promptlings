@@ -1,0 +1,13 @@
+title: Cohortex
+description: Collective intelligence. Engineered execution.
+url: https://dfinson.github.io
+baseurl: /cohortex
+markdown: kramdown
+highlighter: rouge
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+exclude:
+  - contributing.md

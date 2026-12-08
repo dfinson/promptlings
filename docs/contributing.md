@@ -9,6 +9,66 @@ Resolve contradictions and state what happens when evidence or a required host
 capability is missing. Change an agent's responsibility or authority only when
 that is the intended change. All `.agent.md` files must explicitly ban em dashes.
 
+## Administrator releases
+
+Repository administrators publish npm releases. Ordinary contributions go through
+pull requests. Each release job checks the current administrator permission of
+both the original actor and the actor starting a rerun before doing release work.
+Permission lookup failures stop the job.
+
+After merging product changes into `main`, an administrator selects
+**Actions > Publish > Run workflow** on **main**, or runs:
+
+```shell
+gh workflow run publish.yml --ref main
+```
+
+The default release type is `alpha`. Choose `beta`, `patch`, `minor` or `major`
+in the workflow, or pass `-f release_type=minor`. The workflow computes and
+stamps its version in its temporary checkout. It requires a manual run from
+main and uses npm trusted publishing with provenance.
+
+The source manifest is the development baseline. The npm `latest` tag identifies
+the installed release. Version selection considers the source baseline, release
+tags and published npm versions. Prerelease increments advance the selected
+channel. Returning to an earlier channel advances the patch so precedence
+increases. Stable increments follow npm SemVer, including finalizing a
+prerelease. Every release type is published as `latest`.
+
+The workflow tests the stamped package on Windows, macOS and Linux, reserves an
+annotated version tag on the selected commit and publishes that exact package.
+Preparation and reservation both check source freshness against main. If main
+advances before reservation, start a new run from main.
+
+Release runs stay serialized through registry verification. The queue retains up
+to 100 waiting runs. An active release continues when another is dispatched.
+The workflow token writes release tags rather than commits to main.
+
+A rerun or another dispatch for the same commit and release type reuses its
+reservation. A reserved release can resume after main advances if its source
+remains on main and a newer release has not superseded it. Published archives
+must match the reserved package bytes. After a publication failure, rerun the
+workflow with its existing tag.
+
+Registry verification checks `latest`, downloads the exact package and checks
+archive integrity. It retries registry metadata up to 30 times, ten seconds
+apart. Each request has a 30-second timeout and up to three transport retries
+within 120 seconds. Rerun failed jobs after a verification failure. The downloaded
+tarball and metadata remain in the `cohortex-release-<RUN_ID>` workflow artifact
+for 14 days. The tarball also supports installation when direct npm access is
+unavailable, with dependencies resolved through the configured registry.
+
+[The release script](../.github/scripts/release.sh) owns version selection,
+reservation, publication and verification. Tag pushes alone do not publish.
+
+## Documentation
+
+The GitHub Pages site builds from the three Markdown pages in `docs/` using
+GitHub's supported Jekyll builder and the shared layout and stylesheet.
+Default-branch pushes build and deploy independently of npm releases. Deployment
+depends on a successful build, so a failed build leaves the previous site served.
+The contributor guide remains repository Markdown and is excluded from the site.
+
 ## Checks
 
 Run the mechanical checker from the repository root:

@@ -31,7 +31,7 @@ const tags = fs.readFileSync(tagsFile, "utf8").trim().split("\n").filter(Boolean
   const [name, object, peeled, subject] = line.split("|");
   const version = name.slice(1);
   assert.equal(semver.valid(version), version, `Invalid release tag: ${name}`);
-  return {version, sha: peeled || object, type: subject?.replace(/^(?:promptlings|cohortex)-release:/, "")};
+  return {version, sha: peeled || object, type: subject?.replace(/^cohortex-release:/, "")};
 });
 const versions = [baseline, ...Object.keys(registry.versions), ...tags.map(tag => tag.version)];
 for (const version of versions) assert.equal(semver.valid(version), version, `Invalid version: ${version}`);

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title %}{{ page.title | escape }} | {% endif %}{{ site.title | escape }}</title>
+  <meta name="description" content="{{ page.description | default: site.description | escape }}">
+  <link rel="stylesheet" href="{{ '/assets/docs.css' | relative_url }}">
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<div class="layout">
+  <header>
+    <a class="wordmark" href="{{ '/' | relative_url }}" aria-label="Cohortex home">
+      <img class="logo-dark" src="{{ '/assets/cohortex-logo.svg' | relative_url }}" alt="CohorteX" width="190" height="36">
+      <img class="logo-light" src="{{ '/assets/cohortex-logo-light.svg' | relative_url }}" alt="CohorteX" width="190" height="36">
+    </a>
+    <nav aria-label="Documentation">
+      <a href="{{ '/' | relative_url }}"{% if page.url == '/' %} aria-current="page"{% endif %}>Home</a>
+      <a href="{{ '/installation/' | relative_url }}"{% if page.url == '/installation/' %} aria-current="page"{% endif %}>Installation</a>
+      <a href="{{ '/agents-and-skills/' | relative_url }}"{% if page.url == '/agents-and-skills/' %} aria-current="page"{% endif %}>Agents and skills</a>
+      <a href="https://github.com/dfinson/cohortex/blob/main/docs/contributing.md">Contributor guide</a>
+    </nav>
+  </header>
+  <main id="content" tabindex="-1">
+    {{ content }}
+  </main>
+</div>
+</body>
+</html>
