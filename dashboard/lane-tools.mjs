@@ -201,6 +201,7 @@ const TOOLS = [
         branch: { type: "string", description: "Optional. The lane's branch; report it once the branch exists." },
         pr: { type: ["integer", "string"], description: "Optional. The pull request number or link, reported when it opens. The dashboard marks the lane verified once the code host shows it open, and merged once it merges." },
         parent: { type: "string", description: "Optional. The parent work item, for grouping by parent." },
+        relevantChecks: { type: "array", items: { type: "string" }, description: "Optional. Names, or name fragments, of the pull request checks that exercise your change. Once given, the stop gate waits only on matching checks; others may stay failing or running. The latest list replaces the earlier one; an empty list restores waiting on every check." },
         finding: { type: "string", description: "For a repair report: the finding ID being repaired." },
         file: { type: "string", description: "For a repair report without a finding ID: the file the finding is in, given with rule." },
         rule: { type: "string", description: "For a repair report without a finding ID: the rule or check that raised it, given with file." },

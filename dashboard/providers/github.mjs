@@ -39,19 +39,21 @@ export function summariseChecks(contexts) {
   let failed = 0;
   let pending = 0;
   const failing = [];
+  const running = [];
   for (const context of contexts) {
     if (context.__typename === "CheckRun") {
-      if (context.status !== "COMPLETED") pending += 1;
+      if (context.status !== "COMPLETED") { pending += 1; running.push(context.name); }
       else if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(context.conclusion)) passed += 1;
       else { failed += 1; failing.push({ name: context.name, url: context.detailsUrl ?? undefined }); }
     } else if (context.__typename === "StatusContext") {
-      if (["PENDING", "EXPECTED"].includes(context.state)) pending += 1;
+      if (["PENDING", "EXPECTED"].includes(context.state)) { pending += 1; running.push(context.context); }
       else if (context.state === "SUCCESS") passed += 1;
       else { failed += 1; failing.push({ name: context.context, url: context.targetUrl ?? undefined }); }
     }
   }
   const state = failed ? "failing" : pending ? "running" : passed ? "passing" : "none";
-  return { passed, failed, pending, state, failing: failing.slice(0, 12) };
+  // The stop gate matches a lane's relevant checks by name, so every failing and running name is kept, not only the first few.
+  return { passed, failed, pending, state, failing, running };
 }
 
 // One pull request in the dashboard's change request shape, with the review stage worked out the way

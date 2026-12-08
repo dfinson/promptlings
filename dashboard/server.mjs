@@ -488,7 +488,7 @@ function summarizeLane(lane) {
       if (!pr || typeof pr !== "object") return pr;
       const { reviews, ...rest } = pr;
       if (pr.checks && typeof pr.checks === "object") {
-        const { failing, passing, ...counts } = pr.checks;
+        const { failing, passing, running, ...counts } = pr.checks;
         rest.checks = counts;
       }
       return rest;
@@ -863,7 +863,7 @@ function waitFor(response, limitMs, check) {
 const notStarted = (lane) => Boolean(lane.data?.queued) && !lane.turnSeen && !lane.lastSeq && !lane.endedAt;
 
 // The stop hook's question: may this session end its turn? A running lane that claims it is done while its pull request's
-// checks are failing or still running may not. Anything that is not such a lane is allowed.
+// relevant checks (all checks when the lane named none) are failing or still running may not. Anything that is not such a lane is allowed.
 const samePath = (a, b) => typeof a === "string" && typeof b === "string" && a && b &&
   resolve(a).toLowerCase().replace(/[\\/]+$/, "") === resolve(b).toLowerCase().replace(/[\\/]+$/, "");
 function stopCheck(body) {
@@ -874,10 +874,27 @@ function stopCheck(body) {
   const pr = lanePr(lane);
   const checks = pr?.state === "open" ? pr.checks : null;
   if (!checks || !(checks.failed > 0 || checks.pending > 0)) return { block: false };
-  const failing = Array.isArray(checks.failing) && checks.failing.length ? ` Failing: ${checks.failing.map((item) => item?.name ?? item).join(", ")}.` : "";
+  const name = (item) => String(item?.name ?? item ?? "");
+  let failing = Array.isArray(checks.failing) ? checks.failing.map(name) : [];
+  let running = Array.isArray(checks.running) ? checks.running.map(name) : [];
+  let failed = checks.failed;
+  let pending = checks.pending;
+  // A lane that named the checks exercising its change waits only on those; other checks may stay red or running.
+  // Providers that report only counts (no name lists) keep blocking on every check.
+  const hasNames = Array.isArray(checks.failing) && Array.isArray(checks.running);
+  const relevant = hasNames && Array.isArray(lane.data?.relevantChecks) ? lane.data.relevantChecks.map((item) => String(item).toLowerCase()).filter(Boolean) : [];
+  if (relevant.length) {
+    const matches = (check) => relevant.some((want) => check.toLowerCase().includes(want));
+    failing = failing.filter(matches);
+    running = running.filter(matches);
+    failed = failing.length;
+    pending = running.length;
+    if (!failed && !pending) return { block: false };
+  }
+  const named = [failing.length ? ` Failing: ${failing.join(", ")}.` : "", running.length ? ` Running: ${running.join(", ")}.` : ""].join("");
   return {
     block: true, lane: lane.id,
-    reason: `Lane ${lane.id} reported completion, but pull request ${pr.url ?? ""} has ${checks.failed} failing and ${checks.pending} pending checks.${failing} ` +
+    reason: `Lane ${lane.id} reported completion, but pull request ${pr.url ?? ""} has ${failed} failing and ${pending} pending ${relevant.length ? "relevant " : ""}checks.${named} ` +
       "Do not end the turn as done: fix the failures, or call hold to wait for the checks, then report again.",
   };
 }
