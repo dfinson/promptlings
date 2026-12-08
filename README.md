@@ -293,7 +293,7 @@ Spec Master sizes the specification to the change. It explains the problem,
 intended experience and proposed behavior in product terms, settles choices the
 request does not leave open with stated defaults, and asks you only about real
 forks. A small change is the product context, the change, a few one-line rules
-and acceptance as one live journey plus unit tests. A visible change also shows
+and acceptance as criteria, risky paths and unit tests. A visible change also shows
 the screen today beside the proposed screen, including each state the change
 makes newly reachable. Trimming never removes the product context or those
 screens. File-by-file detail stays out of the page. The whole specification
@@ -327,9 +327,10 @@ acceptance checks. Combined validation can use a disposable checkout, not a
 local branch that accumulates every lane. Publication and merging respect your
 authorization, and final acceptance stays with you.
 
-Required end-to-end journeys are planned in the specification with the shared
-[acceptance-journeys](skills/acceptance-journeys/SKILL.md) skill and run at
-final integration under it.
+The specification lists risky paths under acceptance: each a predicted defect
+and the path that would expose it. Delivery and review choose end-to-end
+journeys from them and run them under the shared
+[acceptance-journeys](skills/acceptance-journeys/SKILL.md) skill.
 
 To run the whole flow, specification, review, implementation, sparring until
 green and an open pull request, start a session with the
@@ -394,16 +395,15 @@ candidate decisions. Investigation follows evidenced risk, with a final pass
 over coverage gaps and dismissed candidates. The substantive review returns in
 conversation.
 
-The map also lists the end-to-end journeys the change needs, in the
-`acceptance-journeys` record form with the tool for each (Playwright, a shell,
-HTTP requests or another available tool). Required journeys (those the
-approved specification, your request or the change's own claims make
-end-to-end acceptance) always run, with no consent question, and end as
-passed, failed, incomplete or blocked; a change is not ready until each one
-passes. Optional journeys the reviewer adds go through a gate: an explicit
-instruction wins, then a preference recorded in Basic Memory, and with no
-record it asks you once and records the answer. Only optional journeys can be
-reported as not run, and only a passed journey counts as verified.
+The map also lists the defects the reviewer suspects. After the static
+investigation, it chooses end-to-end journeys from the top suspected defects
+under the `acceptance-journeys` skill, designing their data with category
+partitions, their actions as state transitions and their actors with a role
+by action access matrix, and runs them through real entry points (Playwright,
+a shell, HTTP requests or another available tool). Each journey ends as
+passed, failed or not run, and is reported within the finding it supports. A
+journey that did not run is listed with its reason and is never reported as
+passed.
 
 When Sparring Partner is installed, a global rule makes it the default reviewer
 for every code review, including risky or consequential work and review lanes a

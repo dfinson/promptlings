@@ -235,7 +235,7 @@ grants no product or approval writes and promises no measured savings.
    journey count, sections or components, do not hand it design or
    implementation questions to decide in the specification, and do not ask
    for a list of decisions for the user. Spec Master sizes the page and its
-   acceptance journeys by the template and `acceptance-journeys`, settles
+   acceptance and risky paths by the template and `acceptance-journeys`, settles
    choices with recommended defaults and returns only real forks. Before reasoning, Spec
    Master consumes the brief and its decisive evidence, verifies consequential
    claims and reads the exact changing code without repeating broad discovery
@@ -317,10 +317,7 @@ grants no product or approval writes and promises no measured savings.
    `spec-delivery`'s `references/lane-brief-template.md`, every ready independent lane started
    concurrently, and real dependencies expressed as explicit stacks. Size
    alone, or the number of available agents, is not a reason to split. Run
-   every required journey under `acceptance-journeys`. Required journeys are
-   non-negotiable: approval of a specification that requires them, plus this
-   delivery request, is the authority to run them, and no gate, preference,
-   cost or effort skips one. Carry the scout evidence-index locator and snapshot beside
+   acceptance journeys per the `acceptance-journeys` skill. Carry the scout evidence-index locator and snapshot beside
    the exact approved-specification handoff, including any justified lane briefs.
    It supplements context, never replaces approval metadata, creates write
    authority or selects candidates as architecture. Each receiving owner applies
@@ -328,16 +325,16 @@ grants no product or approval writes and promises no measured savings.
 4. **Spar until green.** Review each lane's change, or the single change,
    with Sparring Partner, including work the user marked risky. Launch the reviewer as the `sparring-partner` agent itself, not a
    default agent told to review. Spar lanes as they become ready rather than
-   waiting for all of them. Its review map lists the end-to-end journeys,
-   runs every required one and runs the optional ones its gate allows. Repair required corrections, rerun the
+   waiting for all of them. It runs acceptance journeys per the
+   `acceptance-journeys` skill. Repair required corrections, rerun the
    affected checks and journeys, and review again. Journeys that span lanes
    run against the stack or disposable checkout `spec-delivery` names for
    combined testing. Green means all of these hold for the same revision of
    each reviewed change:
    - no unresolved substantiated required correction;
    - every acceptance criterion verified;
-   - every required journey `passed` against that revision, with its
-     evidence;
+   - every journey run per `acceptance-journeys` against that revision
+     passed, with its evidence, and none that did not run counts as passed;
    - the repository's checks pass without weakening a test, check or
      criterion.
 
@@ -346,10 +343,8 @@ grants no product or approval writes and promises no measured savings.
    in the review conversation without expanding the approved scope.
 
    When a required correction survives two repair rounds, or fixing it would change
-   the approved scope, take it to the user instead of looping. A required
-   journey that cannot run is a blocker under `acceptance-journeys`: name it
-   and the action that unblocks it, and do not open the pull request as ready
-   or report the run complete until it has passed.
+   the approved scope, take it to the user instead of looping. A journey that
+   did not run never counts as passed.
 5. **Open the pull requests.** Load `pr-description-writing` before writing
    each title or description. Write PR text from the final diff and its
    verification only, never from the specification's decisions, forks,
@@ -366,7 +361,7 @@ grants no product or approval writes and promises no measured savings.
 Report in this session. Return each pull request link and head revision, the
 approved specification revision and its served URL, each acceptance criterion
 and journey with its status and evidence, and the review rounds with their final
-disposition. A report that lists a required journey as not run is not a
-completion report: run the journey, or report the run as blocked.
+disposition. A journey that did not run is reported as not run with its
+reason and never counts as passed.
 Include the scout routing observation or skip reason, brief/index identities,
 coverage gaps and any refresh, without claiming unmeasured savings.

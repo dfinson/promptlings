@@ -111,9 +111,9 @@ at least two entries (one hamburger on mobile, never a right-hand list, none
 for a small change), full-width content, designed
 components and complete static/print content. An explicitly required offline
 copy needs a verified supported export. Build from the shared template and use
-its components: the How to comment panel and the acceptance list, with each
-journey as data carrying a readable title and numbered steps. Never hand-write
-a replacement panel, journey list or journey status, and name the review
+its components: the How to comment panel and the acceptance list, with
+acceptance criteria and risky paths as data. Never hand-write a replacement
+panel or acceptance list, and name the review
 round in words ("Review round 1"), never a slug.
 The structure
 below defines the content, not a requirement to deliver raw Markdown or to
@@ -214,12 +214,13 @@ paragraph follows the list.
 
 ## Acceptance
 
-One live journey through the real entry point for the main behavior, titled
-in words and drawn as numbered steps in the acceptance-journeys record form,
-with no status line; delivery records status in its report. Then a short
-list of the focused unit tests that prove the remaining rules, one line each,
-named by the rule it proves, including the original failure for a bug. Add a
-journey only for a rule that no unit test can observe.
+The acceptance criteria, one line each. Then a short **Risky paths** list:
+each item a predicted defect and the path, from the real entry point to an
+observable result, that would expose it. Then a short list of the focused
+unit tests that prove the remaining rules, one line each, named by the rule
+it proves, including the original failure for a bug. No status line:
+delivery and review choose and run journeys from the risky paths under
+acceptance-journeys and record results in their reports.
 
 <Nothing follows Acceptance except a requested catalogue or changelog. The
 opening already states the decision and any real fork.>
@@ -303,14 +304,12 @@ recipe.
 
 ## Acceptance
 
-Acceptance is the end-to-end journeys alone, each in the acceptance-journeys
-record form (entry point, tool, environment and cost, steps, expected result,
-failure cases and evidence), titled in words, drawn as numbered illustrated
-steps and with no status line; delivery records status in its report. Do not
-repeat the page's rules as
-acceptance cards or codes. Size the set by that skill's rule: one journey per
-changed user-facing flow, with failure and edge rules proven by focused unit
-tests unless only the live path can observe them. Keep planned checks
+Acceptance is the acceptance criteria as verifiable outcomes, followed by a
+**Risky paths** list: each item a predicted defect and the path, from the
+real entry point to an observable result, that would expose it. Show no
+status line; delivery and review choose and run journeys from the risky
+paths under acceptance-journeys and record results in their reports. Do not
+repeat the page's rules as acceptance cards or codes. Keep planned checks
 distinct from results, and do not let acceptance silently require a new
 coordination, metrics or evidence framework outside the selected change.
 

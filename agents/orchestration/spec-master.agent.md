@@ -165,9 +165,9 @@ For writing-only work:
    those the small-change shape lists (a change with no screen of its own has
    no figure but its technical view, and that only when it crosses a
    component boundary), the How to comment panel shows no storage detail and
-   there is one journey unless the shape's exception applies. For every page,
+   acceptance is the shape's criteria, risky paths and unit tests. For every page,
    confirm the decision sought is stated above the first section heading,
-   the review panel and journeys come from the shared template's
+   the review panel and acceptance list come from the shared template's
    components rather than hand-written replacements, no slug, status or
    revision line, hash, path, inline code or command line appears in
    readable text (a public contract the reader approves sits in a code
@@ -183,13 +183,11 @@ For writing-only work:
    reader how to read a figure. Cut or fix a page that fails
    before presenting it.
    When acceptance requires end-to-end behavior, load `acceptance-journeys`
-   and size and write the journeys by it: they are the acceptance section
-   alone, each titled in words and drawn as numbered illustrated steps, and a
-   small change gets one live journey for its main behavior, with its other
-   rules proven by focused unit tests. Write each journey in its record form: entry point, tool,
-   environment and cost, steps, expected result and failure cases. Show no
-   status line, because the specification plans journeys and delivery or
-   review runs them and records their status in its report.
+   and write a Risky paths list under acceptance: each item a predicted
+   defect and the path, from entry point to observable result, that would
+   expose it. Do not write journey steps or a status line; delivery and
+   review choose and run journeys from this list and record results in
+   their reports.
 
 Use bounded, deterministic interactions only when one-line rules cannot carry
 a consequential choice or assumption. Keep acceptance criteria fixed, expose differing
