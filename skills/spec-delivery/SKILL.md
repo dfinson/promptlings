@@ -219,13 +219,10 @@ If rebasing changes a lane's starting revision, record the new product base
 while preserving the original test-first evidence and approval references.
 Do not reconstruct history as a substitute for that evidence.
 
-At final integration execute every automated criterion, including the actual
-required E2E journey. Repeat after repairs. Run, evidence, status and
-teardown of each journey follow acceptance-journeys. Required journeys are
-non-negotiable: an approved required journey plus delivery authorization is
-the authority to run it, nothing skips it, and delivery is not complete until
-it has passed on the final revision. One that cannot run is a named blocker,
-never an unverified line in a completion report. Load intent-alignment to compare the
+At final integration execute every automated criterion. Run acceptance
+journeys per the acceptance-journeys skill, choosing them from the
+specification's risky paths, and repeat after repairs. A journey that did
+not run never counts as passed. Load intent-alignment to compare the
 integrated behavior and evidence with the approved baseline and intended
 outcome, including proportional scope and the selected mechanism. Keep unresolved intent and unverified behavior explicit without
 inventing additional acceptance criteria. Use sparring-partner for integrated

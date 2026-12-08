@@ -1,0 +1,8 @@
+# Sources
+
+The journey design rules apply standard black-box test techniques. Each technique answers a class of defect that journeys missed in a census of NexusWealth reviews (narrow data or fixtures, combined conditions, one action only, one actor only).
+
+- Ostrand, T. J. and Balcer, M. J. (1988). The category-partition method for specifying and generating functional tests. Communications of the ACM 31(6). Basis for listing parameters and environment conditions and splitting them into partitions. <https://dl.acm.org/doi/10.1145/62959.62964>
+- ISTQB Certified Tester Foundation Level v4.0, section 4.2 Black-Box Test Techniques: equivalence partitioning, two-value boundary value analysis, decision table testing and state transition testing. <https://astqb.org/4-2-black-box-test-techniques/>
+- NIST, Interactions involved in software failures (the interaction rule). Most failures were triggered by one factor or by the interaction of two, with progressively fewer needing three or more (for example, 97% of the medical device failures studied involved at most two). This is why pairwise, not exhaustive, combination is the bar. <https://csrc.nist.gov/Projects/automated-combinatorial-testing-for-software/combinatorial-methods-in-testing/interactions-involved-in-software-failures>
+- OWASP Web Security Testing Guide, Testing for Bypassing Authorization Schema: horizontal (same role, another user's data) and vertical (lower role) checks behind the access matrix. <https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/05-Authorization_Testing/02-Testing_for_Bypassing_Authorization_Schema>
