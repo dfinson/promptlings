@@ -300,7 +300,7 @@ function lanePr(record) {
   return verifiedPr(record.data, [...(view.merged ?? []), ...(view.linked ?? []), ...(view.changeRequests ?? [])], record.startedAt);
 }
 
-// What a held lane returns on: its checks, conflicts, review threads, the base moving ahead, a new head or a merge.
+// What a held lane returns on: its checks, conflicts, review threads, falling behind the base (when the provider reports it), a new head or a merge.
 const prSignature = (pr) => pr ? JSON.stringify([pr.state, pr.checks?.state ?? null, pr.conflicts ?? null, pr.threads?.unresolved ?? null, pr.threads?.waitingOnAuthor ?? null, pr.mergeState ?? null, pr.sha ?? null]) : null;
 const prChange = (pr) => ({ state: pr.state, checks: pr.checks ?? null, conflicts: pr.conflicts ?? null, threads: pr.threads ?? null, mergeState: pr.mergeState ?? null, sha: pr.sha ?? null, url: pr.url ?? null });
 

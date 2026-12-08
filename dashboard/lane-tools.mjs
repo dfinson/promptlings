@@ -236,7 +236,7 @@ const TOOLS = [
   {
     name: "hold",
     description: "Hold instead of ending your turn while you need the person or your pull request is in flight. Returns only on your decision, a message the person typed to your lane on the dashboard, "
-      + "or a change to your pull request: its checks, conflicts, review threads, the base moving ahead, a new head commit or its merge. A decision has no timeout and no default. "
+      + "or a change to your pull request: its checks, conflicts, review threads, falling behind its base where the provider reports that, a new head commit or its merge. A decision has no timeout and no default. "
       + "The call stays open with a progress notice every 25 seconds. It returns decision, message (with note) or change (state, checks, conflicts, threads, mergeState, sha, url), and signature when your pull request is known; "
       + "pass that signature back as since on your next hold so a change is measured from what you last saw. Answer a message in your reply in this session, act on a change, then hold again. "
       + "If the harness sends no progress token it returns waitAgain after one bounded wait, so hold again.",

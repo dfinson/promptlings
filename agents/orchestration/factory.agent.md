@@ -155,7 +155,9 @@ conversation stays where the user can also answer. The report kinds are
 - **Holding.** Then call `hold`. It is one blocking call that sends a
   progress notice every 25 seconds and returns only on the user's decision, a
   message from the user, or a real change in the lane's state: checks,
-  conflicts, review threads or the base branch moving. A decision wait has no
+  conflicts, review threads or the pull request falling behind its base where
+  the provider reports that. Pass the `signature` it returns back as `since`
+  on the next hold, and on `waitAgain` hold again. A decision wait has no
   timeout and no default. A decision reaches you only through `hold`, so hold
   after every step that needs one, including after you resume or message a
   background subagent. Before each new hold, answer any message from the user

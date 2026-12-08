@@ -234,3 +234,5 @@ tested when applicable, criterion statuses and exits, approval-to-final
 specification changes, deviations and unresolved human acceptance. Read the
 complete saved specification and fix contradictions in that artifact itself.
 Stop before any unauthorized PR merge.
+
+Em dashes are banned from all output.
