@@ -36,8 +36,8 @@ Return the Job UID, terminal condition and reason, relevant attempt evidence and
 
 ## When done, delete the Job and its Pods
 
-Collect available results and logs, then delete the run's Job immediately, including on failure, cancellation or timeout. Use `DeleteOptions` with `preconditions.uid` matching the recorded Job UID and `propagationPolicy` set to `Background` or `Foreground`, so a replacement is protected and owned Pods are removed.
+Apply the `remote-container-jobs` teardown: collect available results and logs, then delete the run's Job. Use `DeleteOptions` with `preconditions.uid` matching the recorded Job UID and `propagationPolicy` set to `Background` or `Foreground`, so a replacement is protected and owned Pods are removed.
 
-Record Pod UIDs and nodes before deletion. Verify the Job and owned Pods are gone. On a lost-node or forced-removal path, API absence does not prove containers stopped: require runtime termination or node fencing before removing dependencies. Report unresolved shutdown rather than claiming success. Remove run-owned temporary resources, preserving shared resources and required outputs. See [Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/).
+Record Pod UIDs and nodes before deletion. Verify the Job and owned Pods are gone. On a lost-node or forced-removal path, API absence does not prove containers stopped: require runtime termination or node fencing before removing dependencies. Report unresolved shutdown rather than claiming success. See [Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/).
 
 [Job controller, retries and terminal conditions](https://kubernetes.io/docs/concepts/workloads/controllers/job/) | [kubectl cp requirements](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_cp/)

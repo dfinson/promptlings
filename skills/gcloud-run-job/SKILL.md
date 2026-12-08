@@ -40,13 +40,13 @@ On success or failure, retrieve declared files and available diagnostics from th
 
 ## When done, tear it down
 
-When done, or on failure, cancellation or timeout, cancel every active execution correlated to this run. Do not delete a shared Job to stop work.
+Apply the `remote-container-jobs` teardown: cancel every active execution correlated to this run. Do not delete a shared Job to stop work.
 
 ```text
 gcloud run jobs executions cancel EXECUTION --project PROJECT --region REGION --async
 gcloud run jobs executions describe EXECUTION --project PROJECT --region REGION
 ```
 
-Verify terminal executions and no active owned tasks. Collect results, remove run-owned temporary resources and verify removal. Preserve shared resources and required outputs. Execution history need not be deleted. Missing files do not justify keeping tasks running. Report anything retained and its next removal action.
+Verify terminal executions and no active owned tasks. Execution history need not be deleted.
 
 [Execute flags](https://docs.cloud.google.com/sdk/gcloud/reference/run/jobs/execute) | [Cancel execution](https://docs.cloud.google.com/sdk/gcloud/reference/run/jobs/executions/cancel) | [Execution details](https://docs.cloud.google.com/run/docs/managing/job-executions) | [Task attempt results](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs.executions.tasks) | [Job logs](https://docs.cloud.google.com/sdk/gcloud/reference/run/jobs/logs/read) | [Google's general Cloud Run skill](https://github.com/GoogleCloudPlatform/cloud-run-mcp/blob/main/skills/cloud-run/SKILL.md)

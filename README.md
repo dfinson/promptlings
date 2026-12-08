@@ -23,18 +23,7 @@ Run the same command to update or repair your installation. [The installation gu
 
 ## Choose an agent
 
-- **[Sparring Partner](agents/reasoning/sparring-partner.agent.md)** reviews changes and investigates technical problems.
-- **[the-nitcracker](agents/code-review/the-nitcracker.agent.md)** turns a review into an explanation and ready-to-post comments.
-- **[Memory Manager](agents/context/memory-manager.agent.md)** preserves context and retrieves earlier decisions.
-- **[Spec Master](agents/orchestration/spec-master.agent.md)** develops specifications with contextual review.
-- **[Factory](agents/orchestration/factory.agent.md)** delivers approved changes through implementation, review and pull requests.
-- **[Foreman](agents/orchestration/foreman.agent.md)** coordinates your engineering day across independent sessions.
-- **[Experiment Director](agents/orchestration/experiment-director.agent.md)** compares prompts, skills, agents and workflows.
-- **[Technical Demo](agents/media/technical-demo.agent.md)** produces evidence-led technical films.
-- **[Interactive Presentation](agents/media/interactive-presentation.agent.md)** builds guided live experiences and presenter scripts.
-- **[Artifact Inspector](agents/maintenance/artifact-inspector.agent.md)** inspects contributed instructions for maintainers.
-
-Select an agent in your assistant and give it a task:
+[Agents and skills](https://dfinson.github.io/cohortex/agents-and-skills/) lists every agent by role and every skill by task. Select an agent in your assistant and give it a task:
 
 ```text
 Sparring Partner: Review this branch against origin/main.
@@ -42,7 +31,7 @@ Spec Master: Develop a specification for this change before implementation.
 Memory Manager: Save the decisions and unfinished work from this session.
 ```
 
-Agents load [skills](skills/) for focused methods such as investigation, acceptance journeys, technical illustration and remote execution. [Browse agents and skills by task.](https://dfinson.github.io/cohortex/agents-and-skills/)
+Agents load skills for focused methods such as investigation, acceptance journeys, technical illustration and remote execution.
 
 ## Contribute
 

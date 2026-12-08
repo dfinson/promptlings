@@ -64,24 +64,17 @@ People read many specifications a day. A spec exists to give a human the
 context to judge a proposal quickly. Judge every heading, paragraph, figure
 and component by whether it shortens that path.
 
-- State each fact once, where the reader needs it. Link to it instead of
-  restating it in an overview, a closing summary, a caption and a card.
-  Repetition is a defect, not reinforcement. Leanness removes duplicates,
-  bookkeeping and padding. It never removes a required constraint, real fork,
-  feared failure case or acceptance condition.
-- Keep only what
-  the approver needs to judge the change, plus every decision they must make.
-  A template slot, review finding or process note earns no place by itself.
-  Show before telling where a figure carries the point faster than a
-  sentence, in the form `technical-illustration` chooses. A small change
-  carries no component beyond, for a visible change, the screen today beside
-  the proposed screen and, when it crosses a component boundary, one
-  technical view, and a list of one-line rules is its right form. In a full
-  specification, when a sentence or short list cannot carry shaped content
-  (cases, options, flags, steps, states, variants, sorted items), use the
-  component that carries it, as described under
-  [Use the medium](#use-the-medium). Prose says what to notice and why it
-  matters.
+- State each fact once, where the reader needs it, and link to it instead of
+  restating it in an overview, summary, caption or card. Leanness removes
+  duplicates, bookkeeping and padding, never a required constraint, real
+  fork, feared failure case or acceptance condition.
+- Keep only what the approver needs to judge the change, plus every
+  decision they must make; a template slot, review finding or process note
+  earns no place by itself. Show before telling where a figure carries the
+  point faster, in the form `technical-illustration` chooses. A small change
+  uses only the components its template shape lists; in a full
+  specification, shaped content gets the component that carries it, under
+  [Use the medium](#use-the-medium).
 - Show a table of contents only when it has at least two entries: then it
   is one simple, high-level list of the sections on the left, never nested,
   becoming ordinary links above the reading area on narrow screens. Otherwise, and
@@ -107,43 +100,20 @@ and component by whether it shortens that path.
   header line, metadata block, badge row or color legend. The review record
   and the approval request carry them.
 
-Every specification opens top down in plain sentences. Under the title
-comes the product context spec-delivery's
-[template](../../spec-delivery/references/spec-template.md) requires: two to
-four plain sentences on the product, its users, what the change means for
-them and the business reason, before any cause, code or mechanism. Then come
-the problem, the proposal and the decision sought, each said once above the
-first section heading, and in a
-full specification a compact in-scope and out-of-scope pair. Sentences name
-who acts and use everyday words. A small change, as spec-delivery's
-[template](../../spec-delivery/references/spec-template.md#small-change-shape)
-defines it, follows the product context with the change, then its one-line
-rules and acceptance. In either shape, a change to visible behavior shows the
-screen as it is today beside the proposed screen, including each state the
-change makes newly reachable, and that comparison survives every trim along
-with the product context. Avoid oversized hero banners, decorative card grids
-and marketing copy.
-
-The opening carries the decision and any real fork with its recommended
-answer, so the page ends at acceptance and discussion with no closing line
-or synthesis. A requested catalogue or changelog sits between acceptance and
-the discussion.
-
-Lead with the selected outcome and actual decision sought. Omit redundant
-"not implemented or approved" disclaimers and internal investigation labels.
-Engineering
-synthesis comes before presentation: when the request asks for the complete
-opportunity catalogue, preserve it as reference without making it the
-implementation contract. Otherwise unselected opportunities belong in the
-conversation, not the specification.
-The main path explains the smallest sufficient mechanism, preserved behavior
-and acceptance. Layout, figures and interactions do not justify larger scope.
-Build substantial proposals
-around visual explanations of the problem, mechanism, important states and
-consequential choices. Invoke `technical-illustration` for these figures.
-A proposed interface needs representative screens before implementation.
-A change that alters how parts fit together is drawn in
-`technical-illustration`'s technical views, not narrated in paragraphs.
+Content, opening and order come from spec-delivery's
+[template](../../spec-delivery/references/spec-template.md): the product
+context under the title, the opening above the first section heading, the
+[small-change](../../spec-delivery/references/spec-template.md#small-change-shape)
+or [full](../../spec-delivery/references/spec-template.md#full-shape) shape,
+the screens today beside the proposed screens, the opportunity catalogue
+rule and an ending at acceptance and discussion. This reference governs how
+that content is presented. Avoid oversized hero banners, decorative card
+grids, marketing copy, redundant "not implemented or approved" disclaimers
+and internal investigation labels. Layout, figures and interactions never
+justify larger scope. Build substantial proposals around visual explanations
+of the problem, mechanism, important states and consequential choices,
+invoking `technical-illustration` for them, and give a proposed interface
+representative screens before implementation.
 
 Name every requirement, decision, question, option, scenario, step, tab,
 card and section in words that say what it is, such as "Keep edited files"
@@ -169,16 +139,11 @@ scales. Use several readable views, or one diagram revealed step by step,
 instead of a crowded master diagram.
 
 Restructure text walls rather than wrapping them in cards, shrinking fonts,
-turning paragraphs into images or hiding the contract behind toggles.
-Consequential constraints, rules, real forks and acceptance
-remain visible. Secondary citations and supporting detail can be separate.
-No word limit or image quota replaces the reader's task.
-
-A visual should remove interpretation work by exposing a consequential
-relationship. Do not attach one to every catalogue entry by formula or
-repeat the complete explanation in both the figure and surrounding prose.
-Keep optional experiments and policy alternatives clearly outside the
-selected commitment until chosen.
+turning paragraphs into images or hiding the contract behind toggles. No word
+limit or image quota replaces the reader's task. A visual earns its place by
+exposing a consequential relationship, never by formula per catalogue entry
+or by repeating the surrounding prose. Keep optional experiments and policy
+alternatives outside the selected commitment until chosen.
 
 For changes to an existing UI or workflow, follow the shared
 [comparison guidance](../../technical-illustration/references/comparisons.md):
@@ -217,9 +182,8 @@ without checking them against the theme.
 ### Use the medium
 
 Components serve a full specification whose content has a shape that
-one-line rules cannot carry. A small change uses none beyond the screens and
-the one technical view the lean reading path allows, and no
-section, case or component is added because the site offers it. For each
+one-line rules cannot carry. No section, case or component is added because
+the site offers it. For each
 section that needs one, choose the interaction that lets the reader get the
 point in seconds, then write only the prose it cannot carry.
 Choose components by the shape of the content, not by formula:
@@ -369,8 +333,7 @@ maintained exporter, new app or repository-owned scripts.
 - Use descriptive, visually distinct headings and predictable grouping.
   [NN/g's heading-led scanning research](https://www.nngroup.com/articles/layer-cake-pattern-scanning/)
   supports a readable hierarchy, not a particular decorative theme.
-- Provide stable in-page links. The left-hand contents list, when present,
-  becomes ordinary links above the reading area on narrow screens, never a menu.
+- Provide stable in-page links.
 - Design the comment space into the page grid from the first layout, not
   after the content is built. Reserve a narrow comment rail on the right of
   the bounded prose column, present even when a page has
@@ -453,18 +416,13 @@ Do not rig a demonstration to guarantee the author's preferred conclusion.
 
 Show a journey through the screen journey component, not tabs styled as one.
 Provide named states, a clear reset and links to the relevant contract.
-Keep the one-sentence statement of each requirement and acceptance item
-visible outside interactive panels. A printable account must preserve all
-branches. State model simplifications
-where they affect the conclusion. Illustrative counters are not measured
-time, cost or performance.
+State model simplifications where they affect the conclusion. Illustrative
+counters are not measured time, cost or performance.
 
-Apart from that one autoplaying figure, timed playback is finite and
-reader-started, with automatic
-state highlighting, pause and reset. Switching scenarios stops the prior run.
-A static diagram is not timed playback. Verify the chosen component's
-completion and reduced-motion reading rather than silently replacing a
-requested player.
+Apart from the one autoplaying figure, timed playback is finite and
+reader-started, with state highlighting, pause and reset, and switching
+scenarios stops the prior run. Verify the chosen component's completion and
+reduced-motion reading rather than silently replacing a requested player.
 
 Scenario controls neither record human approval nor launch work. Every
 specification site is commentable through
@@ -484,35 +442,16 @@ desktop and narrow widths, including 320px, and inspect print output.
 For an example, exercise every named branch and reset against its written
 rule. Preserve usable static content when optional interaction is unavailable.
 
-Check the page as a reader would. A table of contents appears only with at
-least two entries, on the left, high-level and not nested, becoming ordinary
-links on narrow screens, with no right-hand or "On this page" list
-anywhere, and a small change has none. Content uses a centered fluid canvas,
-capped at 90rem, with readable prose rather than unbounded lines.
-No fact, requirement or rationale is stated twice, and no
-hash appears in visible text. Each figure reads from its title, labels and
-line words alone, with no legend and no step control named by position; a
-moving figure moves only where motion carries order, cause or change over
-time, pauses, replays, holds its final frame and starts paused under reduced
-motion. Every specification opens top down in plain sentences: the product
-context (product, users, what the change means for them, business reason),
-then the problem, the proposal and the decision, without restatement. A
-small change follows the product context with the change, then one-line
-rules and acceptance, with no other component than the screens today and
-proposed for a visible change and one technical view when it crosses a
-component boundary. A visible change in
-either shape shows each changed screen today beside its proposed version,
-including newly reachable states. No paragraph
-enumerates more cases, options, steps, states or variants than one sentence
-holds. Every product frame
-matches a real capture apart from the proposed
-change. Each rendered diagram is legible with sufficient contrast in both
-appearances. Every component works by keyboard and prints expanded. No
-title, chip, badge, id, anchor or URL fragment on the built page carries a
-coded label such as R1 or A10.
-Commenting works on the served build, including component captions and
-states. Every comment control and marker sits in the reserved rail, aligned
-to its block, and none overlaps or crowds text at desktop or narrow widths.
+Check the built page as a reader would, against every rule above and the
+template's [Approval checks](../../spec-delivery/references/spec-template.md#approval-checks):
+the table of contents and canvas, no repeated fact and no visible hash,
+self-explaining figures and their motion, the opening and shape, no
+paragraph that should be a component, product frames against real captures,
+diagram contrast in both appearances, keyboard operation and expanded print
+of every component, and no coded label in any title, chip, badge, id, anchor
+or URL fragment. Commenting works on the served build, including component
+captions and states, with every control and marker in the reserved rail,
+aligned to its block and never overlapping text at any width.
 
 Recheck hidden panels, theme-swapped figures and print content after any
 library or theme change. A build, a library name or a previous successful

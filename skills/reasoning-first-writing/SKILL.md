@@ -76,5 +76,3 @@ Return the complete requested artifact in the caller's format. Add editing comme
 - For PR review comments and the findings that carry them, invoke `review-comment-writing`. It loads this foundation and adds anchoring rules.
 - A mixed deliverable can use both specialists for separate outputs. They are not a mandatory three-stage pipeline.
 - `no-ai-slop` remains an optional editor. Load it only when requested or useful for the editing task. Its draft requirement, change report, and blanket contrast removal must not override this skill's fidelity rules or the caller's output contract.
-
-Read [research and influences](references/sources.md) when reviewing the basis or limits of these rules.

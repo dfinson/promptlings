@@ -20,7 +20,6 @@ Choose an agent for its role. Ask your current agent to load a skill when you ne
 <li><a href="https://github.com/dfinson/cohortex/blob/main/agents/orchestration/experiment-director.agent.md">Experiment Director</a><p>Compare prompts, skills, agents and workflows through controlled experiments.</p></li>
 <li><a href="https://github.com/dfinson/cohortex/blob/main/agents/media/technical-demo.agent.md">Technical Demo</a><p>Produce technical films from a readable creative treatment through reviewed delivery.</p></li>
 <li><a href="https://github.com/dfinson/cohortex/blob/main/agents/media/interactive-presentation.agent.md">Interactive Presentation</a><p>Build a guided interactive experience and presenter script for live delivery.</p></li>
-<li><a href="https://github.com/dfinson/cohortex/blob/main/agents/maintenance/artifact-inspector.agent.md">Artifact Inspector</a><p>Inspect contributed agent and skill instructions as a maintainer or CI helper.</p></li>
 </ul>
 
 ## Find a skill by task

@@ -58,7 +58,7 @@ For all three paths, verify each declared output independently of provider statu
 
 ## When done, tear it down
 
-When done, or on failure, cancellation or timeout, stop active compute for the recorded run. Collect results and remove run-owned temporary resources. Missing output is not a reason to keep compute running.
+Apply the `remote-container-jobs` teardown to the recorded run. On AWS:
 
 **Batch:** Terminate the recorded job, including queued work. Verify terminal state for its children and attempts too.
 
@@ -83,6 +83,6 @@ aws lambda get-durable-execution --profile PROFILE --region REGION --durable-exe
 
 Durable `STOPPED` does not interrupt an already-running step. Verify that invocation finished before removing its dependencies. Otherwise report unresolved shutdown and retain those dependencies. See [stopping semantics](https://docs.aws.amazon.com/durable-execution/getting-started/manage-executions/).
 
-Verify temporary resources are removed, preserving shared resources and required outputs. Provider-retained execution history is not active compute. Report anything retained and its next removal action.
+Provider-retained execution history is not active compute.
 
 [Batch states](https://docs.aws.amazon.com/batch/latest/userguide/job_states.html) | [DescribeJobs](https://docs.aws.amazon.com/cli/latest/reference/batch/describe-jobs.html) | [TerminateJob](https://docs.aws.amazon.com/cli/latest/reference/batch/terminate-job.html) | [RunTask](https://docs.aws.amazon.com/cli/latest/reference/ecs/run-task.html) | [StopTask](https://docs.aws.amazon.com/cli/latest/reference/ecs/stop-task.html) | [ECS waiter](https://docs.aws.amazon.com/cli/latest/reference/ecs/wait/tasks-stopped.html) | [Lambda invocation](https://docs.aws.amazon.com/lambda/latest/dg/invocation-sync.html) | [Durable execution names](https://docs.aws.amazon.com/lambda/latest/dg/durable-execution-idempotency.html) | [Stop durable execution](https://docs.aws.amazon.com/cli/latest/reference/lambda/stop-durable-execution.html)

@@ -10,8 +10,7 @@ description: Design, qualify, run, and interpret controlled comparisons of promp
 Answer a stated comparison question using the smallest experiment that can
 distinguish the alternatives. This method supplies experimental discipline,
 not a universal runner. Reuse an existing compatible executor and its receipts.
-Use [the protocol template](references/protocol-template.md) to bind a study
-and [the research notes](references/sources.md) when selecting mechanisms.
+Use [the protocol template](references/protocol-template.md) to bind a study.
 
 Read the assignment, prior decisions, source and existing evidence. Establish
 what actions are authorized. Protocol design does not authorize trials,
