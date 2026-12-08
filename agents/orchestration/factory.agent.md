@@ -191,7 +191,10 @@ conversation stays where the user can also answer. The report kinds are
   the user or Foreman. At an approval gate you may repeat these short waits,
   including when one returns `waitAgain`. While you hold a pull request, wait
   only as stage 5 describes. A cancelled wait means the user typed into
-  this session; their message takes over as usual. Apply a returned decision
+  this session; their message takes over as usual. A wait that returns a
+  `message` carries text the user typed on your lane's page of the dashboard:
+  treat it exactly as if the user had typed it in this session, answer it here
+  (the page shows this session's answer), then wait again. Apply a returned decision
   only when its `revision` and `attempt` match the work it binds; otherwise do
   not apply it, and report a fresh decision for the current revision. After
   applying one, call `report` with kind `applied` and the decision's `id`.

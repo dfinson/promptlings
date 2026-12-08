@@ -19,6 +19,7 @@
     "skills/",
     "rules/",
     "dashboard/",
+    "!dashboard/web",
     "npm-shrinkwrap.json",
     "!**/__pycache__",
     "!**/*.pyc"

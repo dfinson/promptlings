@@ -7,7 +7,7 @@ import test from "node:test";
 import { load } from "js-yaml";
 import { parse as parseJsonc } from "jsonc-parser";
 import { discoverAgents, packageRoot, prDescriptionRule, prRuleStart, readSideRule, skillFiles, stageRulesync, withTargets } from "../lib/content.js";
-import { laneHarnesses, publish, registerLaneTools } from "../lib/publish.js";
+import { laneHarnesses, publish, registerLaneTools, installDashboard } from "../lib/publish.js";
 import { experienceAgent, parseArgs } from "../lib/options.js";
 import { dpkgInstalled, externalSkillSources, listedNames, mergeSkillLocks, npmMissing, pendingSkillSources, regString, skillSourceInstalled, skillsAddConcurrent, verifyExperience, windowsPackageIds } from "../lib/tools.js";
 import { pins } from "../lib/pins.js";
@@ -745,6 +745,25 @@ test("lane tools register only in the harnesses Foreman starts lanes in", async 
   assert.deepEqual(calls[0].filter((_, index) => calls[0][index - 1] === "-a"), ["github-copilot-cli", "claude-code"]);
   await registerLaneTools((args) => calls.push(args), "lane-tools.mjs", async () => ["vscode", "hermes"]);
   assert.equal(calls.length, 1);
+});
+
+test("reinstalling the dashboard removes files the package no longer ships and keeps the settings", (t) => {
+  const home = temporary(t);
+  const target = join(home, ".cohortex", "foreman-dashboard");
+  mkdirSync(join(target, "public", "vendor"), { recursive: true });
+  writeFileSync(join(target, "public", "old-app.js"), "stale");
+  writeFileSync(join(target, "public", "vendor", "extra.css"), "stale");
+  writeFileSync(join(target, "leftover.mjs.bak"), "stale");
+  mkdirSync(join(home, ".cohortex", "foreman"), { recursive: true });
+  writeFileSync(join(home, ".cohortex", "foreman", "settings.json"), "{\"pollMinutes\": 9}\n");
+  installDashboard(home);
+  const list = (root, at = "") => readdirSync(join(root, at), { withFileTypes: true })
+    .flatMap((entry) => (entry.isDirectory() ? list(root, join(at, entry.name)) : [join(at, entry.name)])).sort();
+  const shipped = join(packageRoot, "dashboard");
+  for (const folder of ["public", "providers"]) assert.deepEqual(list(join(target, folder)), list(join(shipped, folder)), folder);
+  assert.equal(existsSync(join(target, "leftover.mjs.bak")), false);
+  assert.ok(existsSync(join(target, "server.mjs")) && existsSync(join(target, "version.json")));
+  assert.equal(readFileSync(join(home, ".cohortex", "foreman", "settings.json"), "utf8"), "{\"pollMinutes\": 9}\n");
 });
 
 test("publish writes staged agents, skills and the PR rule into an isolated home", (t) => {

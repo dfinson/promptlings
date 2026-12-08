@@ -1,91 +1,17 @@
 <!doctype html>
-<html lang="en" data-bs-theme="dark">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#151f2c">
-<title>Cohortex</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script src="/theme.js"></script>
-<link rel="stylesheet" href="/vendor/tabler/tabler.min.css">
-<link rel="stylesheet" href="/app.css">
-<script src="/vendor/tabler/tabler.min.js" defer></script>
-<script src="/app.js" defer></script>
-</head>
-<body>
-<div class="page">
-  <aside id="side" class="navbar navbar-vertical navbar-expand-lg d-print-none">
-    <div class="container-fluid">
-      <button class="navbar-toggler menu-toggle" id="menu-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#side-menu" aria-controls="side-menu" aria-expanded="false" aria-label="Menu">
-        <span class="navbar-toggler-icon"></span><span id="menu-count" class="badge bg-red text-red-fg" hidden></span>
-      </button>
-      <a href="#" id="home" class="navbar-brand">
-        <img src="/favicon.svg" alt="" width="22" height="22"><span>Cohortex</span>
-      </a>
-      <div id="conn-mobile" class="d-lg-none small"></div>
-      <div class="collapse navbar-collapse" id="side-menu">
-        <div id="scope-box" class="side-scope" hidden>
-          <label class="side-label" for="scope">Repository</label>
-          <select id="scope" class="form-select form-select-sm" data-key="scope"></select>
-        </div>
-        <nav id="nav" class="side-nav" aria-label="Pages"></nav>
-        <div id="side-foot" class="side-foot small"></div>
-      </div>
-    </div>
-  </aside>
-  <div class="page-wrapper">
-    <div class="page-header">
-      <div class="container-fluid">
-        <div class="row g-3 align-items-end">
-          <div class="col">
-            <div id="pretitle" class="page-pretitle"></div>
-            <h1 id="headline" class="page-title">Cohortex</h1>
-          </div>
-          <div class="col-12 col-md-auto ms-md-auto d-flex flex-wrap align-items-center gap-3">
-            <div id="freshness" class="small text-secondary text-md-end"></div>
-            <button type="button" class="btn d-print-none" id="refresh-all" data-key="req:refresh" hidden>Refresh</button>
-            <button type="button" class="btn d-print-none" id="theme" data-key="theme"></button>
-          </div>
-        </div>
-        <div id="refresh-status" class="small text-danger text-md-end mt-1" role="status"></div>
-      </div>
-    </div>
-    <div class="page-body">
-      <div class="container-fluid">
-        <div id="banners"></div>
-        <div id="sources" class="card mb-3" role="region" aria-label="Sources" hidden></div>
-        <main id="main" class="row row-cards" aria-labelledby="headline" tabindex="-1"></main>
-      </div>
-    </div>
-  </div>
-</div>
-<div id="live" class="visually-hidden" aria-live="polite"></div>
-<div id="detail" class="offcanvas offcanvas-end d-print-none" tabindex="-1" aria-labelledby="dtitle">
-  <div class="offcanvas-header align-items-start">
-    <div class="me-3">
-      <div id="detail-kind" class="page-pretitle"></div>
-      <h2 id="dtitle" class="offcanvas-title h2" tabindex="-1"></h2>
-      <div id="detail-state" class="mt-1"></div>
-    </div>
-    <button type="button" class="btn-close" id="detail-close" data-key="detail:close" aria-label="Close"></button>
-  </div>
-  <div id="detail-body" class="offcanvas-body"></div>
-</div>
-<div id="confirm" class="modal d-print-none" tabindex="-1" aria-labelledby="confirm-title" aria-describedby="confirm-body" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h2 id="confirm-title" class="modal-title h3">Confirm</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
-      </div>
-      <div id="confirm-body" class="modal-body"></div>
-      <div class="modal-footer">
-        <button type="button" class="btn" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-primary" id="confirm-go">Send</button>
-      </div>
-    </div>
-  </div>
-</div>
-<div id="toasts" class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none"></div>
-</body>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0f1217" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Cohortex</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="module" crossorigin src="/assets/app-BSVt9wrm.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BUmukc1E.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>

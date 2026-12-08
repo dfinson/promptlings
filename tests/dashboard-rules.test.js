@@ -2,12 +2,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { detectHarness, launchCommand, classify, laneStage, mergedPr, verifiedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
+import { detectHarness, launchCommand, classify, laneStage, laneCounts, mergedPr, verifiedPr, itemMove, reviewRequest, dailyUpdate, NOT_REPORTING_AFTER, STALLED_AFTER, WAIT_LIMIT_MS } from "../dashboard/store.mjs";
 import { copilotFacts, issueToWorkItem, tailLines } from "../dashboard/collector.mjs";
 
 const MIN = 60 * 1000;
@@ -439,6 +440,56 @@ test("the daily update fills the saved template, or the default one, and says No
 const freePort = () => new Promise((done) => { const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address(); probe.close(() => done(port)); }); });
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+test("the sidebar counts each lane once by the state it is in, and names only the states that have lanes", () => {
+  const lanes = [
+    { attention: { category: "moving" } },
+    { attention: { category: "recovering", word: "Recovering" } },
+    { attention: { category: "recovering", stalled: true } },
+    { attention: { category: "judgment", inbox: true } },
+    { attention: { category: "dependency" } },
+    { attention: { category: "done" } },
+    { attention: { category: "done" } },
+  ];
+  const counts = laneCounts(lanes);
+  assert.deepEqual([counts.total, counts["need you"], counts.working, counts.stalled, counts.queued, counts.done], [7, 1, 2, 1, 1, 2]);
+  assert.equal(counts.text, "7 lanes: 1 need you, 2 working, 1 stalled, 1 queued, 2 done");
+  assert.equal(laneCounts([{ attention: { category: "moving" } }, { attention: { category: "moving" } }, { attention: { category: "done" } }]).text, "3 lanes: 2 working, 1 done");
+  assert.equal(laneCounts([]).text, "0 lanes");
+});
+
+test("Foreman's last check-in survives a dashboard restart, so a Foreman that called a minute ago still reads as online", { timeout: 30000 }, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "foreman-seen-"));
+  const script = fileURLToPath(new URL("../dashboard/server.mjs", import.meta.url));
+  const children = [];
+  t.after(async () => { for (const child of children) child.kill(); await sleep(500); rmSync(home, { recursive: true, force: true }); });
+  const start = async () => {
+    const port = await freePort();
+    const child = spawn(process.execPath, [script, "--port", String(port)], { env: { ...process.env, USERPROFILE: home, HOME: home }, stdio: "ignore" });
+    children.push(child);
+    let info;
+    for (let i = 0; i < 100 && !info; i++) {
+      await sleep(100);
+      try { const read = JSON.parse(readFileSync(join(home, ".cohortex", "foreman", "dashboard.json"), "utf8")); if (read.page.includes(`:${port}/`)) info = read; } catch {}
+    }
+    assert.ok(info, "the dashboard wrote its info file");
+    const base = `http://127.0.0.1:${port}`;
+    const key = new URL(info.page).hash.slice(5);
+    return { child, base, info, footer: () => fetch(`${base}/api/state`, { headers: { "x-foreman-key": key } }).then((r) => r.json()).then((body) => body.footer) };
+  };
+  const first = await start();
+  assert.equal((await first.footer()).foreman.online, false, "no Foreman call yet");
+  assert.equal((await fetch(`${first.base}/lane/state?lane=foreman`, { headers: { "x-foreman-lane-key": first.info.laneKey } })).status, 200);
+  const checked = (await first.footer()).foreman.lastChecked;
+  assert.ok(checked);
+  first.child.kill();
+  await once(first.child, "exit");
+  const second = await start();
+  const footer = await second.footer();
+  assert.equal(footer.foreman.online, true, "the restarted dashboard remembers the check-in");
+  assert.equal(footer.foreman.lastChecked, checked);
+  assert.equal(footer.counts.text, "0 lanes");
+});
+
 test("a wait with nothing to hand over returns empty before its limit so the lane waits again, and the repeat receives the decision", { timeout: 30000 }, async (t) => {
   assert.ok(WAIT_LIMIT_MS < 60 * 1000, "the wait limit stays below the harness MCP call timeout");
   const home = mkdtempSync(join(tmpdir(), "foreman-wait-"));
@@ -484,8 +535,23 @@ async function startDashboard(t) {
   const page = () => fetch(`${base}/api/state`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
   const agenda = () => fetch(`${base}/lane/state?lane=foreman`, { headers: { "x-foreman-lane-key": info.laneKey } }).then((r) => r.json()).then((body) => body.agenda);
   const spend = () => fetch(`${base}/api/spend-context`, { headers: { "x-foreman-key": key } }).then((r) => r.json());
-  return { lane, page, agenda, spend, home };
+  const api = (path, body) => fetch(`${base}/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-foreman-key": key }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.json().catch(() => null)]);
+  return { lane, page, agenda, spend, api, home };
 }
+
+test("an Inbox item from a lane's own files can be deferred by its key and brought back, though the store holds no such lane", { timeout: 30000 }, async (t) => {
+  const { page, api } = await startDashboard(t);
+  const need = "files/repo|decision|ghost|Pick a schema";
+  const [status, body] = await api("defer", { need, minutes: 60 });
+  assert.equal(status, 200);
+  const until = Date.parse(body.deferredUntil);
+  assert.ok(until > Date.now() + 59 * 60000 && until <= Date.now() + 60 * 60000, `deferred for an hour: ${body.deferredUntil}`);
+  assert.equal((await page()).deferredNeeds[need], body.deferredUntil);
+  assert.equal((await api("defer", { need, minutes: 0 }))[0], 200);
+  assert.equal((await page()).deferredNeeds[need], undefined, "Bring back now removes the deferral");
+  assert.equal((await api("defer", { lane: "ghost", minutes: 60 }))[0], 404, "a lane deferral still needs a lane the store holds");
+  assert.equal((await api("defer", { need, minutes: 5000 }))[0], 400);
+});
 
 // The lane tools as a harness runs them: one MCP server over stdio, answering one JSON-RPC line at a time.
 function laneTools(t, home, env = {}) {

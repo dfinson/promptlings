@@ -173,9 +173,29 @@ export function classify(lane, now = Date.now()) {
   if (!lane.waiting && Number.isFinite(disconnected) && !(at(lane.connectedAt) > disconnected) && !(lastEvent > disconnected)) {
     return { category: "recovering", word: "Stalled", inbox: false, stalled: true, disconnected: true, cause: `its lane tools disconnected (${lane.stopReason || "terminal closed"})` };
   }
-  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) return { category: "recovering", word: "Stalled", inbox: false, stalled: true };
+  if (!lane.waiting && Number.isFinite(lastEvent) && now - lastEvent >= STALLED_AFTER) {
+    return { category: "recovering", word: "Stalled", inbox: false, stalled: true, quietSince: new Date(lastEvent).toISOString(), cause: `no report for ${Math.round((now - lastEvent) / 60000)} minutes` };
+  }
   if (lane.recovery && lane.recovery.attempts > 0) return { category: "recovering", word: "Recovering", inbox: false, recovery: lane.recovery };
   return { category: "moving", word: "Moving", inbox: false };
+}
+
+// The board's attention, folded into the few states the sidebar footer names, in this order.
+const COUNT_STATES = ["need you", "working", "stalled", "queued", "done"];
+export function laneCounts(lanes) {
+  const counts = Object.fromEntries(COUNT_STATES.map((state) => [state, 0]));
+  for (const lane of lanes) {
+    const attention = lane.attention ?? {};
+    const state = attention.inbox ? "need you"
+      : attention.category === "done" ? "done"
+        : attention.category === "dependency" ? "queued"
+          : attention.stalled ? "stalled"
+            : "working";
+    counts[state] += 1;
+  }
+  const parts = COUNT_STATES.filter((state) => counts[state]).map((state) => `${counts[state]} ${state}`);
+  const text = `${lanes.length} ${lanes.length === 1 ? "lane" : "lanes"}${parts.length ? `: ${parts.join(", ")}` : ""}`;
+  return { total: lanes.length, ...counts, text };
 }
 
 // ---------- tracker ----------
@@ -655,6 +675,19 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
     const until = (meta("deferred") ?? {})[laneId];
     return until && Date.parse(until) > clock() ? until : null;
   };
+  // Items only Foreman's status file knows about have no lane in the store, so they are deferred by the page's item key.
+  const deferNeed = (key, until) => {
+    const all = meta("deferred-needs") ?? {};
+    const now = clock();
+    for (const [k, value] of Object.entries(all)) if (Date.parse(value) <= now) delete all[k];
+    if (until) all[key] = until; else delete all[key];
+    meta("deferred-needs", all);
+    return until ?? null;
+  };
+  const deferredNeeds = () => {
+    const now = clock();
+    return Object.fromEntries(Object.entries(meta("deferred-needs") ?? {}).filter(([, until]) => Date.parse(until) > now));
+  };
 
   const recordMove = tx(({ item, lane = null, from = null, to, by = "Foreman" }) => {
     const at = iso();
@@ -704,7 +737,7 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
 
   return {
     db, registerLane, report, decide, take, received, setWaiting, connection, observe, markMerged, markVerified, vanish, restarted, recordMove,
-    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil,
+    lanes, lane, events, phases, decisions, decision, moves, since, lastFeedId, meta, delivery, spendContext, defer, deferredUntil, deferNeed, deferredNeeds,
     feed: (type, laneId, body) => feed(type, laneId, body),
     close: () => db.close(),
   };

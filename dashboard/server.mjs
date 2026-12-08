@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCollector } from "./collector.mjs";
 import { foremanBase } from "./paths.mjs";
-import { openStore, classify, itemMove, laneStage, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER } from "./store.mjs";
+import { openStore, classify, itemMove, laneStage, laneCounts, reviewRequest, dailyUpdate, mergedPr, verifiedPr, prOf, loopbackAddress, DEFAULT_UPDATE, WAIT_LIMIT_MS, NOT_REPORTING_AFTER, RECOVERY_LIMIT } from "./store.mjs";
 import { createSpend } from "./cost.mjs";
 
 const SERVICE = "cohortex-foreman-dashboard";
@@ -247,7 +247,16 @@ function scan() {
 // The lane tools beat every 30 seconds; a lane whose tools fall silent for 90 seconds counts as stopped.
 const BEAT_LOST_MS = 90 * 1000;
 const beats = new Map();
-let foremanSeenAt = 0;
+// Foreman's last check-in is kept with the dashboard's state, so a restarted dashboard still knows it.
+let foremanSeenAt = Number(Date.parse(store.meta("foreman-seen-at") ?? "")) || 0;
+let foremanSavedAt = 0;
+function foremanSeen(now = Date.now()) {
+  foremanSeenAt = now;
+  // Writes at most every five seconds; a burst of calls needs only one.
+  if (now - foremanSavedAt < 5000) return;
+  foremanSavedAt = now;
+  try { store.meta("foreman-seen-at", new Date(now).toISOString()); } catch {}
+}
 let foremanWaits = 0;
 let lastObserved = 0;
 
@@ -390,10 +399,12 @@ function updateOf(lanes, now = new Date()) {
   return { template, defaultTemplate: DEFAULT_UPDATE, saved: template !== DEFAULT_UPDATE, values, text: dailyUpdate(template, values) };
 }
 
+// The three needs, plus stalled lanes: a stalled lane has stopped working and only you can restart it.
 function inboxOf(lanes) {
-  return lanes.filter((lane) => lane.attention.inbox).map((lane) => ({
+  return lanes.filter((lane) => lane.attention.inbox || (lane.attention.stalled && !lane.endedAt)).map((lane) => ({
     lane: lane.id, title: lane.title, repo: lane.repo, harness: lane.harness, sessionId: lane.sessionId, tab: lane.tab, worktree: lane.worktree,
-    category: lane.attention.category, word: lane.attention.word, at: lane.openRequest?.at ?? lane.lastEventAt ?? lane.startedAt,
+    category: lane.attention.inbox ? lane.attention.category : "stalled", word: lane.attention.word, at: lane.openRequest?.at ?? lane.attention.quietSince ?? lane.lastEventAt ?? lane.startedAt,
+    stalled: Boolean(lane.attention.stalled),
     request: lane.openRequest, recovery: lane.attention.recovery ?? null, escalated: Boolean(lane.attention.escalated),
     notReporting: Boolean(lane.attention.notReporting), cause: lane.attention.cause ?? null, where: lane.attention.where ?? null,
     stoppedWithoutReason: Boolean(lane.attention.stoppedWithoutReason), lastMessage: lane.attention.lastMessage ?? null,
@@ -424,6 +435,7 @@ function footerOf(lanes) {
   for (const lane of lanes) if (lane.connected && !lane.endedAt) hosts[lane.harness ?? "unknown"] = (hosts[lane.harness ?? "unknown"] ?? 0) + 1;
   return {
     hosts,
+    counts: laneCounts(lanes),
     foreman: { online: foremanOnline(), lastChecked: foremanSeenAt ? new Date(foremanSeenAt).toISOString() : null, ...(store.meta("foreman") ?? {}) },
     // Filled by the spend and phone lanes; absent until then.
     cost: null,
@@ -439,8 +451,15 @@ function agendaOf(lanes = lanesView()) {
   const resume = lanes.filter((lane) => lane.decisions.some((decision) => decision.delivery.word === "Not delivered yet") && (!lane.connected || lane.decisions.some((decision) => decision.delivery.running)))
     .map((lane) => ({ lane: lane.id, title: lane.title, harness: lane.harness, sessionId: lane.sessionId, worktree: lane.worktree, reason: lane.stopReason, running: lane.connected }));
   const attention = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "recovering").map((lane) => ({ lane: lane.id, title: lane.title, word: lane.attention.word }));
-  const agenda = { requests, moves: pendingMoves(lanes), startable, resume, attention };
-  const signature = JSON.stringify([requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);
+  // Messages for Foreman, and lane messages Foreman relays because the lane is not waiting to collect them itself.
+  const waitingLanes = new Set(lanes.filter((lane) => lane.waiting).map((lane) => lane.id));
+  const chat = pendingChat().filter((item) => !item.lane || !waitingLanes.has(item.lane))
+    .map(({ id, at, text, lane, repo }) => {
+      const view = lane ? lanes.find((entry) => entry.id === lane) : null;
+      return { id, at, text, ...(lane ? { lane, title: view?.title ?? null, sessionId: view?.sessionId ?? null, harness: view?.harness ?? null } : {}), ...(repo ? { repo } : {}) };
+    });
+  const agenda = { chat, requests, moves: pendingMoves(lanes), startable, resume, attention };
+  const signature = JSON.stringify([chat.map((item) => item.id), requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);
   return { ...agenda, signature };
 }
 
@@ -511,10 +530,9 @@ function laneDetail(key, id) {
 // ---------- requests to Foreman ----------
 
 // The page's buttons queue requests here, and Foreman's wait on the lane tools returns them. Nothing is sent into a session.
-const MAX_BODY = 4096;
+const MAX_BODY = 64 * 1024;
 // A lane's decision request carries its question, reasoning, alternatives and links.
 const MAX_LANE_BODY = 64 * 1024;
-const MAX_TEXT = 1000;
 const MAX_TARGETS = 5;
 const REPEAT_MS = 15000;
 const REFRESH_MS = 20000;
@@ -607,7 +625,8 @@ function validateRequest(body) {
   const spec = REQUESTS[body.request];
   if (!spec || !Object.hasOwn(REQUESTS, body.request)) return `Unknown request ${JSON.stringify(body.request)}.`;
   // A lane request for a lane in Foreman's store needs no status file; such a lane may have no repository.
-  const stored = spec.lane && typeof body.lane === "string" && LANE_ID.test(body.lane) ? store.lane(body.lane) : null;
+  // A reply to Foreman about one lane, sent from that lane's Inbox row, is accepted on the same terms.
+  const stored = (spec.lane || body.request === "ask") && typeof body.lane === "string" && LANE_ID.test(body.lane) ? store.lane(body.lane) : null;
   if (stored && (body.repo === undefined || body.repo === null || body.repo === "")) body.repo = stored.repo ?? "";
   else if (typeof body.repo !== "string" || !KEY.test(body.repo)) return "The repository key is not valid.";
   // Connect is how a repository gets its first connections, so it may arrive before any status file exists.
@@ -631,10 +650,8 @@ function validateRequest(body) {
   }
   if (body.request === "ask") {
     if (typeof body.text !== "string" || !body.text.trim()) return "Ask Foreman needs some words.";
-    if (body.text.length > MAX_TEXT) return "Ask Foreman takes at most 1,000 characters.";
   } else if (body.request === "connect" && body.text !== undefined) {
     if (typeof body.text !== "string") return "The note must be text.";
-    if (body.text.length > MAX_TEXT) return "The note takes at most 1,000 characters.";
   } else if (body.text !== undefined) {
     return `${body.request} takes no text.`;
   }
@@ -766,6 +783,53 @@ function queueRequest(body) {
   return { status: 200, body: { sent: true, queued: true, id: item.id, at: item.at, foreman: foremanOnline(now) } };
 }
 
+// ---------- chat ----------
+
+// The conversation on the page: the person's messages to Foreman or to one lane's session, and Foreman's replies.
+// A lane's own answers are read from its session history, so they are not kept here.
+const MAX_CHAT = 200;
+const MAX_CHAT_TEXT = 4000;
+const chatLog = () => store.meta("chat") ?? [];
+function chatAppend(entry) {
+  const item = { id: randomBytes(8).toString("hex"), at: new Date().toISOString(), ...entry };
+  store.meta("chat", [...chatLog().slice(-(MAX_CHAT - 1)), item]);
+  // meta writes do not wake waiters on their own; the feed entry does, and tells open pages.
+  store.feed("chat", item.lane ?? null, { id: item.id, from: item.from });
+  return item;
+}
+function chatDelivered(ids, by) {
+  const wanted = new Set(ids.map(String));
+  if (!wanted.size) return 0;
+  let count = 0;
+  const at = new Date().toISOString();
+  store.meta("chat", chatLog().map((item) => {
+    if (!wanted.has(item.id) || item.from !== "user" || item.deliveredAt) return item;
+    count += 1;
+    return { ...item, deliveredAt: at, deliveredBy: by };
+  }));
+  if (count) store.feed("chat", null, { delivered: [...wanted] });
+  return count;
+}
+const pendingChat = () => chatLog().filter((item) => item.from === "user" && !item.deliveredAt);
+// A message waiting for this lane's own wait to collect it.
+const laneMessage = (lane) => pendingChat().find((item) => item.lane === lane);
+
+function postChat(body) {
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  if (!text) return { status: 400, body: { ok: false, error: "Write a message first." } };
+  if (text.length > MAX_CHAT_TEXT) return { status: 400, body: { ok: false, error: `A message takes at most ${MAX_CHAT_TEXT.toLocaleString("en-US")} characters.` } };
+  let lane = null;
+  if (body.lane != null) {
+    if (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane)) return { status: 404, body: { ok: false, error: "No such lane." } };
+    lane = body.lane;
+  }
+  const repo = typeof body.repo === "string" && KEY.test(body.repo) ? body.repo : null;
+  const item = chatAppend({ from: "user", text, ...(lane ? { lane } : {}), ...(repo ? { repo } : {}) });
+  broadcast("state");
+  const record = lane ? store.lane(lane) : null;
+  return { status: 200, body: { ok: true, id: item.id, at: item.at, foreman: foremanOnline(), laneWaiting: record ? Boolean(record.waiting) : null } };
+}
+
 // ---------- the lane tools' routes ----------
 
 // One lane's view for the lane tools' read: its attention, its open request and its decisions.
@@ -806,7 +870,7 @@ async function laneRoute(path, request, response, target) {
   const pathName = path.slice("/lane/".length);
   if (request.method === "GET" && pathName === "state") {
     const id = target.searchParams.get("lane") || "";
-    if (id === "foreman") { const lanes = lanesView(); send(response, 200, { agenda: agendaOf(lanes), footer: footerOf(lanes) }); return; }
+    if (id === "foreman") { foremanSeen(); const lanes = lanesView(); send(response, 200, { agenda: agendaOf(lanes), footer: footerOf(lanes) }); return; }
     const state = LANE_ID.test(id) ? laneState(id) : null;
     if (state) send(response, 200, state); else send(response, 404, { error: `Foreman has no record of a lane named ${id}. Use the lane identity from your kickoff.` });
     return;
@@ -816,7 +880,7 @@ async function laneRoute(path, request, response, target) {
   if (error) { send(response, 400, { ok: false, error }); return; }
   const lane = typeof body.lane === "string" ? body.lane : "";
   const now = Date.now();
-  if (lane === "foreman") foremanSeenAt = now;
+  if (lane === "foreman") foremanSeen(now);
   // A beat for a queued lane that has not reported yet comes from another session's tools, not the lane, so it neither connects nor keeps it alive.
   else if (LANE_ID.test(lane) && store.lane(lane) && !(pathName === "beat" && notStarted(store.lane(lane)))) beats.set(lane, now);
   if (lane === "foreman") { await foremanRoute(pathName, body, request, response); return; }
@@ -846,11 +910,22 @@ async function laneRoute(path, request, response, target) {
   }
   if (pathName === "wait") {
     store.setWaiting(lane, true);
-    const decision = await waitFor(response, waitLimit(body.timeoutMs), () => store.take(lane) ?? undefined);
+    // A chat message for this lane is looked at first and only marked delivered once it is actually sent back.
+    const answer = await waitFor(response, waitLimit(body.timeoutMs), () => {
+      const message = laneMessage(lane);
+      if (message) return { message };
+      return store.take(lane) ?? undefined;
+    });
     // A wait the harness cancels means the person typed into the session, which takes over as it does today.
-    if (decision === undefined) { store.setWaiting(lane, false, "session taken over"); return; }
+    if (answer === undefined) { store.setWaiting(lane, false, "session taken over"); return; }
     store.setWaiting(lane, false);
-    send(response, 200, decision ? { decision } : { decision: null, waitAgain: true });
+    if (answer?.message) {
+      chatDelivered([answer.message.id], "lane");
+      const { id, at, text } = answer.message;
+      send(response, 200, { message: { id, at, text, from: "the person on the dashboard" }, decision: null, note: "Answer this message in your reply, then call wait again if you were waiting." });
+      return;
+    }
+    send(response, 200, answer ? { decision: answer } : { decision: null, waitAgain: true });
     return;
   }
   send(response, 404, { error: "Not found." });
@@ -890,8 +965,22 @@ async function foremanRoute(pathName, body, request, response) {
     if (body.kind === "taken") {
       const taken = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
       store.meta("requests", (store.meta("requests") ?? []).filter((item) => !taken.has(item.id)));
+      // The same ids mark chat messages Foreman relayed to a lane's session.
+      chatDelivered([...taken], "foreman");
       store.feed("request", null, { taken: [...taken] });
       send(response, 200, { ok: true });
+      return;
+    }
+    if (body.kind === "reply") {
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) { send(response, 422, { ok: false, error: "A reply needs its text." }); return; }
+      if (text.length > MAX_CHAT_TEXT) { send(response, 422, { ok: false, error: `A reply takes at most ${MAX_CHAT_TEXT.toLocaleString("en-US")} characters.` }); return; }
+      const lane = typeof body.forLane === "string" && LANE_ID.test(body.forLane) && store.lane(body.forLane) ? body.forLane : null;
+      const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+      chatDelivered(ids, "foreman");
+      const item = chatAppend({ from: "foreman", text, ...(lane ? { lane } : {}), ...(ids.length ? { answers: ids } : {}) });
+      broadcast("state");
+      send(response, 200, { ok: true, id: item.id });
       return;
     }
     if (body.kind === "hello") {
@@ -899,7 +988,7 @@ async function foremanRoute(pathName, body, request, response) {
       send(response, 200, { ok: true });
       return;
     }
-    send(response, 422, { ok: false, error: "Foreman reports one of: register, move, taken, hello." });
+    send(response, 422, { ok: false, error: "Foreman reports one of: register, move, taken, reply, hello." });
     return;
   }
   if (pathName === "beat") { send(response, 200, { ok: true }); return; }
@@ -911,7 +1000,7 @@ async function foremanRoute(pathName, body, request, response) {
       const agenda = await waitFor(response, waitLimit(body.timeoutMs), () => { const value = agendaOf(); return value.signature !== since ? value : undefined; });
       // A wait whose caller left is not a sign of life: Foreman stopped or was interrupted.
       if (agenda !== undefined) {
-        foremanSeenAt = Date.now();
+        foremanSeen();
         send(response, 200, agenda ?? { ...agendaOf(), unchanged: true });
       }
     } finally {
@@ -923,13 +1012,20 @@ async function foremanRoute(pathName, body, request, response) {
   send(response, 404, { error: "Not found." });
 }
 
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
-const assets = {
-  "/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/theme.js": "theme.js", "/favicon.svg": "favicon.svg",
-  "/vendor/tabler/tabler.min.css": "vendor/tabler/tabler.min.css",
-  "/vendor/tabler/tabler.min.js": "vendor/tabler/tabler.min.js",
-  "/vendor/tabler/LICENSE": "vendor/tabler/LICENSE",
+const types = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+  ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8",
 };
+// The page is a prebuilt single-page app: index.html, the favicon and the hashed files Vite writes to assets/.
+const ASSET_PATH = /^\/assets\/[A-Za-z0-9_.-]+$/;
+function staticFile(path) {
+  if (path === "/" || path === "/index.html") return "index.html";
+  if (path === "/favicon.svg") return "favicon.svg";
+  if (ASSET_PATH.test(path) && !path.includes("..")) return path.slice(1);
+  return null;
+}
+// Any other page address without a file extension is one of the app's own views, so it gets the app.
+const appRoute = (path) => !path.startsWith("/api/") && !path.startsWith("/lane/") && path !== "/events" && path !== "/health" && !/\.[A-Za-z0-9]+$/.test(path);
 
 function headers(type) {
   return {
@@ -937,13 +1033,14 @@ function headers(type) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*",
+    // Panels lock page scrolling with a generated style element, so inline styles are allowed while scripts stay same-origin only.
+    "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*",
   };
 }
 
 function send(response, status, body, type = "application/json; charset=utf-8") {
   response.writeHead(status, headers(type));
-  response.end(typeof body === "string" ? body : JSON.stringify(body));
+  response.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
 // Whether each review site a live lane reports is answering. Only loopback http addresses are probed, each at most
@@ -985,7 +1082,9 @@ async function sitesHealth() {
 // The page's state: the status files and what the collector read, the lanes with their attention, the Inbox and the sidebar footer.
 function pageState() {
   const lanes = lanesView();
-  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), feedId: store.lastFeedId() };
+  // Requests Foreman has not taken yet, so an Inbox row can say its reply is waiting.
+  const requests = (store.meta("requests") ?? []).map(({ id, at, request, repo, lane, displayPrompt }) => ({ id, at, request, repo, lane: lane ?? null, displayPrompt }));
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, chat: chatLog(), deferredNeeds: store.deferredNeeds(), recoveryLimit: RECOVERY_LIMIT, feedId: store.lastFeedId() };
 }
 
 // Phone access setup: started, extended and stopped, and phones paired and unpaired, from this PC page
@@ -1025,23 +1124,27 @@ async function pageRoute(path, request, response, target) {
     const { body, error } = await readJson(request);
     if (error) { send(response, 400, { ok: false, error }); return; }
     if (path === "/api/decide") {
-      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, escalation: body.escalation, answer: body.answer, note: typeof body.note === "string" ? body.note.slice(0, MAX_TEXT) : null, source: "pc" });
+      const result = store.decide({ lane: body.lane, kind: body.kind, revision: body.revision, attempt: body.attempt, escalation: body.escalation, answer: body.answer, note: typeof body.note === "string" ? body.note : null, source: "pc" });
       const lane = result.decision ? store.lane(result.decision.lane) : null;
       send(response, result.ok ? 200 : result.error === "stale" ? 409 : result.error === "unknown-lane" ? 404 : 403, result.decision ? { ...result, delivery: store.delivery(result.decision, lane) } : result);
       return;
     }
     if (path === "/api/defer") {
       const minutes = Number(body.minutes);
-      if (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane)) { send(response, 404, { ok: false, error: "No such lane." }); return; }
+      // A status-file item has no lane in the store, so the page defers it by its item key instead.
+      const need = typeof body.need === "string" && body.need.length > 0 && body.need.length <= 600 ? body.need : null;
+      if (!need && (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane))) { send(response, 404, { ok: false, error: "No such lane." }); return; }
       if (!(minutes >= 0 && minutes <= 24 * 60)) { send(response, 400, { ok: false, error: "Defer takes 0 to 1,440 minutes." }); return; }
-      const until = store.defer(body.lane, minutes ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null);
+      const at = minutes ? new Date(Date.now() + minutes * 60 * 1000).toISOString() : null;
+      const until = need ? store.deferNeed(need, at) : store.defer(body.lane, at);
+      if (need) broadcast("state");
       send(response, 200, { ok: true, deferredUntil: until });
       return;
     }
     if (path === "/api/update-template") {
       // Saving null or an empty template returns to the default.
       if (body.template !== null && typeof body.template !== "string") { send(response, 400, { ok: false, error: "The template must be text." }); return; }
-      if (typeof body.template === "string" && body.template.length > MAX_TEXT * 4) { send(response, 400, { ok: false, error: "The template takes at most 4,000 characters." }); return; }
+      if (typeof body.template === "string" && body.template.length > 4000) { send(response, 400, { ok: false, error: "The template takes at most 4,000 characters." }); return; }
       store.meta("update-template", body.template && body.template.trim() ? body.template : null);
       broadcast("state");
       send(response, 200, { ok: true, update: updateOf(lanesView()) });
@@ -1049,6 +1152,11 @@ async function pageRoute(path, request, response, target) {
     }
     if (path === "/api/request") {
       const result = queueRequest(body);
+      send(response, result.status, result.body);
+      return;
+    }
+    if (path === "/api/chat") {
+      const result = postChat(body);
       send(response, result.status, result.body);
       return;
     }
@@ -1167,17 +1275,20 @@ const server = createServer((request, response) => {
     laneRoute(path, request, response, target).catch(failed);
     return;
   }
-  if (request.method === "GET" && Object.hasOwn(assets, path)) {
-    const name = assets[path];
+  if (request.method === "GET" && (staticFile(path) || appRoute(path))) {
+    const name = staticFile(path) ?? "index.html";
     try {
-      send(response, 200, readFileSync(join(publicDir, name), "utf8"), types[name.slice(name.lastIndexOf("."))] || "text/plain; charset=utf-8");
+      send(response, 200, readFileSync(join(publicDir, name)), types[name.slice(name.lastIndexOf("."))] || "application/octet-stream");
     } catch {
       send(response, 404, { error: "Not found." });
     }
     return;
   }
   if (request.method === "GET" && path === "/health") {
-    send(response, 200, { service: SERVICE, version, schema: SCHEMA, ...(authorized(request, target) ? { instance } : {}) });
+    // Only Foreman asks for /health with the key, when it opens the dashboard, so that call is a check-in too.
+    const signedIn = authorized(request, target);
+    if (signedIn) foremanSeen();
+    send(response, 200, { service: SERVICE, version, schema: SCHEMA, ...(signedIn ? { instance } : {}) });
     return;
   }
   if (path.startsWith("/api/") || path === "/events") {
