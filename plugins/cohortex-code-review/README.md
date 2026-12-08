@@ -58,7 +58,7 @@ The plugin is a convenience. The agent is still just a markdown file:
 cp agents/code-review/the-nitcracker.agent.md ~/.claude/agents/
 ```
 
-The same files work in GitHub Copilot CLI under `~/.copilot/agents/`. `npx cohortex publish` handles both tools. Nothing here needs a runtime.
+The same files work in GitHub Copilot CLI under `~/.copilot/agents/`. `npx cohortex` installs agents for both tools with their supporting skills and runtime.
 
 ## A note on the install status display
 
@@ -68,7 +68,7 @@ On Claude Code 2.1.220, `claude plugin list` can report `Status: disabled` immed
 
 The cohortex repository contains ten agents and thirty-three skills. This plugin contains the-nitcracker and the `design-forks-and-bets` skill it loads. Other skills it uses when available, such as `review-comment-writing`, have written fallbacks in the agent text. Sparring Partner, Artifact Inspector, Memory Manager, Technical Demo, Interactive Presentation, Spec Master, Experiment Director, Foreman, Factory, and the skills stay installable through `npx cohortex` or by hand.
 
-For the full review, use `npx cohortex publish --review`, which publishes the-nitcracker, Sparring Partner, and every bundled Cohortex skill. Review uses Sparring Partner and its review methods, not the host's built-in rubber-duck. This plugin alone does not supply Sparring Partner or its skills. See the [review instructions](../../README.md#code-review).
+For the full review, use `npx cohortex --agents the-nitcracker,sparring-partner`. It installs both review agents, every bundled Cohortex skill and the complete supporting runtime. Sparring Partner supplies the review method. See [agents and skills](https://dfinson.github.io/cohortex/agents-and-skills/).
 
 ## What the agent does at runtime
 

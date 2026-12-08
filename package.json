@@ -7,11 +7,10 @@
     "type": "git",
     "url": "git+https://github.com/dfinson/cohortex.git"
   },
-  "homepage": "https://github.com/dfinson/cohortex#readme",
+  "homepage": "https://dfinson.github.io/cohortex/",
   "type": "module",
   "bin": {
-    "cohortex": "bin/cohortex.js",
-    "promptlings": "bin/cohortex.js"
+    "cohortex": "bin/cohortex.js"
   },
   "files": [
     "bin/",
@@ -32,6 +31,8 @@
   },
   "dependencies": {
     "add-mcp": "2.6.0",
+    "js-yaml": "5.5.0",
+    "jsonc-parser": "3.3.1",
     "rulesync": "42.0.0",
     "skills": "1.7.4"
   },

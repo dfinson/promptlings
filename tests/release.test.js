@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { load } from "js-yaml";
 import { packageRoot } from "../lib/content.js";
 
 const script = join(packageRoot, ".github", "scripts", "release.sh");
@@ -353,4 +354,25 @@ test("workflow is manual-only, serialized, SHA-pinned and gates write permission
   assert.equal((workflow.match(/ref: \$\{\{ github.sha \}\}/g) ?? []).length, 4);
   assert.equal((workflow.match(/contents: write/g) ?? []).length, 1);
   assert.match(workflow, /test "\$GITHUB_REF" = refs\/heads\/main/);
+  const jobs = load(workflow).jobs;
+  for (const job of Object.values(jobs)) {
+    const guard = job.steps[0];
+    assert.equal(guard.env.RELEASE_ACTOR, "${{ github.actor }}");
+    assert.equal(guard.env.RELEASE_TRIGGERING_ACTOR, "${{ github.triggering_actor }}");
+    for (const [actor, triggeringActor, expected] of [
+      ["admin", "admin", 0], ["member", "member", 1],
+      ["admin", "member", 1], ["member", "admin", 1], ["admin", "unavailable", 22],
+    ]) {
+      const result = run(`gh() {
+  case "$*" in
+    *"/admin/"*) printf admin ;;
+    *"/member/"*) printf write ;;
+    *) return 22 ;;
+  esac
+}
+${guard.run}`, [], { RELEASE_ACTOR: actor, RELEASE_TRIGGERING_ACTOR: triggeringActor,
+        GITHUB_REPOSITORY: "fixture/cohortex" });
+      assert.equal(result.status, expected, result.stdout + result.stderr);
+    }
+  }
 });
