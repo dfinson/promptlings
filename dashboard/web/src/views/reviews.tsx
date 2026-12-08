@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, Section, Segmented } from "@/components/ui/misc";
 import { Tip } from "@/components/ui/tooltip";
+import { Hint } from "./common";
 
 type Kind = "spec" | "code-review";
 const COLUMNS: Record<Kind, { value: string; label: string }[]> = {
@@ -14,6 +15,16 @@ const COLUMNS: Record<Kind, { value: string; label: string }[]> = {
   "code-review": [{ value: "reviewing", label: "Reviewing" }, { value: "written-up", label: "Written up" }, { value: "posting", label: "Posting" }, { value: "posted", label: "Posted" }, { value: "stale", label: "Stale findings" }],
 };
 const KIND_WORD: Record<Kind, string> = { spec: "Specification", "code-review": "Code review" };
+const KIND_TIP: Record<Kind, string> = { spec: "A specification site, where you read and comment on a design before work starts", "code-review": "A code review site, where you read a review's findings before they are posted" };
+const COLUMN_TIP: Record<string, string> = {
+  open: "Specifications still open for your comments",
+  approved: "Specifications you have approved",
+  reviewing: "The review is still reading the change",
+  "written-up": "Findings are written and waiting for you to read them",
+  posting: "Findings are being posted to the change",
+  posted: "Findings are posted to the change",
+  stale: "The change moved on after these findings, so some may no longer apply",
+};
 
 // Only a site on this computer's loopback address is shown or framed.
 const loopback = (v: unknown) => {
@@ -116,20 +127,20 @@ export function ReviewsView() {
                 const col = mine.filter((x) => columnOf(x) === c.value);
                 return (
                   <div key={c.value} role="group" aria-label={`${c.label}, ${plural(col.length, "site")}`} className={cn("space-y-3", pick === c.value ? "block" : "hidden lg:block")}>
-                    <h3 className="flex items-center justify-between text-base font-semibold">{c.label}<span className="font-normal tabular-nums text-muted-foreground">{col.length}</span></h3>
+                    <h3 className="flex items-center justify-between text-base font-semibold"><Hint tip={COLUMN_TIP[c.value]}>{c.label}</Hint><Hint tip={`${KIND_WORD[kind]} sites at this stage`} className="font-normal tabular-nums text-muted-foreground">{col.length}</Hint></h3>
                     {col.length ? col.map((x) => {
                       const down = obj(health[x.address])?.answering === false;
                       const isShown = shown === x.address;
                       return (
                         <article key={x.address} className={cn("space-y-3 rounded-lg border bg-card p-4", down && "border-amber-500/40")}>
                           <div className="flex flex-wrap items-center gap-2">
-                            <Badge tone="blue">{KIND_WORD[x.kind]}</Badge>
-                            {x.revision ? <span className="text-sm text-muted-foreground">{/^\d+$/.test(x.revision) ? `${x.kind === "spec" ? "Revision" : "Review round"} ${x.revision}` : x.revision}</span> : null}
-                            {down ? <Badge tone="amber">Not answering</Badge> : null}
+                            <Badge tone="blue" tip={KIND_TIP[x.kind]}>{KIND_WORD[x.kind]}</Badge>
+                            {x.revision ? <Hint tip={x.kind === "spec" ? "Which version of the specification the site shows. It goes up each time the lane revises it." : "Which pass of the review the site shows. It goes up each time the change is reviewed again."} className="text-sm text-muted-foreground">{/^\d+$/.test(x.revision) ? `${x.kind === "spec" ? "Revision" : "Review round"} ${x.revision}` : x.revision}</Hint> : null}
+                            {down ? <Badge tone="amber" tip="The site did not answer its last health check. Its lane may have stopped serving it.">Not answering</Badge> : null}
                           </div>
                           <div className="text-base font-medium">{x.title}</div>
                           <Tip content="Opens the panel of the lane serving this site"><button type="button" className="text-left text-sm text-primary underline-offset-4 hover:underline" onClick={() => open({ kind: "lane", id: x.laneId })}>Lane: {x.laneName}</button></Tip>
-                          <p className="text-sm text-muted-foreground">{countWords(x)}</p>
+                          <p className="text-sm text-muted-foreground"><Hint tip="Waiting: not yet acted on. Included: taken into a revision. Posted: sent to the change. Stale: written against an older version.">{countWords(x)}</Hint></p>
                           <div className="flex flex-wrap gap-2">
                             <Button size="sm" variant={isShown ? "secondary" : "default"} aria-expanded={isShown} reason={down ? "The site is not answering. Its lane may have stopped serving it." : null} tip="Shows the site on this page" onClick={() => setShown(isShown ? null : x.address)}>
                               {isShown ? "Close" : "Open here"}

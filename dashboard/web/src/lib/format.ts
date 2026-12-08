@@ -35,6 +35,14 @@ export function when(v: unknown) {
   return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${hm(d)}`;
 }
 
+// The full local date and time, for a tooltip beside a short or relative time. Empty when there is no time.
+export function full(v: unknown) {
+  const t = parse(v);
+  if (t === null) return "";
+  const d = new Date(t);
+  return `${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}, ${hm(d)}`;
+}
+
 export function untilText(v: unknown) {
   const t = parse(v);
   if (t === null) return "";

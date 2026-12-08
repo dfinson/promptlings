@@ -2,12 +2,12 @@ import * as React from "react";
 import { Clock, MonitorSmartphone, Power, Smartphone, X } from "lucide-react";
 import { getJson, postJson } from "@/lib/api";
 import { useApp } from "@/lib/ctx";
-import { ago, duration, parse, untilText, when } from "@/lib/format";
+import { ago, duration, full, parse, untilText, when } from "@/lib/format";
 import { arr, obj, str } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, Section } from "@/components/ui/misc";
-import { Row } from "./common";
+import { Hint, Row, Time } from "./common";
 
 // The bell and the page share this sentence, so the user reads the same words in both places.
 export function portMovedText(phone: any): string | null {
@@ -82,14 +82,14 @@ export function PhoneView() {
       This computer's tunnel sign-in has lapsed. Run <span className="font-mono">devtunnel user login</span> with the Microsoft account that owns this computer's tunnel, then start phone access again.
     </p>
   ) : null;
-  const portLine = st.port ? <p className="text-base font-medium">Listening on port <span className="font-mono">{st.port}</span></p> : null;
+  const portLine = st.port ? <p className="text-base font-medium">Listening on port <Hint tip="The second port on this computer that phone access uses. The tunnel forwards only to it." className="font-mono">{st.port}</Hint></p> : null;
   const pairings = arr(st.pairings);
   const liveCode = code && (parse(code.expires) ?? 0) > Date.now() ? code : null;
   const atLongest = parse(st.until) !== null && parse(st.longest) !== null && (parse(st.until) as number) >= (parse(st.longest) as number);
 
   return (
     <div className="space-y-8">
-      <Section title="Phone access" action={<Badge tone={st.on ? "emerald" : "muted"}>{st.on ? "On" : "Off"}</Badge>}>
+      <Section title="Phone access" action={<Badge tone={st.on ? "emerald" : "muted"} tip={st.on ? "A paired phone can reach this dashboard through the tunnel" : "No phone can reach this dashboard. Start phone access to open the tunnel."}>{st.on ? "On" : "Off"}</Badge>}>
         {notice}
         {signIn}
         <div className="space-y-3 rounded-lg border bg-card p-4">
@@ -100,9 +100,9 @@ export function PhoneView() {
           ) : null}
           {st.on ? (
             <>
-              <p className="text-base">Phone access is on until {untilText(st.until)}. The tunnel lets only your Microsoft account in.</p>
+              <p className="text-base">Phone access is on until <Time at={st.until}>{untilText(st.until)}</Time>. The tunnel lets only your Microsoft account in.</p>
               <p className="text-muted-foreground">Your phone can see the Board, Inbox and lane details, approve, answer, retry and defer, and copy ready messages. Only this computer can open a lane's session, pair or unpair devices and start or stop phone access.</p>
-              {st.url ? <p className="text-muted-foreground">Tunnel address: <span className="break-all font-mono">{str(st.url)}</span></p> : null}
+              {st.url ? <p className="text-muted-foreground">Tunnel address: <Hint tip="The dev tunnel's public address. Only your Microsoft account can open it." className="break-all font-mono">{str(st.url)}</Hint></p> : null}
               <div className="flex flex-wrap gap-2">
                 {btn("stop", "Stop phone access", { variant: "outline", icon: Power, tip: "Closes the tunnel at once. Paired phones stay paired for next time." })}
                 {btn("extend", "Extend to 7 days", { variant: "ghost", icon: Clock, tip: "Keeps phone access on for 7 days from now", reason: why ?? (atLongest ? "Phone access has reached its longest span of 30 days. Stop and start it again to begin a new span." : null) })}
@@ -111,7 +111,7 @@ export function PhoneView() {
           ) : (
             <>
               <p className="text-base">Phone access is off. Starting it opens a second port on this computer and a Microsoft dev tunnel to that port alone, restricted to your Microsoft account. It lasts 24 hours, can be extended to 7 days, and never longer than 30.</p>
-              {st.endedAt ? <p className="text-muted-foreground">Phone access ended at {untilText(st.endedAt)}{st.endReason === "expired" ? ", when its time ran out" : st.endReason === "stopped" ? ", when you stopped it" : ""}. Its tunnel was deleted.</p> : null}
+              {st.endedAt ? <p className="text-muted-foreground">Phone access ended at <Time at={st.endedAt}>{untilText(st.endedAt)}</Time>{st.endReason === "expired" ? ", when its time ran out" : st.endReason === "stopped" ? ", when you stopped it" : ""}. Its tunnel was deleted.</p> : null}
               <div className="flex flex-wrap gap-2">
                 {btn("start", "Start phone access", { icon: Smartphone, tip: "Opens the tunnel for your Microsoft account for 24 hours", reason: why ?? (st.portError ? "No port is open for phone access. Restart the dashboard from Foreman first." : null) })}
               </div>
@@ -130,7 +130,7 @@ export function PhoneView() {
                   <p className="text-base font-medium">The code is valid for 5 minutes and works once.</p>
                   <p>Scan it with your phone's camera and sign in with the Microsoft account that owns this computer's tunnel.</p>
                   <p>Or type this code on the phone: <span className="font-mono text-2xl tracking-widest">{str(liveCode.code)}</span></p>
-                  <p className="text-muted-foreground">Expires at {when(liveCode.expires)}.</p>
+                  <p className="text-muted-foreground">Expires at <Time at={liveCode.expires}>{when(liveCode.expires)}</Time>.</p>
                   {btn("code", "New code", { variant: "outline", icon: MonitorSmartphone, tip: "Replaces this code with a fresh one" })}
                 </div>
               </div>
@@ -152,7 +152,7 @@ export function PhoneView() {
                 key={str(p.id)}
                 icon={Smartphone}
                 title={str(p.name) || "Phone"}
-                meta={[`Last seen ${ago(p.lastSeen)}`, `expires in ${duration(Math.max(0, (parse(p.expires) ?? 0) - Date.now()))} unless used`]}
+                meta={[<Time key="seen" at={p.lastSeen}>{`Last seen ${ago(p.lastSeen)}`}</Time>, <Hint key="expires" tip={full(p.expires) ? `Unpairs itself on ${full(p.expires)}. Each use pushes this back.` : undefined}>{`expires in ${duration(Math.max(0, (parse(p.expires) ?? 0) - Date.now()))} unless used`}</Hint>]}
                 action={btn("unpair", "Unpair", { variant: "outline", size: "sm", icon: X, body: { id: str(p.id) }, tip: "Removes this device. It needs a new code to come back." })}
               />
             ))}
@@ -166,7 +166,7 @@ export function PhoneView() {
 // Server messages can carry system error codes; the page says what happened and what to do instead.
 function friendly(message: string, action: string): string {
   if (/EADDRINUSE|address already in use/i.test(message)) return "The phone port is in use and no free port could be found. Restart the dashboard from Foreman, then try again.";
-  if (/devtunnel/i.test(message) && /not found|ENOENT/i.test(message)) return "The devtunnel tool is not installed on this computer. Run npx cohortex tools, then start phone access again.";
+  if (/devtunnel/i.test(message) && /not found|ENOENT/i.test(message)) return "The devtunnel tool is not installed on this computer. Rerun npx cohortex to install it, then start phone access again.";
   if (/sign.?in|login/i.test(message)) return "This computer's tunnel sign-in has lapsed. Run devtunnel user login, then try again.";
   if (message && !/^E[A-Z]+\b|^Error:/.test(message) && /[.!?]$/.test(message)) return message;
   return `The dashboard could not ${ACTION_WORD[action] ?? "do that"}. Try again, and if it keeps failing restart the dashboard from Foreman.`;

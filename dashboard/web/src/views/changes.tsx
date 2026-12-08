@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
 import { Empty, Facts, Section, Segmented } from "@/components/ui/misc";
 import { Tip } from "@/components/ui/tooltip";
-import { RequestButton, Row, StateBadge } from "./common";
+import { Hint, RequestButton, Row, StateBadge, Time } from "./common";
 
 type Filter = "all" | "me" | "mine";
 const FILTERS: [Filter, string, (c: any) => boolean][] = [
@@ -40,23 +40,41 @@ export function ChangesView() {
   );
 }
 
-export function StageBadge({ c }: { c: any }) {
+const STAGE_TIPS: Record<string, string> = {
+  ready: "Approved, checks passing and no conflicts. It can merge.",
+  review: "Waiting for the approvals its merge rule needs",
+  changes: "A reviewer asked for changes. The author needs to update it.",
+  blocked: "Failing checks or merge conflicts stop it from merging",
+  draft: "Marked as a draft, so it is not ready for review yet",
+  merged: "Merged into its target branch",
+  closed: "Closed without merging",
+};
+
+// Inside a button, pass focusable={false} so the button stays the only keyboard stop.
+export function StageBadge({ c, focusable = true }: { c: any; focusable?: boolean }) {
   const st = STAGES[stageOf(c)];
-  return st ? <Badge tone={st.tone}>{st.word}</Badge> : null;
+  return st ? <Badge tone={st.tone} tip={STAGE_TIPS[stageOf(c)]} focusable={focusable}>{st.word}</Badge> : null;
 }
 
-export function ChecksBadge({ c }: { c: any }) {
+const CHECK_TIPS: Record<string, string> = {
+  failing: "Some checks failed. Open the change request to see which.",
+  running: "Checks are still running",
+  passing: "Every check passed",
+  none: "No checks run on this change request",
+};
+
+export function ChecksBadge({ c, focusable = true }: { c: any; focusable?: boolean }) {
   const d = ciDetail(c);
-  if (!d.ci) return <span className="text-muted-foreground">Not read</span>;
+  if (!d.ci) return <Hint tip="The dashboard has not read this change request's checks yet" focusable={focusable} className="text-muted-foreground">Not read</Hint>;
   const def = CI[d.ci];
   const Icon = CI_ICON[d.ci];
-  const badge = (
-    <Badge tone={def.tone} tabIndex={d.title ? 0 : undefined}>
+  const tip = d.title || (d.ci === "running" && d.count ? `${plural(d.count, "check")} still running` : CHECK_TIPS[d.ci]);
+  return (
+    <Badge tone={def.tone} tip={tip} focusable={focusable}>
       <Icon className={cn("size-4", d.ci === "running" && "animate-spin")} aria-hidden />
       {def.word}{d.count ? ` ${d.count}` : ""}
     </Badge>
   );
-  return d.title ? <Tip content={d.title}>{badge}</Tip> : badge;
 }
 
 export function approvalsText(c: any) {
@@ -124,16 +142,16 @@ function CrRow({ e, c }: { e: Entry; c: any }) {
         className="tap grid w-full grid-cols-[minmax(0,1fr)_1.25rem] items-center gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none lg:grid-cols-[minmax(0,1fr)_9rem_8rem_7rem_1.25rem]"
       >
         <span className="min-w-0">
-          <span className="block break-words text-base text-foreground"><span className="font-mono text-muted-foreground">{crRef(c)}</span> {str(c.title)}</span>
+          <span className="block break-words text-base text-foreground"><Hint tip="Its number on the code host" focusable={false} className="font-mono text-muted-foreground">{crRef(c)}</Hint> {str(c.title)}</span>
           <span className="block break-words text-sm text-muted-foreground">{sub}{c.waitingOnMe === true ? ", waiting on your review" : ""}</span>
         </span>
         <ChevronRight className="row-start-1 size-5 text-muted-foreground lg:col-start-5" aria-hidden />
         <span className="col-span-2 flex flex-wrap items-center gap-2 lg:contents">
-          <span className="lg:col-start-2 lg:row-start-1"><StageBadge c={c} /></span>
-          <span className="lg:col-start-3 lg:row-start-1"><ChecksBadge c={c} /></span>
-          <span className="font-mono text-base lg:col-start-4 lg:row-start-1">
+          <span className="lg:col-start-2 lg:row-start-1"><StageBadge c={c} focusable={false} /></span>
+          <span className="lg:col-start-3 lg:row-start-1"><ChecksBadge c={c} focusable={false} /></span>
+          <Hint tip={ap ? "Approvals it has, out of the number its merge rule needs" : "No required approval count was read for this change request"} focusable={false} className="font-mono text-base lg:col-start-4 lg:row-start-1">
             {ap ? <><span className="sr-only">Approvals </span><span className="lg:hidden text-muted-foreground font-sans">Approvals </span>{ap}</> : <span className="text-muted-foreground font-sans">No approval rule</span>}
-          </span>
+          </Hint>
         </span>
       </button>
       </Tip>
@@ -177,14 +195,14 @@ export function CrPanel({ repo, num: n }: { repo: string; num: string }) {
             rows={[
               ["State", <StageBadge c={c} />],
               ["Checks", <ChecksBadge c={c} />],
-              ["Approvals", approvalsText(c)],
-              ["Threads", t ? `${num(t.unresolved) ?? 0} open, ${num(t.outdated) ?? 0} outdated` : null],
+              ["Approvals", approvalsText(c) ? <Hint tip="Approvals it has, out of the number its merge rule needs">{approvalsText(c)}</Hint> : null],
+              ["Threads", t ? <Hint tip="Review conversations not yet resolved, and those on code that has changed since">{`${num(t.unresolved) ?? 0} open, ${num(t.outdated) ?? 0} outdated`}</Hint> : null],
               ["Changes asked by", c.changesRequested === true ? changers.join(", ") || "a reviewer" : null],
               ["Conflicts", c.conflicts === true ? "Yes, the branch needs updating" : null],
-              ["Merge when ready", c.autoMerge === true ? "On" : null],
+              ["Merge when ready", c.autoMerge === true ? <Hint tip="The code host merges it on its own once checks and approvals pass">On</Hint> : null],
               ["Draft", c.draft === true ? "Yes" : null],
               ["Opened", c.createdAt ? `${when(c.createdAt)}, ${ago(c.createdAt)}` : null],
-              ["Updated", c.updatedAt ? ago(c.updatedAt) : null],
+              ["Updated", c.updatedAt ? <Time at={c.updatedAt}>{ago(c.updatedAt)}</Time> : null],
             ]}
           />
           {crWhy(e, c).length ? <p className="text-muted-foreground">{crWhy(e, c).join(", ")}</p> : null}
@@ -218,7 +236,7 @@ export function CrPanel({ repo, num: n }: { repo: string; num: string }) {
                   <Row
                     key={id}
                     title={str(lane?.title) || id}
-                    meta={[lane ? <StateBadge key="b" lane={lane} /> : "Not in the lane store", str(lane?.phase)]}
+                    meta={[lane ? <StateBadge key="b" lane={lane} focusable={false} /> : "Not in the lane store", str(lane?.phase)]}
                     onClick={lane ? () => open({ kind: "lane", id }) : undefined}
                     label={`Open lane ${str(lane?.title) || id}`}
                     tip="Opens this lane's panel"

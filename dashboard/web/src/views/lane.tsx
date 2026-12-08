@@ -7,7 +7,7 @@ import { foundByScan, hostName, inboxFor, isDeferred, laneById, laneDoing } from
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
 import { Facts, Textarea } from "@/components/ui/misc";
-import { OpenInSession, StateBadge, laneSpend } from "./common";
+import { Hint, OpenInSession, StateBadge, Time, laneSpend } from "./common";
 import { ScanBadge } from "./board";
 import { DecisionActions, ItemBody } from "./inbox";
 
@@ -70,15 +70,15 @@ export function LanePanel({ id }: { id: string }) {
           <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Where it stands</h3>
           <Facts
             rows={[
-              ["Phase", `${str(lane.phase) || "Starting"}${num(lane.attempt) ? `, attempt ${lane.attempt}` : ""}`],
+              ["Phase", num(lane.attempt) ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try.">{`${str(lane.phase) || "Starting"}, attempt ${lane.attempt}`}</Hint> : str(lane.phase) || "Starting"],
               ["State", `${str(a.word) || "Unknown"}${a.cause && !item ? `: ${endless(a.cause)}` : ""}`],
-              ["Last report", lane.lastEventAt ? ago(lane.lastEventAt) : "No report yet"],
+              ["Last report", lane.lastEventAt ? <Time at={lane.lastEventAt}>{ago(lane.lastEventAt)}</Time> : "No report yet"],
               ["Started", lane.startedAt ? when(lane.startedAt) : null],
-              ["Spent", laneSpend(spend, id) || "Nothing recorded yet"],
+              ["Spent", laneSpend(spend, id) ? <Hint tip="What this lane has cost so far, from CodeBurn">{laneSpend(spend, id)}</Hint> : "Nothing recorded yet"],
               ["Session", session],
               ["Waits on", deps.length ? deps.map((d: any) => `${str(d.title) || d.id}${d.merged ? " (merged)" : ""}`).join(", ") : null],
               ["Blocks", arr(lane.blocks).length ? arr(lane.blocks).map((b: any) => str(b.title) || b.id).join(", ") : null],
-              ["Last answer", last ? `${str(last.answer)}, ${str(obj(last.delivery)?.word) || str(last.state)}` : null],
+              ["Last answer", last ? <Hint tip="Your latest answer to this lane and whether it reached the lane">{`${str(last.answer)}, ${str(obj(last.delivery)?.word) || str(last.state)}`}</Hint> : null],
             ]}
           />
         </section>
@@ -90,7 +90,7 @@ export function LanePanel({ id }: { id: string }) {
                 <li key={i} className="flex items-start gap-3">
                   <Users className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">{str(h.who) || "Helper"}{str(h.what) ? <span className="text-muted-foreground">: {str(h.what)}</span> : null}</span>
-                  <span className="shrink-0 text-sm text-muted-foreground">{ago(h.at)}</span>
+                  <Time at={h.at} className="shrink-0 text-sm text-muted-foreground">{ago(h.at)}</Time>
                 </li>
               ))}
             </ul>
@@ -103,7 +103,7 @@ export function LanePanel({ id }: { id: string }) {
             <ol className="space-y-2">
               {events.map((e: any) => (
                 <li key={e.seq ?? `${e.at}-${e.kind}`} className="flex items-start gap-3">
-                  <span className="w-16 shrink-0 font-mono text-sm text-muted-foreground">{when(e.at).split(" ").slice(-1)[0]}</span>
+                  <Time at={e.at} className="w-16 shrink-0 font-mono text-sm text-muted-foreground">{when(e.at).split(" ").slice(-1)[0]}</Time>
                   <span className="min-w-0 flex-1 break-words">{eventWords(e)}</span>
                 </li>
               ))}

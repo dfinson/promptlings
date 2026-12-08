@@ -5,7 +5,7 @@ import { isToday, when } from "@/lib/format";
 import { crByNum, entryOf, eventsOf, laneById, type EventRow } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { Empty, Section } from "@/components/ui/misc";
-import { Row } from "./common";
+import { Hint, Row, Time } from "./common";
 
 const LIMIT = 150;
 
@@ -37,9 +37,9 @@ export function ActivityView() {
                 tone={t ? "blue" : "muted"}
                 title={r.text}
                 meta={[
-                  <span key="at" className="font-mono">{when(r.at)}</span>,
+                  <Time key="at" at={r.at} focusable={!t} className="font-mono">{when(r.at)}</Time>,
                   r.source ? `from ${r.source}` : null,
-                  r.count > 1 ? `${r.count} times` : null,
+                  r.count > 1 ? <Hint key="n" tip="The same event repeated, folded into one row" focusable={!t}>{`${r.count} times`}</Hint> : null,
                 ].filter(Boolean) as React.ReactNode[]}
                 onClick={t?.go}
                 tip={t?.tip}

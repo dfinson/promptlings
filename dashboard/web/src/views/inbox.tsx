@@ -9,7 +9,7 @@ import { SheetContent } from "@/components/ui/sheet";
 import { Empty, Section, Textarea } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { Tip } from "@/components/ui/tooltip";
-import { OpenInSession, Row } from "./common";
+import { Hint, OpenInSession, Row, Time } from "./common";
 
 const GROUP_ICON: Record<string, React.ElementType> = { authorization: ShieldCheck, judgment: Hand, outside: AlertTriangle };
 
@@ -51,7 +51,7 @@ export function ItemBody({ item }: { item: any }) {
       {tries.length > 1 || (rec && item.escalated) ? (
         <ol className="list-decimal space-y-1 pl-5 text-muted-foreground" aria-label="Recovery attempts">
           {tries.map((x: any, i: number) => (
-            <li key={i}>Attempt {num(x.attempts)}: {endless(x.what) || "no description"}{endless(x.fix) ? `. Needs: ${endless(x.fix)}` : ""}{x.at ? `, ${when(x.at)}` : ""}.</li>
+            <li key={i}>Attempt {num(x.attempts)}: {endless(x.what) || "no description"}{endless(x.fix) ? `. Needs: ${endless(x.fix)}` : ""}{x.at ? <>, <Time at={x.at}>{when(x.at)}</Time></> : ""}.</li>
           ))}
         </ol>
       ) : null}
@@ -77,11 +77,11 @@ export function ItemBody({ item }: { item: any }) {
       {arr(item.dependsOn).length ? <p className="text-muted-foreground">Depends on {arr(item.dependsOn).map((d: any) => str(d.title) || d.id).join(", ")}</p> : null}
       {b ? (
         <p className="text-sm text-muted-foreground">
-          This answer applies to {str(b.kind).replace(/-/g, " ")}{str(b.revision) && str(b.revision) !== "none" ? `, revision ${str(b.revision)}` : ""}, lane attempt {str(b.attempt)}.
+          This answer applies to {str(b.kind).replace(/-/g, " ")}{str(b.revision) && str(b.revision) !== "none" ? `, revision ${str(b.revision)}` : ""}, <Hint tip="The lane's try number when it asked. An answer for an older try is not applied.">lane attempt {str(b.attempt)}</Hint>.
         </p>
       ) : rec ? <p className="text-sm text-muted-foreground">This answer applies to retry attempt {num(rec.attempts) ?? 0}.</p> : null}
       {last ? <p className="text-sm">Your last answer: {str(last.answer)}, {deliveryWord(last)}{last.delivery?.reason ? ` (${str(last.delivery.reason)})` : ""}</p> : null}
-      {isDeferred(item) ? <p className="text-sm text-muted-foreground">Deferred until {when(item.deferredUntil)}</p> : null}
+      {isDeferred(item) ? <p className="text-sm text-muted-foreground">Deferred until <Time at={item.deferredUntil}>{when(item.deferredUntil)}</Time></p> : null}
     </div>
   );
 }
@@ -229,13 +229,13 @@ export function InboxView() {
                 {g.rows.map((i) => {
                   const lane = laneById(s, i.lane);
                   return (
-                    <Row key={i.lane} icon={Icon} tone={g.key} onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i)} meta={[str(i.title) || str(lane?.title) || i.lane, ago(i.at)]} />
+                    <Row key={i.lane} icon={Icon} tone={g.key} onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i)} meta={[str(i.title) || str(lane?.title) || i.lane, <Time key="at" at={i.at} focusable={false}>{ago(i.at)}</Time>]} />
                   );
                 })}
                 {g.own.map((x) => {
                   const replies = repliesFor(s, { lane: str(x.item.lane), title: str(x.item.title) });
                   return (
-                    <Row key={x.key} icon={Icon} tone={g.key} onClick={() => open({ kind: "file", key: x.key })} title={str(x.item.title)} meta={[kindOf(x.item)[0], x.item.since || x.item.at ? ago(x.item.since || x.item.at) : "", replies.length ? "Reply waiting for Foreman" : ""]} />
+                    <Row key={x.key} icon={Icon} tone={g.key} onClick={() => open({ kind: "file", key: x.key })} title={str(x.item.title)} meta={[kindOf(x.item)[0], x.item.since || x.item.at ? <Time key="at" at={x.item.since || x.item.at} focusable={false}>{ago(x.item.since || x.item.at)}</Time> : "", replies.length ? "Reply waiting for Foreman" : ""]} />
                   );
                 })}
               </ul>
@@ -246,8 +246,8 @@ export function InboxView() {
       {deferred.length || deferredOwn.length ? (
         <Section title="Deferred" count={deferred.length + deferredOwn.length}>
           <ul className="divide-y divide-border overflow-hidden rounded-lg border bg-card">
-            {deferred.map((i) => <Row key={i.lane} icon={Clock} tone="muted" onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i)} meta={[str(i.title) || i.lane, `until ${when(i.deferredUntil)}`]} />)}
-            {deferredOwn.map((x) => <Row key={x.key} icon={Clock} tone="muted" onClick={() => open({ kind: "file", key: x.key })} title={str(x.item.title)} meta={[kindOf(x.item)[0], `until ${when(x.item.deferredUntil)}`]} />)}
+            {deferred.map((i) => <Row key={i.lane} icon={Clock} tone="muted" onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i)} meta={[str(i.title) || i.lane, <Time key="until" at={i.deferredUntil} focusable={false}>{`until ${when(i.deferredUntil)}`}</Time>]} />)}
+            {deferredOwn.map((x) => <Row key={x.key} icon={Clock} tone="muted" onClick={() => open({ kind: "file", key: x.key })} title={str(x.item.title)} meta={[kindOf(x.item)[0], <Time key="until" at={x.item.deferredUntil} focusable={false}>{`until ${when(x.item.deferredUntil)}`}</Time>]} />)}
           </ul>
         </Section>
       ) : null}
@@ -318,7 +318,7 @@ export function FileNeedPanel({ needKey }: { needKey: string }) {
     <SheetContent title={str(item.title)} description={[kindOf(item)[0], item.since || item.at ? `since ${when(item.since || item.at)}` : "", str(item.source) ? `from ${str(item.source)}` : ""].filter(Boolean).join(", ")}>
       <div className="space-y-6 text-base">
         <div className="flex flex-wrap gap-2">
-          <Badge tone={needGroup(item) === "outside" ? "red" : "amber"}>{needGroup(item) === "outside" ? <AlertTriangle aria-hidden /> : <Hand aria-hidden />}{kindOf(item)[0]}</Badge>
+          <Badge tone={needGroup(item) === "outside" ? "red" : "amber"} tip={needGroup(item) === "outside" ? "Needs something done outside the lane's session, such as a sign-in or a setting" : "Needs your judgment before Foreman can go on"}>{needGroup(item) === "outside" ? <AlertTriangle aria-hidden /> : <Hand aria-hidden />}{kindOf(item)[0]}</Badge>
         </div>
         {str(item.detail) ? <p className="text-muted-foreground">{str(item.detail)}</p> : null}
         {item.lane ? <p className="text-muted-foreground">Lane: {str(laneRow?.title) || str(stored?.title) || str(item.lane)}</p> : null}

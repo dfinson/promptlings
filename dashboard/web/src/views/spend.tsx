@@ -8,6 +8,7 @@ import { laneById } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { Empty, Section, Segmented } from "@/components/ui/misc";
 import { Tip } from "@/components/ui/tooltip";
+import { Hint, Time } from "./common";
 
 const PERIODS = [{ value: "today", label: "Today" }, { value: "7d", label: "7 days" }, { value: "30d", label: "30 days" }] as const;
 const BY = [{ value: "lane", label: "Lane" }, { value: "item", label: "Work item" }, { value: "host", label: "Host" }, { value: "model", label: "Model" }, { value: "phase", label: "Phase" }] as const;
@@ -62,13 +63,13 @@ export function SpendView() {
       {reading ? "Reading CodeBurn" : "Refresh"}
     </Button>
   );
-  const source = d?.readAt ? `From CodeBurn on this computer, read ${ago(d.readAt)}` : reading ? "Reading CodeBurn on this computer" : "From CodeBurn on this computer";
+  const source = d?.readAt ? <>From CodeBurn on this computer, read <Time at={d.readAt}>{ago(d.readAt)}</Time></> : reading ? "Reading CodeBurn on this computer" : "From CodeBurn on this computer";
 
   if (!d) return <Section title="Spend" action={refresh}>{error ? <p className="text-red-300">{error}</p> : <Empty>Reading spend.</Empty>}</Section>;
   if (missing) {
     return (
       <Section title="Spend" action={refresh}>
-        <Empty>CodeBurn is not installed. Spend reads CodeBurn's export on this computer: run <span className="font-mono">npx cohortex tools</span>, then open Spend again. The first read can take a couple of minutes.</Empty>
+        <Empty>CodeBurn is not installed. Spend reads CodeBurn's export on this computer: rerun <span className="font-mono">npx cohortex</span> to install it, then open Spend again. The first read can take a couple of minutes.</Empty>
       </Section>
     );
   }
@@ -123,9 +124,10 @@ export function SpendView() {
         {controls}
         {notes}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Figure label={`Copilot, ${periodWord}`} value={`${all.creditsEstimated ? "about " : ""}${credits(all.credits)} credits`} sub={`${credits(lanesT.credits)} on lanes, ${credits(fm.credits)} on Foreman, ${credits(other.credits)} in other sessions`} />
-          <Figure label={`${moneyName}, ${periodWord}`} value={marked(money(all.money), all.moneyEstimated)} sub={[`${money(lanesT.money)} on lanes`, num(fm.money) ? `${money(fm.money)} on Foreman` : "", `${money(other.money)} in other sessions`].filter(Boolean).join(", ")} />
+          <Figure tip="Copilot credits CodeBurn counted in this period, split by who used them" label={`Copilot, ${periodWord}`} value={`${all.creditsEstimated ? "about " : ""}${credits(all.credits)} credits`} sub={`${credits(lanesT.credits)} on lanes, ${credits(fm.credits)} on Foreman, ${credits(other.credits)} in other sessions`} />
+          <Figure tip={`${moneyName} spend priced by CodeBurn, counted apart from Copilot credits`} label={`${moneyName}, ${periodWord}`} value={marked(money(all.money), all.moneyEstimated)} sub={[`${money(lanesT.money)} on lanes`, num(fm.money) ? `${money(fm.money)} on Foreman` : "", `${money(other.money)} in other sessions`].filter(Boolean).join(", ")} />
           <Figure
+            tip="Lane spend in this period divided by the lane deliveries you accepted"
             label="Per accepted delivery"
             value={num(dl.credits) ? marked(`${credits((num(dc.credits) || 0) / (num(dl.credits) || 1))} credits`, dc.creditsEstimated) : "None delivered yet"}
             sub={[
@@ -133,7 +135,7 @@ export function SpendView() {
               num(dl.money) ? `${marked(money((num(dc.money) || 0) / (num(dl.money) || 1)), dc.moneyEstimated)} per ${moneyName} delivery` : `no ${moneyName} lane delivered yet`,
             ].join(", ")}
           />
-          <Figure label="Foreman itself" value={d.foremanKnown ? amount(fm) : "Not known yet"} sub={d.foremanKnown ? `${share}% of Copilot spend, ${plural(num(fm.calls) || 0, "model call")}` : "Foreman has not reported its own session yet, so its calls count as other sessions"} />
+          <Figure tip="What Foreman's own session spent coordinating, apart from its lanes" label="Foreman itself" value={d.foremanKnown ? amount(fm) : "Not known yet"} sub={d.foremanKnown ? `${share}% of Copilot spend, ${plural(num(fm.calls) || 0, "model call")}` : "Foreman has not reported its own session yet, so its calls count as other sessions"} />
         </div>
         {days.length ? (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -152,10 +154,10 @@ export function SpendView() {
                 <thead className="border-b bg-secondary/40 text-sm text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">{head}</th>
-                    {isLane ? <><th className="px-4 py-3 font-medium">Work items</th><th className="px-4 py-3 font-medium">Host</th></> : null}
-                    <th className="px-4 py-3 text-right font-medium">Calls</th>
-                    <th className="px-4 py-3 font-medium">Spend</th>
-                    {isLane ? <><th className="px-4 py-3 text-right font-medium">Accepted deliveries</th><th className="px-4 py-3 font-medium">Per delivery</th></> : null}
+                    {isLane ? <><th className="px-4 py-3 font-medium"><Hint tip="The work items the lane delivers">Work items</Hint></th><th className="px-4 py-3 font-medium"><Hint tip="The tool that ran the lane's session">Host</Hint></th></> : null}
+                    <th className="px-4 py-3 text-right font-medium"><Hint tip="Model calls CodeBurn recorded in this period">Calls</Hint></th>
+                    <th className="px-4 py-3 font-medium"><Hint tip="Copilot credits and priced spend for this row in this period">Spend</Hint></th>
+                    {isLane ? <><th className="px-4 py-3 text-right font-medium"><Hint tip="Deliveries from the lane that you accepted in this period">Accepted deliveries</Hint></th><th className="px-4 py-3 font-medium"><Hint tip="The lane's spend divided by its accepted deliveries">Per delivery</Hint></th></> : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -190,10 +192,10 @@ export function SpendView() {
   );
 }
 
-function Figure({ label, value, sub }: { label: string; value: string; sub: string }) {
+function Figure({ label, value, sub, tip }: { label: string; value: string; sub: string; tip?: string }) {
   return (
     <div className="rounded-lg border bg-card p-4">
-      <div className="text-sm text-muted-foreground">{label}</div>
+      <div className="text-sm text-muted-foreground"><Hint tip={tip}>{label}</Hint></div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
       <div className="mt-1 text-sm text-muted-foreground">{sub}</div>
     </div>

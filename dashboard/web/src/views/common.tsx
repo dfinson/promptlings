@@ -1,8 +1,8 @@
 import * as React from "react";
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Hand, Loader2, PauseCircle, RotateCw } from "lucide-react";
 import { useApp } from "@/lib/ctx";
-import { credits } from "@/lib/format";
-import { cn, num, obj, str } from "@/lib/utils";
+import { credits, full } from "@/lib/format";
+import { cn, endless, num, obj, str } from "@/lib/utils";
 import { VERBS, laneStateBadge } from "@/lib/model";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,15 +19,52 @@ const ICONS: Record<string, React.ElementType> = {
   working: Loader2,
 };
 
-export function StateBadge({ lane }: { lane: any }) {
+// What each lane state means and whether it needs the person.
+function stateTip(l: any, icon: string) {
+  const a = obj(l.attention) || {};
+  switch (icon) {
+    case "pause":
+      return a.disconnected && a.cause ? `Stopped because ${endless(a.cause)}. Open the lane to check its session.` : "No report from the lane for 20 minutes or more. Open the lane to check its session.";
+    case "done":
+      return "Finished. Nothing more is needed from you.";
+    case "queued":
+      return "Waiting for a lane it depends on to merge. Foreman starts it then.";
+    case "recovering":
+      return `Hit a problem and is handling it on its own${a.cause ? `: ${endless(a.cause)}` : ""}. Nothing needs you unless it asks.`;
+    case "outside":
+      return "Needs something done outside the lane's session. The Inbox says what.";
+    case "hand":
+      return str(a.category) === "authorization" ? "Waiting for your approval. Answer it in the Inbox." : "Waiting for your decision. Answer it in the Inbox.";
+    default:
+      return "Moving on its own. Nothing is needed from you.";
+  }
+}
+
+// Inside a button, pass focusable={false} so the button stays the only keyboard stop.
+export function StateBadge({ lane, focusable = true }: { lane: any; focusable?: boolean }) {
   const b = laneStateBadge(lane);
   const Icon = ICONS[b.icon] || Loader2;
   return (
-    <Badge tone={b.tone}>
+    <Badge tone={b.tone} tip={stateTip(lane, b.icon)} focusable={focusable}>
       <Icon aria-hidden />
       {b.word}
     </Badge>
   );
+}
+
+// Text that explains itself in a tooltip. Inside a button, pass focusable={false}.
+export function Hint({ tip, children, className, focusable = true }: { tip: React.ReactNode; children: React.ReactNode; className?: string; focusable?: boolean }) {
+  if (!tip) return <span className={className}>{children}</span>;
+  return (
+    <Tip content={tip}>
+      <span tabIndex={focusable ? 0 : undefined} className={className}>{children}</span>
+    </Tip>
+  );
+}
+
+// A short or relative time with the full local date and time in its tooltip.
+export function Time({ at, children, className, focusable = true }: { at: unknown; children: React.ReactNode; className?: string; focusable?: boolean }) {
+  return <Hint tip={full(at)} className={className} focusable={focusable}>{children}</Hint>;
 }
 
 const money = (spend: any, n: unknown) => `${str(obj(spend?.currency)?.symbol) || "$"}${(num(n) || 0).toFixed(2)}`;

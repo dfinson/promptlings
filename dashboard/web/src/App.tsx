@@ -1,16 +1,17 @@
 import * as React from "react";
-import { Bell, ChevronRight, CircleDot, Columns3, Inbox as InboxIcon, Activity as ActivityIcon, Coins, FileSearch, GitPullRequest, Menu, Smartphone, Target } from "lucide-react";
+import { Bell, ChevronRight, Columns3, Inbox as InboxIcon, Activity as ActivityIcon, Coins, FileSearch, GitPullRequest, Menu, MessageSquare, Smartphone, Target } from "lucide-react";
+import logoUrl from "@/assets/cohortex-logo.svg";
 import { captureKey, getKey, onUnauthorized, setKey } from "@/lib/api";
 import { AppCtx, useApp, useProvider, type Panel } from "@/lib/ctx";
 import { ago } from "@/lib/format";
 import { cn, obj, plural, str } from "@/lib/utils";
-import { fileNeeds, inboxItems, laneById } from "@/lib/model";
+import { entries, fileNeeds, inboxItems, laneById, nameOf } from "@/lib/model";
 import { TooltipProvider, Tip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Count } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { Input } from "@/components/ui/misc";
+import { Input, Textarea } from "@/components/ui/misc";
 import { BoardView } from "@/views/board";
 import { InboxView, NeedPanel, FileNeedPanel } from "@/views/inbox";
 import { LanePanel } from "@/views/lane";
@@ -96,7 +97,8 @@ export function App() {
       <TooltipProvider>
         <Shell route={route} />
         <PanelHost />
-        <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2">
+        <ChatWithForeman />
+        <div aria-live="polite" className="pointer-events-none fixed bottom-24 right-4 z-[60] flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2">
           {toasts.map((t) => (
             <div key={t.id} role="status" className={cn("pointer-events-auto rounded-lg border bg-card px-4 py-3 text-base shadow-lg", t.tone === "error" ? "border-red-500/50 text-red-200" : "border-border text-foreground")}>
               {t.text}
@@ -112,8 +114,9 @@ function Locked({ onKey }: { onKey: (k: string) => void }) {
   const [v, setV] = React.useState("");
   return (
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-4 p-6">
+      <Logo className="h-9 self-start" />
       <h1 className="text-2xl font-semibold">This page needs its key</h1>
-      <p className="text-muted-foreground">Open the dashboard from the address Foreman gave you, or paste the page key from Foreman's dashboard settings.</p>
+      <p className="text-muted-foreground">Open the Foreman dashboard from the address Foreman gave you, or paste the page key from Foreman's dashboard settings.</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (v.trim()) onKey(v.trim()); }}>
         <Input aria-label="Page key" value={v} onChange={(e) => setV(e.target.value)} placeholder="Page key" />
         <Button type="submit" tip="Opens the dashboard with this key">Open</Button>
@@ -126,14 +129,14 @@ function Shell({ route }: { route: Route }) {
   const { s, offline } = useApp();
   const [navOpen, setNavOpen] = React.useState(false);
   const title = NAV.flatMap((g) => g.items).find((i) => i.route === route)?.label ?? "Board";
-  React.useEffect(() => { document.title = `${title}, Foreman`; }, [title]);
+  React.useEffect(() => { document.title = `${title}, Cohortex Foreman`; }, [title]);
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-card lg:flex">
         <Nav route={route} onPick={() => {}} />
       </aside>
       <Sheet open={navOpen} onOpenChange={setNavOpen}>
-        <SheetContent side="left" title="Foreman" className="p-0">
+        <SheetContent side="left" title="Cohortex Foreman" className="p-0">
           <Nav route={route} onPick={() => setNavOpen(false)} />
         </SheetContent>
       </Sheet>
@@ -147,7 +150,7 @@ function Shell({ route }: { route: Route }) {
           <ForemanStatus />
           <BellButton />
         </header>
-        <main className="min-w-0 flex-1 px-4 py-6 lg:px-8">
+        <main className="min-w-0 flex-1 px-4 pb-24 pt-6 lg:px-8">
           {!s ? <p className="text-muted-foreground">Reading the dashboard state</p> : <RouteView route={route} />}
         </main>
       </div>
@@ -174,10 +177,17 @@ function Nav({ route, onPick }: { route: Route; onPick: () => void }) {
   const counts = obj(s?.footer?.counts);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2 border-b border-border px-5">
-        <CircleDot className="h-5 w-5 text-primary" />
-        <span className="text-lg font-semibold">Foreman</span>
-      </div>
+      <Tip content="Cohortex: collective intelligence, engineered execution. This is Foreman's dashboard." side="right">
+        <a
+          href="#board"
+          aria-label="Cohortex Foreman, open the Board"
+          onClick={(e) => { e.preventDefault(); e.currentTarget.blur(); go("board"); onPick(); }}
+          className="tap flex h-16 items-center gap-3 border-b border-border px-5 hover:bg-accent/40"
+        >
+          <Logo className="h-6" />
+          <span className="text-base font-medium text-muted-foreground">Foreman</span>
+        </a>
+      </Tip>
       <nav aria-label="Pages" className="scroll-thin flex-1 overflow-y-auto px-3 py-4">
         {NAV.map((g) => (
           <div key={g.section} className="mb-5">
@@ -310,5 +320,69 @@ function PanelHost() {
       {panel?.kind === "file" ? <FileNeedPanel needKey={panel.key} /> : null}
       {panel?.kind === "cr" ? <CrPanel repo={panel.repo} num={panel.num} /> : null}
     </Sheet>
+  );
+}
+
+function Logo({ className }: { className?: string }) {
+  return <img src={logoUrl} alt="Cohortex" className={cn("w-auto shrink-0", className)} />;
+}
+
+function ChatWithForeman() {
+  const { s, offline, send } = useApp();
+  const [shown, setShown] = React.useState(false);
+  const [text, setText] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const repos = entries(s).filter((e) => e.status === "ok");
+  const [picked, setPicked] = React.useState("");
+  const repo = repos.some((e) => e.key === picked) ? picked : repos[0]?.key || "";
+  const reason = offline ? "The dashboard cannot reach Foreman's server right now"
+    : !repo ? "Foreman has not reported a repository yet, so there is nowhere to send this"
+    : !text.trim() ? "Type a message first"
+    : busy ? "Sending" : null;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (reason) return;
+    setBusy(true);
+    const ok = await send({ request: "ask", repo, text: text.trim() });
+    setBusy(false);
+    if (ok) { setText(""); setShown(false); }
+  };
+  return (
+    <>
+      <Button
+        className="fixed bottom-6 right-6 z-[55] h-12 rounded-full px-5 shadow-lg shadow-black/40"
+        aria-label="Chat with Foreman"
+        tip="Send Foreman a message. It answers in its own session."
+        onClick={() => setShown(true)}
+      >
+        <MessageSquare /> <span className="hidden sm:inline">Chat with Foreman</span>
+      </Button>
+      <Sheet open={shown} onOpenChange={setShown}>
+        {shown ? (
+          <SheetContent title="Chat with Foreman" description="Your message goes to Foreman, which picks it up at its next check-in and replies in its session.">
+            <form className="flex flex-col gap-4" onSubmit={submit}>
+              {repos.length > 1 ? (
+                <label className="flex flex-col gap-2 text-sm text-muted-foreground">
+                  Repository
+                  <Tip content="The repository this message is about">
+                    <select aria-label="Repository" className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground" value={repo} onChange={(e) => setPicked(e.target.value)}>
+                      {repos.map((e) => <option key={e.key} value={e.key}>{nameOf(e)}</option>)}
+                    </select>
+                  </Tip>
+                </label>
+              ) : null}
+              <label className="flex flex-col gap-2 text-sm text-muted-foreground">
+                Message
+                <Textarea aria-label="Message to Foreman" rows={6} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a question or give Foreman an instruction" />
+              </label>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-muted-foreground">{text.length} of 1000</span>
+                <Button type="submit" reason={reason} tip="Sends this message to Foreman">Send</Button>
+              </div>
+            </form>
+          </SheetContent>
+        ) : null}
+      </Sheet>
+    </>
   );
 }

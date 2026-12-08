@@ -7,7 +7,7 @@ import { PHASES, PHASE_EMPTY, columnOf, entryOf, foundByScan, hostName, laneDoin
 import { Segmented, Empty } from "@/components/ui/misc";
 import { Tip } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
-import { StateBadge, laneSpend } from "./common";
+import { Hint, StateBadge, Time, laneSpend } from "./common";
 
 const STATES = [
   { value: "all", label: "All", test: (_: any) => true },
@@ -144,7 +144,7 @@ export function BoardView() {
       {lanes.length
         ? groups.map(([name, ls]) => (
             <section key={name || "all"} className="space-y-3">
-              {name ? <h2 className="text-lg font-semibold">{name} <span className="font-normal text-muted-foreground">{plural(ls.length, "lane")}</span></h2> : null}
+              {name ? <h2 className="text-lg font-semibold">{name} <Hint tip="Lanes in this group that match the filter" className="font-normal text-muted-foreground">{plural(ls.length, "lane")}</Hint></h2> : null}
               {layout === "lifecycle" ? (
                 <ul className="space-y-3">{ls.map((l) => <HistoryRow key={l.id} lane={l} />)}</ul>
               ) : (
@@ -157,10 +157,10 @@ export function BoardView() {
                     return (
                       <div key={p} role="group" aria-label={`${p}, ${plural(total, "lane")}`} className={cn("min-w-0 flex-col gap-3", picked === p ? "flex" : "hidden md:flex")}>
                         <div className="flex items-baseline justify-between border-b border-border pb-2">
-                          <h3 className="text-base font-semibold">{p}</h3>
-                          <span className="tabular-nums text-muted-foreground">{total}</span>
+                          <h3 className="text-base font-semibold"><Hint tip={PHASE_EMPTY[p]}>{p}</Hint></h3>
+                          <Hint tip={`Lanes in ${p} that match the filter`} className="tabular-nums text-muted-foreground">{total}</Hint>
                         </div>
-                        {need ? <p className="text-base text-red-300">{need} need{need === 1 ? "s" : ""} you</p> : null}
+                        {need ? <p className="text-base text-red-300"><Hint tip="Lanes in this phase waiting for your approval or decision. Answer them in the Inbox.">{need} need{need === 1 ? "s" : ""} you</Hint></p> : null}
                         {!total ? <p className="text-sm text-muted-foreground">{PHASE_EMPTY[p]}</p> : null}
                         {col.map((l) => <LaneCard key={l.id} lane={l} />)}
                         {p === "Done" && total > DONE_SHOWN ? (
@@ -196,19 +196,19 @@ export function LaneCard({ lane: l }: { lane: any }) {
       aria-label={`${title}. Open the lane panel`}
       className="group flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
-      <span className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</span>
+      <Hint tip={title} focusable={false} className="line-clamp-2 break-words text-base font-semibold leading-snug">{title}</Hint>
       <span className="flex flex-wrap gap-1.5">
-        <StateBadge lane={l} />
+        <StateBadge lane={l} focusable={false} />
         {foundByScan(l) ? <ScanBadge /> : null}
       </span>
-      <span className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}</span>
-      {deps.length ? <span className="text-sm text-muted-foreground">Waits on {deps.map((d: any) => str(d.title) || d.id).join(", ")}</span> : null}
-      {num(l.attempt) && num(l.attempt)! > 1 ? <span className="text-sm text-amber-300">Attempt {l.attempt}</span> : null}
+      <Hint tip={laneDoing(l)} focusable={false} className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}</Hint>
+      {deps.length ? <Hint tip="Lanes that must merge before Foreman starts this one" focusable={false} className="text-sm text-muted-foreground">Waits on {deps.map((d: any) => str(d.title) || d.id).join(", ")}</Hint> : null}
+      {num(l.attempt) && num(l.attempt)! > 1 ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try." focusable={false} className="text-sm text-amber-300">Attempt {l.attempt}</Hint> : null}
       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <span>{hostName(l.harness)}</span>
-        <span className="font-mono">{l.lastEventAt ? ago(l.lastEventAt) : "not reported yet"}</span>
-        {helpers ? <span className="inline-flex items-center gap-1"><Users className="size-4" aria-hidden />{helpers}</span> : null}
-        {cost ? <span className="inline-flex items-center gap-1"><Coins className="size-4" aria-hidden />{cost}</span> : null}
+        <Hint tip="The tool running this lane's session" focusable={false}>{hostName(l.harness)}</Hint>
+        {l.lastEventAt ? <Time at={l.lastEventAt} focusable={false} className="font-mono">{ago(l.lastEventAt)}</Time> : <span className="font-mono">not reported yet</span>}
+        {helpers ? <Hint tip={`Helper agents this lane started: ${helpers}`} focusable={false} className="inline-flex items-center gap-1"><Users className="size-4" aria-hidden />{helpers}</Hint> : null}
+        {cost ? <Hint tip="What this lane has cost so far, from CodeBurn" focusable={false} className="inline-flex items-center gap-1"><Coins className="size-4" aria-hidden />{cost}</Hint> : null}
       </span>
     </button>
     </Tip>
@@ -227,6 +227,15 @@ export function ScanBadge() {
 }
 
 const SEG_WORDS: Record<string, string> = { finished: "finished", progress: "in progress", recovering: "recovering", stalled: "stalled", needs: "needs you", back: "went back from here", todo: "not reached" };
+const SEG_TIPS: Record<string, string> = {
+  finished: "The lane finished this phase",
+  progress: "The lane is in this phase now",
+  recovering: "The lane is in this phase and handling a problem on its own",
+  stalled: "The lane is in this phase but has stopped reporting",
+  needs: "The lane is in this phase and waiting for you",
+  back: "The lane went back from this phase to an earlier one",
+  todo: "The lane has not reached this phase yet",
+};
 const SEG_CLASS: Record<string, string> = {
   finished: "bg-emerald-500/25 text-emerald-200",
   progress: "bg-blue-500/30 text-blue-100",
@@ -255,7 +264,7 @@ function HistoryRow({ lane: l }: { lane: any }) {
         className="flex w-full min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <span className="flex flex-wrap items-center gap-2">
-          <StateBadge lane={l} />
+          <StateBadge lane={l} focusable={false} />
           {foundByScan(l) ? <ScanBadge /> : null}
           <span className="min-w-0 break-words text-base font-semibold">{title}</span>
         </span>
@@ -263,16 +272,18 @@ function HistoryRow({ lane: l }: { lane: any }) {
           {PHASES.map((p, i) => {
             const tone = i < now ? "finished" : i === now ? nowTone : wentBack.has(i) ? "back" : "todo";
             return (
-              <li key={p} className={cn("rounded px-2 py-1 text-sm", SEG_CLASS[tone])}>
-                {p}
-                <span className="sr-only">, {SEG_WORDS[tone]}</span>
-              </li>
+              <Tip key={p} content={SEG_TIPS[tone]}>
+                <li className={cn("rounded px-2 py-1 text-sm", SEG_CLASS[tone])}>
+                  {p}
+                  <span className="sr-only">, {SEG_WORDS[tone]}</span>
+                </li>
+              </Tip>
             );
           })}
         </ol>
         <span className="text-sm text-muted-foreground">Now: {columnOf(l)}, {laneDoing(l)}</span>
         {back.map((x, i) => (
-          <span key={i} className="text-sm text-amber-300">From {x.from}: back to {x.to}{x.attempt ? `, attempt ${x.attempt}` : ""}{x.by ? ` (${x.by})` : ""}</span>
+          <Hint key={i} tip="The lane returned to an earlier phase, for example after a review asked for changes" focusable={false} className="text-sm text-amber-300">From {x.from}: back to {x.to}{x.attempt ? `, attempt ${x.attempt}` : ""}{x.by ? ` (${x.by})` : ""}</Hint>
         ))}
       </button>
       </Tip>
