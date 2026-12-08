@@ -134,6 +134,7 @@ export type State = {
   deferredNeeds?: Record<string, string>;
   recoveryLimit?: number;
   feedId?: number;
+  chat?: any[];
 };
 
 export const entries = (s: State | null): Entry[] => arr<Entry>(s?.repos);
@@ -262,6 +263,11 @@ export function repliesFor(s: State | null, match: { lane?: string; title?: stri
     return Boolean(match.title) && str(req.text || r.displayPrompt).includes(str(match.title));
   });
 }
+
+// The page's conversation: messages to Foreman (no lane) or to one lane's session, and Foreman's replies.
+export type ChatItem = { id: string; at: string; from: "user" | "foreman"; text: string; lane?: string; repo?: string; deliveredAt?: string; deliveredBy?: string; answers?: string[] };
+export const chatOf = (s: State | null, lane: string | null): ChatItem[] =>
+  arr(s?.chat).filter((c: any) => (lane ? str(c.lane) === lane : !str(c.lane))) as ChatItem[];
 
 // ---------- the collector's view of one repository ----------
 

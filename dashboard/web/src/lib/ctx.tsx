@@ -20,6 +20,7 @@ type Ctx = {
   reload: () => void;
   toast: (text: string, tone?: "ok" | "error") => void;
   send: (body: Record<string, unknown>) => Promise<boolean>;
+  chat: (body: { text: string; lane?: string; repo?: string }) => Promise<boolean>;
   // True when recorded, "changed" when the question moved on before the answer arrived, false otherwise.
   decide: (item: any, kind: string, revision: unknown, attempt: unknown, answer: string, note: string | null, escalation?: number) => Promise<boolean | "changed">;
   defer: (item: any, minutes: number) => Promise<boolean>;
@@ -47,7 +48,7 @@ export function remember(key: string, value: string) {
 export function requestToast(status: number, json: any): [string, "ok" | "error"] {
   if (status === 200) {
     if (json?.repeated) return ["Already queued", "ok"];
-    if (json?.foreman === false || json?.foreman?.online === false) return ["Queued; Foreman is offline and takes it when it next checks in", "ok"];
+    if (json?.foreman === false || json?.foreman?.online === false) return ["Queued; Foreman takes it when its session runs again", "ok"];
     return ["Queued for Foreman", "ok"];
   }
   if (status === 429) {
@@ -89,6 +90,14 @@ export function useProvider(go: (r: string) => void, panel: Panel, setPanel: (p:
     return status === 200;
   }, [toast, reload]);
 
+  // The message itself appears in the thread, so only a failure earns a toast.
+  const chat = React.useCallback(async (body: { text: string; lane?: string; repo?: string }) => {
+    const { status, json } = await postJson("/api/chat", body);
+    if (status === 200) { reload(); return true; }
+    if (status !== 401) toast(status === 0 ? "Could not reach the dashboard" : str(json?.error) || "The dashboard refused the message.", "error");
+    return false;
+  }, [toast, reload]);
+
   const decide = React.useCallback(async (item: any, kind: string, revision: unknown, attempt: unknown, answer: string, note: string | null, escalation?: number) => {
     const { status, json } = await postJson("/api/decide", { lane: item.lane, kind, revision, attempt, escalation, answer, note });
     if (status === 200) {
@@ -114,6 +123,6 @@ export function useProvider(go: (r: string) => void, panel: Panel, setPanel: (p:
     return false;
   }, [toast, reload]);
 
-  const value: Ctx = { s, offline, spend, reload, toast, send, decide, defer, panel, open: setPanel, go };
+  const value: Ctx = { s, offline, spend, reload, toast, send, chat, decide, defer, panel, open: setPanel, go };
   return { value, toasts, setOffline, reload };
 }

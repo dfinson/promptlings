@@ -1,14 +1,16 @@
 import * as React from "react";
-import { ChevronDown, Clock, MessageSquare, Users } from "lucide-react";
+import { ChevronDown, Clock, Users } from "lucide-react";
 import { useApp } from "@/lib/ctx";
+import { getJson } from "@/lib/api";
 import { ago, when } from "@/lib/format";
 import { arr, endless, num, obj, plural, str } from "@/lib/utils";
-import { deliveryWord, entryOf, foundByScan, hostName, inboxFor, isDeferred, laneBranch, laneById, laneDoing, lanePr, nameOf, permissionText, phaseText, recoveryLimit, repliesFor } from "@/lib/model";
+import { deliveryWord, entryOf, foundByScan, hostName, inboxFor, isDeferred, laneBranch, laneById, laneDoing, lanePr, nameOf, permissionText, phaseText, recoveryLimit, chatOf } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
-import { Facts, Textarea } from "@/components/ui/misc";
+import { Facts } from "@/components/ui/misc";
 import { CopyBlock, ExtLink, Hint, LaneLinks, OpenInSession, StateBadge, Time, laneSpend } from "./common";
 import { ScanBadge } from "./board";
+import { Composer, Thread, type Turn } from "./chat";
 import { DecisionActions, ItemBody } from "./inbox";
 import { countWords, laneSites, siteKindTip, siteKindWord } from "./reviews";
 
@@ -30,10 +32,8 @@ function eventWords(e: any): string {
 }
 
 export function LanePanel({ id }: { id: string }) {
-  const { s, spend, send, defer, offline } = useApp();
+  const { s, spend, defer, offline } = useApp();
   const lane = laneById(s, id);
-  const [ask, setAsk] = React.useState("");
-  const [asking, setAsking] = React.useState(false);
   const [allHelpers, setAllHelpers] = React.useState(false);
   const [openEvent, setOpenEvent] = React.useState<string | null>(null);
   if (!lane) {
@@ -63,7 +63,6 @@ export function LanePanel({ id }: { id: string }) {
   const tries = num(rec?.attempts);
   const limit = recoveryLimit(s);
   const repoEntry = entryOf(s, str(lane.repo));
-  const asks = repliesFor(s, { lane: id, title: str(lane.title) });
   const why = endless(a.cause) || (a.stalled && lane.lastEventAt ? `no report for ${ago(lane.lastEventAt).replace(/ ago$/, "")}` : "");
   const prText = pr ? `${pr.number ? `#${pr.number}` : "Pull request"}${pr.merged ? `, merged${pr.mergedAt ? ` ${when(pr.mergedAt)}` : ""}${lane.verified ? " and verified" : ""}` : ""}` : "";
   return (
@@ -226,49 +225,92 @@ export function LanePanel({ id }: { id: string }) {
             </ol>
           ) : <p className="text-muted-foreground">This lane has not reported any events yet.</p>}
         </section>
-        <section className="space-y-3">
-          <h3 className={H3}>Your questions to Foreman</h3>
-          {asks.length ? (
-            <ul className="space-y-2">
-              {asks.map((r: any) => (
-                <li key={str(r.id)} className="space-y-1 rounded-md border px-3 py-2">
-                  <p className="break-words">{str(obj(r.request)?.text || r.text || r.displayPrompt)}</p>
-                  <p className="text-sm text-muted-foreground">Sent <Time at={r.at}>{ago(r.at)}</Time>, waiting for Foreman to read it</p>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="text-muted-foreground">No questions waiting. Foreman answers in its own session; open it from the Chat with Foreman button.</p>}
-        </section>
-        <form
-          className="space-y-2"
-          onSubmit={async (ev) => {
-            ev.preventDefault();
-            if (!ask.trim()) return;
-            setAsking(true);
-            const ok = await send({ request: "ask", repo: str(lane.repo), lane: id, text: ask.trim() });
-            setAsking(false);
-            if (ok) setAsk("");
-          }}
-        >
-          <label htmlFor={`ask-${id}`} className="block text-sm font-medium text-muted-foreground">Ask Foreman about this lane</label>
-          <Textarea id={`ask-${id}`} value={ask} onChange={(ev) => setAsk(ev.target.value)} placeholder="For example: why is this lane stalled?" />
-          <div className="flex flex-wrap gap-2 border-t pt-4">
-            <OpenInSession lane={id} repo={str(lane.repo)} primary={!item} />
-            <Button type="submit" variant="outline" tip="Foreman answers in its own session, which the Chat with Foreman button opens" reason={off || (asking ? "Sending" : !ask.trim() ? "Write your question first" : undefined)}>
-              <MessageSquare aria-hidden />Ask Foreman
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              reason={off || (!item ? "Nothing from this lane is in the Inbox, so there is nothing to defer" : undefined)}
-              tip={item ? (isDeferred(item) ? "Moves it back into the Inbox now" : "Hides it from the Inbox for an hour. Nothing is sent to the lane.") : undefined}
-              onClick={() => item && defer(item, isDeferred(item) ? 0 : 60)}
-            >
-              <Clock aria-hidden />{item && isDeferred(item) ? "Bring back now" : "Defer"}
-            </Button>
-          </div>
-        </form>
+        <LaneChat id={id} lane={lane} off={off}>
+          <OpenInSession lane={id} repo={str(lane.repo)} primary={!item} />
+          <Button
+            type="button"
+            variant="ghost"
+            reason={off || (!item ? "Nothing from this lane is in the Inbox, so there is nothing to defer" : undefined)}
+            tip={item ? (isDeferred(item) ? "Moves it back into the Inbox now" : "Hides it from the Inbox for an hour. Nothing is sent to the lane.") : undefined}
+            onClick={() => item && defer(item, isDeferred(item) ? 0 : 60)}
+          >
+            <Clock aria-hidden />{item && isDeferred(item) ? "Bring back now" : "Defer"}
+          </Button>
+        </LaneChat>
       </div>
     </SheetContent>
+  );
+}
+
+type Said = { at: string | null; who: string; text: string };
+
+// Whatever the session said or did, beside the messages sent from this page, in time order.
+// A message sent from here reaches the session through its wait, so it is shown from the page's record.
+function laneTurns(said: Said[], sent: ReturnType<typeof chatOf>, waiting: boolean): Turn[] {
+  let last = "";
+  const fromSession = said.map((e, i) => {
+    if (e.at) last = e.at;
+    const who: Turn["who"] = e.who === "user" ? "you" : e.who === "agent" ? "them" : "tool";
+    const text = e.who === "subagent" ? `Started a helper: ${e.text}` : e.who === "permission" ? `Asked for permission: ${e.text}` : e.text;
+    return { sort: last, turn: { key: `s${i}`, at: e.at, who, name: "Session", text } as Turn };
+  });
+  const fromPage = sent.map((c) => ({
+    sort: c.at,
+    turn: {
+      key: c.id,
+      at: c.at,
+      who: c.from === "user" ? "you" : "them",
+      name: "Foreman",
+      text: c.text,
+      status: c.from !== "user" ? undefined
+        : c.deliveredBy === "lane" ? "Delivered to the session"
+        : c.deliveredBy === "foreman" ? "Foreman passed it on"
+        : waiting ? "Sent" : "Waiting for the session to pick it up",
+    } as Turn,
+  }));
+  return [...fromSession, ...fromPage].map((x, i) => ({ ...x, i })).sort((a, b) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : a.i - b.i)).map((x) => x.turn);
+}
+
+function LaneChat({ id, lane, off, children }: { id: string; lane: any; off?: string; children?: React.ReactNode }) {
+  const { s, chat } = useApp();
+  const [said, setSaid] = React.useState<Said[]>([]);
+  const [cut, setCut] = React.useState(0);
+  const [gone, setGone] = React.useState(false);
+  const sent = chatOf(s, id);
+  const repo = str(lane.repo);
+  // Read the session again when the lane reports or a message changes hands, and every few seconds while open.
+  const beat = `${str(lane.lastEventAt)}|${sent.length}|${sent.filter((c) => c.deliveredAt).length}`;
+  React.useEffect(() => {
+    let live = true;
+    const read = async () => {
+      const r = await getJson(`/api/view?kind=session&id=${encodeURIComponent(id)}&repo=${encodeURIComponent(repo)}`);
+      if (!live) return;
+      if (r.status === 200 && r.json) { setSaid(arr(r.json.entries) as Said[]); setCut(num(r.json.cut) ?? 0); setGone(false); }
+      else if (r.status === 404) setGone(true);
+    };
+    const first = setTimeout(read, 300);
+    const every = setInterval(read, 8000);
+    return () => { live = false; clearTimeout(first); clearInterval(every); };
+  }, [id, repo, beat]);
+  const turns = laneTurns(said, sent, Boolean(lane.waiting));
+  return (
+    <section className="space-y-3" aria-label="Chat with this session">
+      <h3 className={H3}>Chat with this session</h3>
+      {cut ? <p className="text-sm text-muted-foreground">Earlier messages are in the session itself.</p> : null}
+      <Thread
+        turns={turns}
+        label="This session's conversation"
+        empty={gone ? "This session's history is not on this machine. Messages you send still reach it." : "Nothing said in this session yet."}
+      />
+      <Composer
+        label="Message this session"
+        placeholder="Message this session"
+        reason={off}
+        onSend={(text) => chat({ text, lane: id, repo: repo || undefined })}
+      >
+        {children}
+      </Composer>
+      <p className="text-sm text-muted-foreground">Goes straight to the session when it is waiting. Otherwise Foreman passes it on.</p>
+    </section>
   );
 }

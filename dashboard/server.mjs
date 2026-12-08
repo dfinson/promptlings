@@ -451,8 +451,15 @@ function agendaOf(lanes = lanesView()) {
   const resume = lanes.filter((lane) => lane.decisions.some((decision) => decision.delivery.word === "Not delivered yet") && (!lane.connected || lane.decisions.some((decision) => decision.delivery.running)))
     .map((lane) => ({ lane: lane.id, title: lane.title, harness: lane.harness, sessionId: lane.sessionId, worktree: lane.worktree, reason: lane.stopReason, running: lane.connected }));
   const attention = lanes.filter((lane) => lane.attention.inbox || lane.attention.category === "recovering").map((lane) => ({ lane: lane.id, title: lane.title, word: lane.attention.word }));
-  const agenda = { requests, moves: pendingMoves(lanes), startable, resume, attention };
-  const signature = JSON.stringify([requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);
+  // Messages for Foreman, and lane messages Foreman relays because the lane is not waiting to collect them itself.
+  const waitingLanes = new Set(lanes.filter((lane) => lane.waiting).map((lane) => lane.id));
+  const chat = pendingChat().filter((item) => !item.lane || !waitingLanes.has(item.lane))
+    .map(({ id, at, text, lane, repo }) => {
+      const view = lane ? lanes.find((entry) => entry.id === lane) : null;
+      return { id, at, text, ...(lane ? { lane, title: view?.title ?? null, sessionId: view?.sessionId ?? null, harness: view?.harness ?? null } : {}), ...(repo ? { repo } : {}) };
+    });
+  const agenda = { chat, requests, moves: pendingMoves(lanes), startable, resume, attention };
+  const signature = JSON.stringify([chat.map((item) => item.id), requests.map((request) => request.id), agenda.moves.map((move) => `${move.item}>${move.to}`), startable, resume.map((entry) => entry.lane), attention]);
   return { ...agenda, signature };
 }
 
@@ -776,6 +783,53 @@ function queueRequest(body) {
   return { status: 200, body: { sent: true, queued: true, id: item.id, at: item.at, foreman: foremanOnline(now) } };
 }
 
+// ---------- chat ----------
+
+// The conversation on the page: the person's messages to Foreman or to one lane's session, and Foreman's replies.
+// A lane's own answers are read from its session history, so they are not kept here.
+const MAX_CHAT = 200;
+const MAX_CHAT_TEXT = 4000;
+const chatLog = () => store.meta("chat") ?? [];
+function chatAppend(entry) {
+  const item = { id: randomBytes(8).toString("hex"), at: new Date().toISOString(), ...entry };
+  store.meta("chat", [...chatLog().slice(-(MAX_CHAT - 1)), item]);
+  // meta writes do not wake waiters on their own; the feed entry does, and tells open pages.
+  store.feed("chat", item.lane ?? null, { id: item.id, from: item.from });
+  return item;
+}
+function chatDelivered(ids, by) {
+  const wanted = new Set(ids.map(String));
+  if (!wanted.size) return 0;
+  let count = 0;
+  const at = new Date().toISOString();
+  store.meta("chat", chatLog().map((item) => {
+    if (!wanted.has(item.id) || item.from !== "user" || item.deliveredAt) return item;
+    count += 1;
+    return { ...item, deliveredAt: at, deliveredBy: by };
+  }));
+  if (count) store.feed("chat", null, { delivered: [...wanted] });
+  return count;
+}
+const pendingChat = () => chatLog().filter((item) => item.from === "user" && !item.deliveredAt);
+// A message waiting for this lane's own wait to collect it.
+const laneMessage = (lane) => pendingChat().find((item) => item.lane === lane);
+
+function postChat(body) {
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  if (!text) return { status: 400, body: { ok: false, error: "Write a message first." } };
+  if (text.length > MAX_CHAT_TEXT) return { status: 400, body: { ok: false, error: `A message takes at most ${MAX_CHAT_TEXT.toLocaleString("en-US")} characters.` } };
+  let lane = null;
+  if (body.lane != null) {
+    if (typeof body.lane !== "string" || !LANE_ID.test(body.lane) || !store.lane(body.lane)) return { status: 404, body: { ok: false, error: "No such lane." } };
+    lane = body.lane;
+  }
+  const repo = typeof body.repo === "string" && KEY.test(body.repo) ? body.repo : null;
+  const item = chatAppend({ from: "user", text, ...(lane ? { lane } : {}), ...(repo ? { repo } : {}) });
+  broadcast("state");
+  const record = lane ? store.lane(lane) : null;
+  return { status: 200, body: { ok: true, id: item.id, at: item.at, foreman: foremanOnline(), laneWaiting: record ? Boolean(record.waiting) : null } };
+}
+
 // ---------- the lane tools' routes ----------
 
 // One lane's view for the lane tools' read: its attention, its open request and its decisions.
@@ -856,11 +910,22 @@ async function laneRoute(path, request, response, target) {
   }
   if (pathName === "wait") {
     store.setWaiting(lane, true);
-    const decision = await waitFor(response, waitLimit(body.timeoutMs), () => store.take(lane) ?? undefined);
+    // A chat message for this lane is looked at first and only marked delivered once it is actually sent back.
+    const answer = await waitFor(response, waitLimit(body.timeoutMs), () => {
+      const message = laneMessage(lane);
+      if (message) return { message };
+      return store.take(lane) ?? undefined;
+    });
     // A wait the harness cancels means the person typed into the session, which takes over as it does today.
-    if (decision === undefined) { store.setWaiting(lane, false, "session taken over"); return; }
+    if (answer === undefined) { store.setWaiting(lane, false, "session taken over"); return; }
     store.setWaiting(lane, false);
-    send(response, 200, decision ? { decision } : { decision: null, waitAgain: true });
+    if (answer?.message) {
+      chatDelivered([answer.message.id], "lane");
+      const { id, at, text } = answer.message;
+      send(response, 200, { message: { id, at, text, from: "the person on the dashboard" }, decision: null, note: "Answer this message in your reply, then call wait again if you were waiting." });
+      return;
+    }
+    send(response, 200, answer ? { decision: answer } : { decision: null, waitAgain: true });
     return;
   }
   send(response, 404, { error: "Not found." });
@@ -900,8 +965,22 @@ async function foremanRoute(pathName, body, request, response) {
     if (body.kind === "taken") {
       const taken = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
       store.meta("requests", (store.meta("requests") ?? []).filter((item) => !taken.has(item.id)));
+      // The same ids mark chat messages Foreman relayed to a lane's session.
+      chatDelivered([...taken], "foreman");
       store.feed("request", null, { taken: [...taken] });
       send(response, 200, { ok: true });
+      return;
+    }
+    if (body.kind === "reply") {
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) { send(response, 422, { ok: false, error: "A reply needs its text." }); return; }
+      if (text.length > MAX_CHAT_TEXT) { send(response, 422, { ok: false, error: `A reply takes at most ${MAX_CHAT_TEXT.toLocaleString("en-US")} characters.` }); return; }
+      const lane = typeof body.forLane === "string" && LANE_ID.test(body.forLane) && store.lane(body.forLane) ? body.forLane : null;
+      const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+      chatDelivered(ids, "foreman");
+      const item = chatAppend({ from: "foreman", text, ...(lane ? { lane } : {}), ...(ids.length ? { answers: ids } : {}) });
+      broadcast("state");
+      send(response, 200, { ok: true, id: item.id });
       return;
     }
     if (body.kind === "hello") {
@@ -909,7 +988,7 @@ async function foremanRoute(pathName, body, request, response) {
       send(response, 200, { ok: true });
       return;
     }
-    send(response, 422, { ok: false, error: "Foreman reports one of: register, move, taken, hello." });
+    send(response, 422, { ok: false, error: "Foreman reports one of: register, move, taken, reply, hello." });
     return;
   }
   if (pathName === "beat") { send(response, 200, { ok: true }); return; }
@@ -1005,7 +1084,7 @@ function pageState() {
   const lanes = lanesView();
   // Requests Foreman has not taken yet, so an Inbox row can say its reply is waiting.
   const requests = (store.meta("requests") ?? []).map(({ id, at, request, repo, lane, displayPrompt }) => ({ id, at, request, repo, lane: lane ?? null, displayPrompt }));
-  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, deferredNeeds: store.deferredNeeds(), recoveryLimit: RECOVERY_LIMIT, feedId: store.lastFeedId() };
+  return { ...summary(), lanes, inbox: inboxOf(lanes), footer: footerOf(lanes), moves: pendingMoves(lanes), update: updateOf(lanes), requests, chat: chatLog(), deferredNeeds: store.deferredNeeds(), recoveryLimit: RECOVERY_LIMIT, feedId: store.lastFeedId() };
 }
 
 // Phone access setup: started, extended and stopped, and phones paired and unpaired, from this PC page
@@ -1073,6 +1152,11 @@ async function pageRoute(path, request, response, target) {
     }
     if (path === "/api/request") {
       const result = queueRequest(body);
+      send(response, result.status, result.body);
+      return;
+    }
+    if (path === "/api/chat") {
+      const result = postChat(body);
       send(response, result.status, result.body);
       return;
     }

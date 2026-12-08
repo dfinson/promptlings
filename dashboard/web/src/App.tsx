@@ -4,14 +4,14 @@ import logoUrl from "@/assets/cohortex-logo.svg";
 import { captureKey, getKey, onUnauthorized, setKey } from "@/lib/api";
 import { AppCtx, useApp, useProvider, type Panel } from "@/lib/ctx";
 import { ago, when } from "@/lib/format";
-import { arr, cn, obj, str } from "@/lib/utils";
-import { entries, entryOf, fileNeeds, hostName, inboxItems, laneById, nameOf, type State } from "@/lib/model";
+import { cn, obj, str } from "@/lib/utils";
+import { chatOf, entries, entryOf, fileNeeds, hostName, inboxItems, laneById, nameOf, type State } from "@/lib/model";
 import { TooltipProvider, Tip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Count } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { Input, Textarea } from "@/components/ui/misc";
+import { Input } from "@/components/ui/misc";
 import { BoardView } from "@/views/board";
 import { InboxView, NeedPanel, FileNeedPanel } from "@/views/inbox";
 import { LanePanel } from "@/views/lane";
@@ -22,6 +22,7 @@ import { SpendView } from "@/views/spend";
 import { ReviewsView } from "@/views/reviews";
 import { PhoneView, portMovedText } from "@/views/phone";
 import { CopyButton, Time } from "@/views/common";
+import { Composer, Thread, type Turn } from "@/views/chat";
 
 // The floating chat opens from more than one place (the button and Foreman's status in the header).
 const OPEN_CHAT = "cohortex-open-chat";
@@ -278,7 +279,8 @@ function BellButton() {
           </Button>
         </PopoverTrigger>
       </Tip>
-      <PopoverContent>
+      {/* Returning focus to the bell would land outside the panel an item just opened, and the panel would close itself. */}
+      <PopoverContent onCloseAutoFocus={(e) => e.preventDefault()}>
         <div className="border-b border-border px-4 py-3 text-base font-semibold">Notifications</div>
         <ul className="scroll-thin max-h-[60vh] overflow-y-auto">
           {moved ? (
@@ -345,10 +347,8 @@ function Logo({ className }: { className?: string }) {
 }
 
 function ChatWithForeman() {
-  const { s, offline, send } = useApp();
+  const { s, offline, chat } = useApp();
   const [shown, setShown] = React.useState(false);
-  const [text, setText] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
   const repos = entries(s).filter((e) => e.status === "ok");
   const [picked, setPicked] = React.useState("");
   React.useEffect(() => {
@@ -357,71 +357,58 @@ function ChatWithForeman() {
     return () => window.removeEventListener(OPEN_CHAT, show);
   }, []);
   const f = obj(s?.footer?.foreman) || {};
-  const waiting = arr(s?.requests).filter((r: any) => str(obj(r.request)?.request || r.request) === "ask" && !str(r.lane || obj(r.request)?.lane));
+  const online = Boolean(f.online);
   const repo = repos.some((e) => e.key === picked) ? picked : repos[0]?.key || "";
-  const reason = offline ? "The dashboard cannot reach Foreman's server right now"
-    : !repo ? "Foreman has not reported a repository yet, so there is nowhere to send this"
-    : !text.trim() ? "Type a message first"
-    : busy ? "Sending" : null;
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (reason) return;
-    setBusy(true);
-    const ok = await send({ request: "ask", repo, text: text.trim() });
-    setBusy(false);
-    if (ok) { setText(""); setShown(false); }
-  };
+  const items = chatOf(s, null);
+  const turns: Turn[] = items.map((c) => ({
+    key: c.id,
+    at: c.at,
+    who: c.from === "user" ? "you" : "them",
+    name: "Foreman",
+    text: c.text,
+    status: c.from !== "user" ? undefined : c.deliveredAt ? "Read by Foreman" : online ? "Sent" : "Waiting for Foreman's session to run again",
+  }));
   return (
     <>
       <Button
         className="fixed bottom-6 right-6 z-30 h-12 rounded-full px-5 shadow-lg shadow-black/40"
         aria-label="Chat with Foreman"
-        tip="Foreman answers in its own session, not on this page"
+        tip="Talk to Foreman, the session coordinating every lane. Its replies appear in this chat."
         onClick={openChat}
       >
         <MessageSquare /> <span className="hidden sm:inline">Chat with Foreman</span>
       </Button>
       <Sheet open={shown} onOpenChange={setShown}>
         {shown ? (
-          <SheetContent title="Chat with Foreman" description="Your message goes to Foreman, which picks it up at its next check-in and replies in its session.">
-            <form className="flex flex-col gap-4" onSubmit={submit}>
-              {repos.length > 1 ? (
-                <label className="flex flex-col gap-2 text-sm text-muted-foreground">
-                  Repository
-                  <select aria-label="Repository" className="tap h-10 rounded-md border border-input bg-background px-3 text-base text-foreground" value={repo} onChange={(e) => setPicked(e.target.value)}>
-                    {repos.map((e) => <option key={e.key} value={e.key}>{nameOf(e)}</option>)}
-                  </select>
-                </label>
-              ) : null}
-              <label className="flex flex-col gap-2 text-sm text-muted-foreground">
-                Message
-                <Textarea aria-label="Message to Foreman" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a question or give Foreman an instruction" />
-              </label>
-              <div className="flex items-center justify-end gap-3">
-                <Button type="submit" reason={reason}>Send</Button>
+          <SheetContent title="Chat with Foreman" description={online ? "Foreman is online and replies here within seconds." : "Foreman's session is not running. Messages wait here and Foreman replies once its session runs again."}>
+            <div className="flex min-h-0 flex-1 flex-col gap-4">
+              <Thread turns={turns} label="Conversation with Foreman" empty="No messages yet. Ask Foreman a question or give it an instruction." />
+              <div className="sticky -bottom-4 -mx-5 space-y-3 border-t bg-card px-5 pb-4 pt-4">
+                {repos.length > 1 ? (
+                  <label className="flex items-center gap-3 text-sm text-muted-foreground">
+                    Repository
+                    <select aria-label="Repository" className="tap h-10 flex-1 rounded-md border border-input bg-background px-3 text-base text-foreground" value={repo} onChange={(e) => setPicked(e.target.value)}>
+                      {repos.map((e) => <option key={e.key} value={e.key}>{nameOf(e)}</option>)}
+                    </select>
+                  </label>
+                ) : null}
+                <Composer
+                  label="Message to Foreman"
+                  placeholder="Ask a question or give Foreman an instruction"
+                  reason={offline ? "The dashboard cannot reach Foreman's server right now" : null}
+                  onSend={(text) => chat({ text, ...(repo ? { repo } : {}) })}
+                />
+                {str(f.sessionId) ? (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <Tip content="The Copilot session Foreman runs in. Open it there to see everything Foreman is doing.">
+                      <span tabIndex={0}>Foreman's session{str(f.harness) ? ` in ${hostName(f.harness)}` : ""}</span>
+                    </Tip>
+                    <span className="break-all font-mono">{str(f.sessionId)}</span>
+                    <CopyButton text={str(f.sessionId)} label="Copy" />
+                  </div>
+                ) : null}
               </div>
-            </form>
-            <section className="mt-6 space-y-3 border-t border-border pt-4 text-base">
-              <h3 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">Waiting for Foreman</h3>
-              {waiting.length ? (
-                <ul className="space-y-2">
-                  {waiting.map((r: any) => (
-                    <li key={str(r.id)} className="space-y-1 rounded-md border px-3 py-2">
-                      <p className="break-words">{str(obj(r.request)?.text || r.text || r.displayPrompt).replace(/^Dashboard: /, "")}</p>
-                      <p className="text-sm text-muted-foreground">Sent <Time at={r.at}>{ago(r.at)}</Time>{str(r.repo) ? `, about ${repoWord(s, str(r.repo))}` : ""}</p>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-muted-foreground">Nothing waiting. Foreman has read every message you sent.</p>}
-              <p className="text-muted-foreground">Foreman answers in its own session{str(f.harness) ? ` in ${hostName(f.harness)}` : ""}, not on this page.</p>
-              {str(f.sessionId) ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm text-muted-foreground">Foreman's session</span>
-                  <span className="break-all font-mono text-sm">{str(f.sessionId)}</span>
-                  <CopyButton text={str(f.sessionId)} label="Copy" />
-                </div>
-              ) : null}
-            </section>
+            </div>
           </SheetContent>
         ) : null}
       </Sheet>

@@ -184,12 +184,16 @@ const TOOLS = [
     description: "Report to the Foreman dashboard: a phase change, a decision you need, a recovery, a decision you applied, a subagent, completion or the end of the lane. "
       + "A decision request must carry every field an Inbox item shows (question, why, recommendation, reasoning, alternatives each with option and consequence, links, attempt, dependencies, binds with kind, revision and attempt, and category judgment, authorization or outside); "
       + "one missing any field is refused and names what to add, so correct it and report again in the same turn. The sequence number is assigned for you. "
-      + "Foreman reports with lane \"foreman\" and kind register, move, taken or hello.",
+      + "Foreman reports with lane \"foreman\" and kind register, move, taken, reply or hello. "
+      + "A reply answers dashboard chat: text, ids of the chat messages it answers, and forLane when it concerns one lane. Report taken with a chat id after relaying that message to a lane's session.",
     inputSchema: {
       type: "object",
       properties: {
         lane: laneProperty,
-        kind: { type: "string", description: `One of ${KINDS.join(", ")}; for Foreman one of register, move, taken, hello.` },
+        kind: { type: "string", description: `One of ${KINDS.join(", ")}; for Foreman one of register, move, taken, reply, hello.` },
+        text: { type: "string", description: "Foreman reply only: the answer shown in the dashboard chat." },
+        ids: { type: "array", items: { type: "string" }, description: "Foreman taken or reply: the request or chat message ids handled." },
+        forLane: { type: "string", description: "Foreman move or reply: the lane it concerns." },
         phase: { type: "string", description: "For a phase report: Specify, Review spec, Implement, Spar, PR open or Done." },
         doing: { type: "string", description: "Optional. One short line on what the lane is doing now." },
         branch: { type: "string", description: "Optional. The lane's branch; report it once the branch exists." },
@@ -227,7 +231,8 @@ const TOOLS = [
   {
     name: "wait",
     description: "Wait for your decision instead of ending your turn when you need the person. Returns the decision as soon as it is made, or returns empty with waitAgain before its time limit, so call wait again. "
-      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda as soon as it changes; "
+      + "It may instead return a message the person typed to your lane on the dashboard: answer it in your reply in this session, act on it if it asks for something, then call wait again. "
+      + "Foreman passes lane \"foreman\" and the signature it last saw as since, and gets the agenda (chat, requests, moves, startable, resume, attention) as soon as it changes; "
       + "when the harness sends a progress token, Foreman's wait keeps the call open with progress notices until the agenda changes, whatever timeoutMs says, so an idle Foreman makes no model calls.",
     inputSchema: {
       type: "object",
