@@ -28,9 +28,11 @@ Invoke `technical-demo-production` for the production notes and rendering suppor
 
 Establish the audience, the problem, why it matters, the promised outcome and the required proof. Read the exact source ranges behind each claim and the contracts around them. Descriptions, README summaries and notes are indexes, not evidence. Use source to explain implementation and actual execution to prove behavior. Never substitute animation for required runtime evidence. For an instruction repository, its behavior is what an assistant produces with it: show a real run or recorded output.
 
-Map the subject's problems and components internally, then select what this audience needs. Discovery breadth does not impose screen time.
+Map the subject's problems and components internally, then select what this audience needs. Discovery breadth does not impose screen time. Quote commands, output, messages and code exactly as the evidence has them, in source order: a paraphrase or reflow is a changed claim.
 
 ## 2. Design
+
+When the user has not settled how the film should go, settle that first and cheaply: propose 2 or 3 genuinely different directions, each as a governing claim, an opening line and its evidence order, with your recommendation. Write the full script and make production assets only after the user picks. Skip this when the direction is given.
 
 Write `HOOK:` (exact opening narration), `HOOK RATIONALE:` and `PAYOFF:` (the scene that answers it and the closing callback). Run the opening hook check in `reasoning-first-narration` until it passes.
 
