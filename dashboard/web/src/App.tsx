@@ -374,7 +374,7 @@ function ChatWithForeman() {
   return (
     <>
       <Button
-        className="fixed bottom-6 right-6 z-[55] h-12 rounded-full px-5 shadow-lg shadow-black/40"
+        className="fixed bottom-6 right-6 z-30 h-12 rounded-full px-5 shadow-lg shadow-black/40"
         aria-label="Chat with Foreman"
         tip="Foreman answers in its own session, not on this page"
         onClick={openChat}
