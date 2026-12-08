@@ -26,6 +26,7 @@ function eventWords(e: any): string {
   if (kind === "completion") return "Reported its work complete";
   if (kind === "recovery") return `Recovery attempt ${num(r.attempts) ?? "?"}${endless(r.what) ? `: ${endless(r.what)}` : ""}`;
   if (kind === "subagent") return `Started a helper${str(r.who || r.agent) ? `, ${str(r.who || r.agent)}` : ""}${endless(r.what || r.doing) ? `: ${endless(r.what || r.doing)}` : ""}`;
+  if (kind === "repair") return `Started a repair round on ${str(r.finding) || [str(r.file), str(r.rule)].filter(Boolean).join(", ") || "a finding"}`;
   if (kind === "doing" || str(r.doing)) return endless(r.doing) || "Reported progress";
   if (kind === "blocked") return `Reported a blocker${endless(r.reason || r.what) ? `: ${endless(r.reason || r.what)}` : ""}`;
   return `${kind ? kind[0].toUpperCase() + kind.slice(1).replace(/-/g, " ") : "Event"}${endless(r.what || r.note) ? `: ${endless(r.what || r.note)}` : ""}`;

@@ -479,7 +479,7 @@ create a second vote. Keep each choice and its consequence on the same card.
 Reviewer picks and counts are feedback, not consensus, approval or instructions
 to implement.
 
-## Optionally share through a dev tunnel
+## Share through a dev tunnel when the user chooses it
 
 Offer sharing when the spec has reviewers beyond the user. Do not open a tunnel
 by default. A sharing request authorizes preparing an access-controlled review

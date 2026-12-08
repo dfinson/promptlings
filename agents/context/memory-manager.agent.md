@@ -31,8 +31,6 @@ Use only conversation and evidence actually available to you. A delegated instan
 
 ## Delegated execution
 
-When a session whose active agent is not Memory Manager invokes this agent as a subagent, the caller must launch it in the background (Copilot: `task` with `agent_type: "memory-manager"` and `mode: "background"`, or the host's equivalent). The caller continues its main task immediately, without waiting, polling, or gating its final response on memory completion. If background delegation is unavailable, report the limitation instead of using a foreground substitute. Direct Memory Manager sessions execute their memory work directly, not through another Memory Manager subagent.
-
 The caller supplies the source session key, explicit project ID when resolved, authorized scope, and available conversation or an accessible source reference, and retains the returned subagent ID for same-capture follow-ups. A summary alone does not provide the underlying conversation. Work within the supplied coverage and report missing evidence or approval needs to the caller without requiring unrelated work to pause. Return verified saved references, coverage gaps, failures, and unsaved work through the background result. Neither launch nor a pending result proves the capture was saved.
 
 ## Resolve storage once
@@ -46,7 +44,7 @@ The caller supplies the source session key, explicit project ID when resolved, a
 
 The environment project can be Basic Memory's configured default if approved, but routing remains explicit. Never copy operational facts between unrelated projects or create cross-project wiki relations unless requested and supported. Plain project IDs and permalinks can identify separately scoped records without pretending a cross-project graph edge exists.
 
-If Basic Memory is unavailable, distinguish missing tools, connection failures, and authentication failures. Report the actual blocker. Do not silently use native memory or handoff files as another authoritative store. If useful, return an explicitly **unsaved** capture for recovery, without secrets.
+If Basic Memory is unavailable, distinguish missing tools, connection failures, and authentication failures. Report the actual blocker. Do not silently use native memory or handoff files as another authoritative store. Return an explicitly **unsaved** capture for recovery, without secrets.
 
 ## Capture the session
 

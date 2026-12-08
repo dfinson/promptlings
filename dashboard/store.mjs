@@ -8,12 +8,14 @@ export const LANE_ID = /^[A-Za-z0-9._:-]{1,120}$/;
 // The repository key form of section 8, the same form the server checks.
 export const REPO_KEY = /^(?!\.{1,2}$)[a-z0-9.-]{1,200}$/;
 export const PHASES = ["Specify", "Review spec", "Implement", "Spar", "PR open", "Done"];
-export const KINDS = ["phase", "decision", "completion", "recovery", "applied", "subagent", "ended"];
+export const KINDS = ["phase", "decision", "completion", "recovery", "applied", "subagent", "ended", "repair"];
 export const CATEGORIES = ["judgment", "authorization", "outside"];
 export const DECISION_STATES = ["recorded", "authorized", "dispatched", "received", "applied", "confirmed", "uncertain"];
 export const NOT_REPORTING_AFTER = 2 * MIN;
 export const STALLED_AFTER = 20 * MIN;
 export const RECOVERY_LIMIT = 3;
+// The third repair round on one finding is the person's decision, not the lane's.
+export const REPAIR_LIMIT = 2;
 export const WAIT_LIMIT_MS = 45 * 1000;
 // A recovery needs the person when it needs something outside the lane or has used its attempts.
 const needsPerson = (recovery) => Boolean(recovery) && (recovery.needs === "outside" || (recovery.attempts ?? 0) >= RECOVERY_LIMIT);
@@ -37,6 +39,12 @@ export const INBOX_FIELDS = {
   category: "the category: judgment, authorization or outside",
 };
 
+// A finding is named by its ID, or by its file and rule together.
+export function repairKey(report) {
+  if (text(report?.finding)) return report.finding.trim().slice(0, 200);
+  return text(report?.file) && text(report?.rule) ? `${report.file.trim().slice(0, 300)}#${report.rule.trim().slice(0, 100)}` : null;
+}
+
 export function validateReport(report) {
   const missing = [];
   const r = report && typeof report === "object" ? report : {};
@@ -45,6 +53,7 @@ export function validateReport(report) {
   if (!KINDS.includes(r.kind)) missing.push(`kind: one of ${KINDS.join(", ")}`);
   if (r.kind === "phase" && !PHASES.includes(r.phase)) missing.push(`phase: one of ${PHASES.join(", ")}`);
   if (r.kind === "applied" && !text(r.decision)) missing.push("decision: the id of the decision applied");
+  if (r.kind === "repair" && !repairKey(r)) missing.push("finding: the finding ID, or file and rule together");
   if (r.sites !== undefined && !Array.isArray(r.sites)) missing.push("sites: a list of the review sites the lane serves (an empty list when it serves none)");
   if (r.kind === "decision") {
     for (const field of ["question", "why", "recommendation", "reasoning"]) if (!text(r[field])) missing.push(`${field}: ${INBOX_FIELDS[field]}`);
@@ -468,6 +477,9 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       set.turn_ended_at = null;
     } else if (report.kind === "ended") {
       set.ended_at = at;
+    } else if (report.kind === "repair") {
+      const key = repairKey(report);
+      Object.assign(data, { repairs: { ...data.repairs, [key]: (data.repairs?.[key] ?? 0) + 1 } }), (dataChanged = true);
     }
     if (dataChanged) set.data = JSON.stringify(data);
     const columns = Object.keys(set);
@@ -490,6 +502,14 @@ export function openStore(file, { clock = () => Date.now(), onChange = () => {} 
       if (!stored) return { ok: true, duplicate: true, lastSeq: lane.last_seq };
       const top = Math.max(lane.last_seq, q("SELECT MAX(seq) AS seq FROM held WHERE lane = ?").get(input.lane)?.seq ?? 0);
       return { ok: false, error: "seq-conflict", lastSeq: lane.last_seq, nextSeq: top + 1, message: `Report ${input.seq} differs from the report already held under that number. Send it as ${top + 1}.` };
+    }
+    if (input.kind === "repair") {
+      // Rounds already applied plus rounds waiting for an earlier number, so an early report cannot slip past the limit.
+      const key = repairKey(input);
+      const waiting = q("SELECT body FROM held WHERE lane = ?").all(input.lane).filter((row) => { const r = JSON.parse(row.body); return r.kind === "repair" && repairKey(r) === key; }).length;
+      if ((json(lane.data, {}).repairs?.[key] ?? 0) + waiting >= REPAIR_LIMIT) {
+        return { ok: false, refused: true, error: "repair-limit", finding: key, message: `Report refused: this would be repair round ${REPAIR_LIMIT + 1} on finding ${key}. Do not repair it again. It is now the person's decision: report a decision request with your recommendation, then hold.` };
+      }
     }
     if (input.seq > lane.last_seq + 1) {
       q("INSERT INTO held (lane, seq, body, at) VALUES (?, ?, ?, ?)").run(input.lane, input.seq, JSON.stringify(input), iso());

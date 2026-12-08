@@ -76,8 +76,6 @@ explanation of their behavior and any decision that constrains them>
   or have the master apply them for you.
 - Never modify or delete an existing test outside the write set. Never add skip,
   xfail or focus markers.
-- Use a transient subagent only for substantial independent work that benefits
-  from separate context, within the same scope and complexity boundary.
 - Commit with messages prefixed `<task-key>:`. Open a PR only when the user
   authorized publication, using the stated target and accessible spec reference.
   Load `pr-description-writing` for the PR title, description, and

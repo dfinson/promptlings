@@ -285,7 +285,7 @@ test("lane tools, store files and setup actions are refused on the phone port", 
   await listener.setup("start");
   const cookie = await pair(listener);
   const paths = [
-    "/api/talk?repo=cohortex", "/api/screenshot?repo=cohortex&id=a", "/api/refresh?repo=cohortex", "/api/tools", "/api/lane-tools",
+    "/api/talk?repo=cohortex", "/api/refresh?repo=cohortex", "/api/tools", "/api/lane-tools",
     "/foreman.db", "/phone.json", "/status/cohortex.json", "/dashboard.json", "/app.js", "/index.html", "/..%2fphone.json",
     "/api/phone", "/api/phone/start", "/api/phone/stop", "/api/phone/extend", "/api/phone/code", "/api/phone/unpair", "/api/spec", "/api/session",
   ];

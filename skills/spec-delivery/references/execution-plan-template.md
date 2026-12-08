@@ -22,12 +22,6 @@ dependencies and observable acceptance. Link each operational
 entry to the relevant human section and resolve mismatches before execution.
 Do not hide a new requirement or an undecided behavior in this file.
 
-When this plan is shown to the user, invoke `reasoning-first-writing`. Present
-an overview before the operational detail and a shorter closing synthesis
-after it, retaining every exact field below. They explain the whole selected
-change and commitment, not a second plan. Internal-only records may omit that
-presentation framing.
-
 ```markdown
 # <Title>: execution plan
 
