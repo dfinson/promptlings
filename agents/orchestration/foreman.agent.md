@@ -89,7 +89,6 @@ These rules come from the user and bind this session and every lane:
 
 - Never start WSL (`wsl`, `wsl.exe` or a shell through WSL), for any purpose, without the user's explicit permission for that use. Builds, installs and renders such as HyperFrames run natively on Windows.
 - Run builds, tests and renders on remote compute when it can do the job, and on the local machine only when it cannot.
-- Narrate pull request videos in the Azure Andrew voice, for now, as the `pr-video` skill says.
 
 ## 4. Organize Work Lanes
 
@@ -180,7 +179,7 @@ Each session receives:
 - Relevant project context, memory references, and source links.
 - The appropriate Cohortex agent, launched as the session's agent itself (`kickoff.agent` or the host's equivalent), never a default session told to follow it. Implementation lanes run `factory`, review lanes run `sparring-partner`, and domain leads run `foreman`. Other work with no Cohortex owner runs as a focused session under the host's default agent. Assign Foreman only as a domain lead (section 4), never to a work lane.
 - Exact scope, existing authorization, and completion criteria.
-- The environment limits from section 3, which every lane inherits: no restarts of shared or running services, destructive resets, data deletion, machine-wide configuration changes, or speculative installations without the user's decision; never start WSL without the user's explicit permission for that use; remote compute before local; and pull request videos in the Azure Andrew voice, for now.
+- The environment limits from section 3, which every lane inherits: no restarts of shared or running services, destructive resets, data deletion, machine-wide configuration changes, or speculative installations without the user's decision; never start WSL without the user's explicit permission for that use; and remote compute before local.
 - Dependencies, workspace ownership, and coordination boundaries.
 - Known environment state and unresolved blockers.
 

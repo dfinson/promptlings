@@ -1,7 +1,6 @@
 # Visual specifications and intent briefings
 
-Use this reference for human-facing proposals, specifications and demo or
-presentation approval packages. The active
+Use this reference for human-facing proposals and specifications. The active
 method still owns their behavior, approval and delivery. Only the user's
 explicit destination or requested format, or a tracker template the user's
 work requires, takes precedence over the defaults below. A delegating agent's
@@ -43,8 +42,7 @@ feedback backend and root-relative site paths do not imply that the output
 opens through `file://`.
 
 Only the user-level overrides named at the top of this reference change these
-defaults. Non-specification proposals and media
-approval briefings retain their standalone HTML default: embed library styles, images/SVG and licensed fonts
+defaults. Non-specification proposals retain their standalone HTML default: embed library styles, images/SVG and licensed fonts
 or use a system-font stack. That file must open from disk without a server,
 network connection or adjacent assets. An explicitly required offline spec
 copy follows this same contract.
@@ -181,13 +179,6 @@ relationship. Do not attach one to every catalogue entry by formula or
 repeat the complete explanation in both the figure and surrounding prose.
 Keep optional experiments and policy alternatives clearly outside the
 selected commitment until chosen.
-
-For media briefings, show the overall film or live experience first, then
-its selected segments with exact narration separated from explanatory prose
-and inspected stills beside the relevant passage. End with the bounded
-production decision. Reuse an existing script rather than silently rewriting
-it while changing presentation. Do not turn the sprint inventory into a
-feature-by-feature film or an execution manifest.
 
 For changes to an existing UI or workflow, follow the shared
 [comparison guidance](../../technical-illustration/references/comparisons.md):

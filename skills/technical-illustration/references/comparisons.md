@@ -61,8 +61,7 @@ it. Do not record video by default for ordinary PR communication.
 
 Document themes style the surrounding presentation, not the pixels of actual
 captures or already approved visual designs. Proposed mockups remain distinct
-from observed execution. Do not add blanket production-origin warnings in
-place of precise attribution.
+from observed execution.
 
 ## Verify the interaction people will perform
 

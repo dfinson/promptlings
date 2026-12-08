@@ -128,8 +128,6 @@ subagents and child sessions:
   renders such as HyperFrames run natively on Windows.
 - Run builds, tests and renders on remote compute when it can do the job, and
   on the local machine only when it cannot.
-- Narrate pull request videos in the Azure Andrew voice, for now, as the
-  `pr-video` skill says. Other narration keeps its default voice.
 
 ## Reporting through the lane tools
 

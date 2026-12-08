@@ -32,7 +32,7 @@ syntax as visual acceptance.
 capture route. Compare base and head under the same data, viewport and steps
 when the claim is a before/after change. Do not compose invented results.
 
-The existing [component catalog](../../technical-demo-production/references/components.md)
+The existing [component catalog](../../technical-demo-production/references/remotion.md)
 provides reusable visual sources and licensing boundaries. Static React/SVG
 components can be used without adopting a library's animation workflow.
 Use upstream documentation for the actual installed version instead of

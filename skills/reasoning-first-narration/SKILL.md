@@ -7,31 +7,26 @@ description: Write or revise natural spoken explanations for technical demos, wa
 
 ## Goal and shared foundation
 
-Produce conversational narration that develops an explanation instead of announcing conclusions. Use supplied material, an approved storyboard, verified research, or directly observable evidence. Do not imitate a named person's mannerisms without a supplied voice profile.
+Produce conversational narration that develops an explanation instead of announcing conclusions, from supplied material, an approved storyboard, verified research or directly observable evidence. Do not imitate a named person's mannerisms without a supplied voice profile.
 
-Before drafting or revising, invoke `reasoning-first-writing` through the host's skill mechanism and apply its evidence, meaning, attribution, reasoning, and language rules. If the host has no invocation mechanism, read that skill's `SKILL.md` through its documented discovery location. Do not assume a personal installation path or reach through another skill's private resources. If the foundation cannot be loaded, report the missing dependency and stop the writing task. Do not install it or silently substitute another editor.
+Before drafting or revising, invoke `reasoning-first-writing` through the host's skill mechanism (or read its `SKILL.md` through its documented discovery location) and apply its evidence, meaning, attribution, reasoning and language rules. If it cannot be loaded, report the missing dependency and stop; do not install it or substitute another editor.
 
-The shared foundation owns those rules. This skill adds spoken delivery and visual truth. Preserve source accuracy, meaningful substance, attribution and explicit scope. Within those constraints, prioritize first-listen comprehension and narrative flow over brevity or an exhaustive feature inventory. Respect delivery requirements without compressing away the reasoning. When required coverage cannot fit the requested duration, return that concrete tradeoff to the director instead of silently dropping scope or racing through it.
-
-The target is a knowledgeable engineer naturally walking colleagues through
-what they are seeing. Accurate short sentences can still sound like compressed
-release notes. Review the complete story and its surrounding context, not
-only the wording of individual blocks.
+This skill adds spoken delivery and visual truth. Within source accuracy, substance, attribution and scope, prioritize first-listen comprehension and narrative flow over brevity or a feature inventory. When required coverage cannot fit the requested duration, return that tradeoff to the director instead of silently dropping scope or racing through it. The target is a knowledgeable engineer naturally walking colleagues through what they see; accurate short sentences can still sound like compressed release notes.
 
 ## Opening hook
 
 When narration opens a demo, walkthrough, video or talk, its first spoken lines must be a hook: a few sentences that make this audience care by opening a gap the piece later closes. Without an explicit hook, technical narration drifts into a definition, an agenda or a feature list.
 
-Choose one hook type. Each one fails under the stated condition.
+Hook types to choose from, with the condition under which each fails:
 
-| Type | What it does | Fails when |
-| --- | --- | --- |
-| Concrete case | Opens on a real user, input or failure that the piece carries to its outcome | The case is generic or unrelated to the main argument |
-| End result first | Shows or states the finished output before any mechanism | It opens on setup, installation or a file listing instead |
-| Stakes | States what the problem costs this audience | The cost is abstract |
-| Surprising result | Presents a supported outcome the viewer would not predict | The piece never explains it |
-| Answerable question | Asks a specific question the piece answers | The question is vague or rhetorical |
-| Before and after | Contrasts the situation without and with the subject | It needs background the viewer lacks |
+| Type | Fails when |
+| --- | --- |
+| Concrete case: a real user, input or failure carried to its outcome | The case is generic or unrelated to the main argument |
+| End result first: the finished output before any mechanism | It opens on setup, installation or a file listing |
+| Stakes: what the problem costs this audience | The cost is abstract |
+| Surprising result: a supported outcome the viewer would not predict | The piece never explains it |
+| Answerable question the piece answers | It is vague or rhetorical |
+| Before and after | It needs background the viewer lacks |
 
 The hook passes only when every item holds:
 
@@ -52,11 +47,11 @@ These examples show variety. They are illustrative only; never reuse their wordi
 
 ## Gates
 
-### G1. Inputs, scope, and mode
+### G1. Inputs, scope and mode
 
-- For an edit, retain effective existing wording unless the requested change or a failed rule calls for revision. For new narration, use available source material. Request missing factual material instead of inventing it.
-- Select exactly one delivery mode: explicit TTS first, then explicit teleprompter, then explicit human live or recorded narration. Otherwise use human recorded narration. Apply only that mode's formatting.
-- Derive the audience from the request or source. Keep its established knowledge level. Add explanations when the user requests teaching or comprehension depends on them, rather than explaining every technical term.
+- For an edit, keep effective wording unless the request or a failed rule calls for revision. Request missing factual material instead of inventing it.
+- Select one delivery mode: explicit TTS, then explicit teleprompter, then explicit human live or recorded; otherwise human recorded.
+- Keep the audience's established knowledge level; explain terms only when teaching is requested or comprehension depends on it.
 
 ### G2. Visual and argument fidelity
 
@@ -67,62 +62,37 @@ These examples show variety. They are illustrative only; never reuse their wordi
 
 ### G3. Spoken text
 
-- Orient the listener before each unfamiliar detail: what they are looking at, what matters about it, then the mechanism and its consequence. Keep the opening hook before extended background. Name the visible object rather than relying on an ambiguous "this" or an abstract system property.
-- Let one consequential thought land at a time. Use natural conversational sentences and contractions, with length varied for meaning and rhythm. Split overloaded utterances at real idea boundaries without deleting the causal link. Word or sentence counts do not prove comprehensibility.
-- State the situation before the action it prompts. Spoken explanation usually runs: when this happens, you can do that, and here is what it does. Lead with the general case or need that makes the action worth taking, then the action, then its effect. Explain what a feature does on its own before its options or variations. A line that jumps straight to the action ("she wants it shorter, so she asks the assistant to shorten it") is grammatical but unconnected: the listener hears a step without the reason anyone would take it.
-- Introduce every name and term before relying on it: people, firms, clients, products, features, on-screen regions such as "the side list", and placeholder conventions such as square-bracket fields. Give each one a short spoken introduction (who or what it is, and why it matters here) at its first mention, or show it while it is named. Do not assume the listener read the storyboard, the source or an earlier scene they did not hear.
-- Connect the changed behavior to why it matters and to the next visible step. Reuse the same terms for the same objects. Avoid a chain of isolated feature announcements, even when each sentence is accurate.
-- Give a new idea and its on-screen evidence time to be understood. Coordinate inspection holds with the production owner instead of filling every pause with another claim. Distinguish existing baseline behavior from the actual new contribution.
-- Remove unnecessary repetition and repeated transition formulas. Keep a useful hook payoff or necessary reminder, not a section-by-section recap. Follow the foundation's semantic repetition check.
-- Exclude these strings from spoken output, case-insensitive: "let's dive in", "without further ado", "it is important to note", "we will now proceed", "this functionality enables", "game-changing", "seamless", and "in summary". Replace filler with precise information rather than a synonym of the cliche.
-- Do not insert a scripted "Not X, not Y, but Z" sequence. Retain contrasts when both sides and their relevance are supported.
+- Orient before each unfamiliar detail: what the listener is looking at, why it matters, then mechanism and consequence. Name the visible object rather than an ambiguous "this".
+- One consequential thought at a time, in natural sentences with contractions and varied length. Split overloaded utterances at real idea boundaries without losing the causal link. Word counts do not prove comprehensibility.
+- State the situation before the action it prompts: the need, then the action, then its effect. Explain what a feature does on its own before its options.
+- Introduce every name and term before relying on it (people, firms, products, features, screen regions such as "the side list", placeholder conventions) with a short spoken introduction or by showing it while named. Do not assume the listener read the storyboard or heard an earlier scene.
+- Connect each change to why it matters and to the next visible step, reusing the same terms for the same objects; avoid chains of isolated feature announcements. Distinguish baseline behavior from the new contribution.
+- Give a new idea and its on-screen evidence time to land; coordinate inspection holds with the production owner instead of filling every pause.
+- Remove unnecessary repetition and section recaps; keep a useful hook payoff.
+- Exclude, case-insensitive: "let's dive in", "without further ado", "it is important to note", "we will now proceed", "this functionality enables", "game-changing", "seamless", "in summary". Replace filler with precise information, not a synonym.
+- Do not insert a scripted "Not X, not Y, but Z" sequence; keep supported contrasts.
 
 ### G4. Delivery
 
-- **TTS:** Return spoken words only. No bracketed cues, fake hesitations, SSML, or engine-specific controls unless the user specifies the engine and its supported syntax.
-- **Teleprompter:** Return spoken words only, without bracketed cues.
-- **Human live or recording:** Use `[beat]`, `[pause]`, or `[hold for screen]` only when explicitly requested by the user or storyboard. Otherwise use punctuation and paragraph breaks.
-- Pronunciation preparation, synthesis, timing, capture, captions, and audio review remain with the production owner. When it requests separate canonical captions and spoken-form fields, apply spoken-only rules to the spoken field and preserve the requested container. Never feed unrequested editing notes to TTS.
+- **TTS and teleprompter:** spoken words only. No bracketed cues, fake hesitations, SSML or engine controls unless the user specifies the engine and its syntax.
+- **Human live or recording:** use `[beat]`, `[pause]` or `[hold for screen]` only when the user or storyboard requests them.
+- Pronunciation, synthesis, timing, capture, captions and audio review stay with the production owner. When it requests separate caption and spoken fields, apply spoken-only rules to the spoken field. Never feed editing notes to TTS.
 
 ### G5. Release
 
-Recheck the shared foundation against the evidence, then the opening hook,
-visual/argument sequence, spoken text and delivery. In the existing script
-review, run a whole-script first-listen pass at intended spoken pace against
-the screen sequence. Ask whether a listener unfamiliar with the investigation
-can identify the object, follow what changes, understand the consequence and
-connect each section to the overall story without rereading or reconstructing
-missing reasoning. Check the surrounding setup and transitions too. For every
-action line, confirm the listener has already heard the situation that prompts
-it. For every name, term, placeholder or screen region, confirm it was
-introduced at or before its first spoken use.
+Recheck the foundation, hook, visual and argument sequence, spoken text and delivery. Then run one whole-script first-listen pass at spoken pace against the screen sequence:
 
-If accurate prose still reads like compressed release notes, restructure and
-rewrite the complete affected passage now. Clarity, factual substance and the
-selected scope must survive together. Prefer concrete visible explanation over
-abstract phrasing, marketing, artificial polish or filler. This is part of
-script review, not another approval stage or permission for early full synthesis.
-Actual produced speech must still be listened to with its visuals by the
-production owner. A text pass is not evidence that that listening occurred.
+- Can a listener new to the work identify the object, follow what changes, understand the consequence and connect each section to the story without rereading?
+- Has every action line been preceded by the situation that prompts it?
+- Was every name, term, placeholder or screen region introduced at or before first use?
+- Do setup and transitions hold?
 
-Revise failures and check again. Remove or qualify unsupported claims. If that
-leaves no usable explanation, return the specific missing evidence rather than
-a fabricated script.
+If accurate prose still reads like compressed release notes, rewrite the affected passage now. This is script review, not another approval stage or permission for early full synthesis; produced speech must still be listened to with its visuals by the production owner. Remove or qualify unsupported claims; if no usable explanation remains, return the specific missing evidence. Return the complete narration without a preface unless requested; a missing dependency or evidence gap is a status response, not script.
 
-Return the complete ready-to-use narration without a preface or change report unless requested. A missing dependency or blocking evidence gap is a task-status response, not spoken script.
-
-## Examples
-
-These illustrate style, not evidence for a new script.
-
-Generic: "This update enhances robustness through improved error handling."
-
-Grounded alternative, only when supported: "This change moves validation earlier. Invalid requests are rejected before they reach the next stage, rather than failing later in the process."
+## Example
 
 Unconnected: "The adviser wants the introduction to read better, so he asks the assistant to improve it."
 
-Connected alternative, only when supported: "If the adviser isn't happy with how a section reads, he can ask the assistant to improve it. On its own, Improve rewrites the section in place. He can also give it an instruction, such as making it shorter." The general situation comes first, then the action, then what it does by default, then the variation.
+Connected, only when supported: "If the adviser isn't happy with how a section reads, he can ask the assistant to improve it. On its own, Improve rewrites the section in place. He can also give it an instruction, such as making it shorter."
 
-Source: "I kept implementing while the earlier part was still under review, mainly because we had a short window to get the demo working."
-
-Keep that voice when no change is needed. Do not recast it as "Due to timeline constraints, implementation proceeded in parallel with the review process."
+Keep a source's natural voice when no change is needed ("I kept implementing while the earlier part was still under review") rather than recasting it as "implementation proceeded in parallel with the review process".
