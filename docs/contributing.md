@@ -1,8 +1,7 @@
 # Contributing
 
 Keep each agent's purpose, output, and approval boundaries explicit. Put shared
-methods in skills. A maintainer helper can be subagent-facing without becoming
-another everyday persona.
+methods in skills. Give maintainer helpers a focused, subagent-facing role.
 
 When editing instructions, preserve required behavior while removing repetition.
 Resolve contradictions and state what happens when evidence or a required host
@@ -46,7 +45,7 @@ The workflow token writes release tags rather than commits to main.
 
 A rerun or another dispatch for the same commit and release type reuses its
 reservation. A reserved release can resume after main advances if its source
-remains on main and a newer release has not superseded it. Published archives
+remains on main and its release is still the newest. Published archives
 must match the reserved package bytes. After a publication failure, rerun the
 workflow with its existing tag.
 
@@ -59,7 +58,8 @@ for 14 days. The tarball also supports installation when direct npm access is
 unavailable, with dependencies resolved through the configured registry.
 
 [The release script](../.github/scripts/release.sh) owns version selection,
-reservation, publication and verification. Tag pushes alone do not publish.
+reservation, publication and verification. The manual workflow authorizes
+publication.
 
 ## Documentation
 
@@ -88,8 +88,8 @@ untracked agent/skill changes. Checks cover required single-line metadata,
 skill directory naming, agent em dash bans, and local inline Markdown links.
 CI also runs Markdown lint.
 
-The checker does not assess whether instructions make sense or whether a host
-will follow them. For changed instruction contracts, request semantic inspection
+Semantic inspection assesses instruction coherence and intended host behavior.
+For changed instruction contracts, request semantic inspection
 through [Artifact Inspector](../agents/maintenance/artifact-inspector.agent.md)
 or the [artifact-inspection skill](../skills/artifact-inspection/SKILL.md),
 providing the original requirements and baseline.
@@ -117,8 +117,8 @@ For specification-writing changes, use the
 [specification regression cases](../tests/specification-regressions.md).
 Check actual coordinator delegation as well as Spec Master's output. Assess
 requirement preservation and reader comprehension separately, and retain an
-explicit delivery-planning case so readability changes do not erase execution
-safeguards. Static contract assertions do not establish human readability.
+explicit delivery-planning case to preserve execution safeguards during
+readability changes. Assess human readability through the actual output.
 
 For evaluation-instruction changes, use the bounded
 [evaluation regression cases](../tests/evaluation-regressions.md). Keep expected
@@ -130,14 +130,14 @@ routing and judgment checks from native delegation or E2E acceptance.
 The reasoning and inspection prompts are original
 Cohortex text. Design influences include [HVE Core](https://github.com/microsoft/hve-core)
 and the existing Cohortex review agents. HVE's report-specific workflows and
-framework-specific contracts are not imported.
+framework-specific contracts remain with their source project.
 
 The instruction-maintenance criteria adapt the
 [HVE Builder requirements](https://github.com/microsoft/hve-core/blob/c0726875613fed25bcd7d6d42cc720b96bfe1dda/.github/skills/hve-core/hve-builder/references/requirements-catalog.md)
-without adding an HVE dependency. Code review uses two Cohortex agents:
+as original Cohortex instructions. Code review uses two Cohortex agents:
 Sparring Partner finds and the-nitcracker presents. Sparring Partner
 consolidates the built-in rubber-duck role with plan critique and conversational
-challenge, without copying the built-in agent's unavailable source prompt.
+challenge using original Cohortex instructions.
 
 Sparring Partner's review map and risk-led method routing build on its existing
 methods. Its understand-first and coverage-audit stages are informed by
