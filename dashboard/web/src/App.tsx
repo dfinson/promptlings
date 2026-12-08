@@ -5,7 +5,7 @@ import { captureKey, getKey, onUnauthorized, setKey } from "@/lib/api";
 import { AppCtx, useApp, useProvider, type Panel } from "@/lib/ctx";
 import { ago } from "@/lib/format";
 import { cn, obj, plural, str } from "@/lib/utils";
-import { entries, fileNeeds, inboxItems, laneById, nameOf } from "@/lib/model";
+import { entries, fileNeeds, hostName, inboxItems, laneById, nameOf } from "@/lib/model";
 import { TooltipProvider, Tip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Count } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import { ActivityView } from "@/views/activity";
 import { SpendView } from "@/views/spend";
 import { ReviewsView } from "@/views/reviews";
 import { PhoneView, portMovedText } from "@/views/phone";
+import { Time } from "@/views/common";
 
 type Route = "board" | "inbox" | "focus" | "changes" | "activity" | "spend" | "reviews" | "phone";
 const NAV: { section: string; items: { route: Route; label: string; icon: React.ElementType; tip: string }[] }[] = [
@@ -175,6 +176,8 @@ function Nav({ route, onPick }: { route: Route; onPick: () => void }) {
   const { s, go } = useApp();
   const needs = inboxItems(s).length + fileNeeds(s).length;
   const counts = obj(s?.footer?.counts);
+  const hosts = Object.entries(obj(s?.footer?.hosts) || {}).filter(([, n]) => Number(n) > 0);
+  const seen = str(obj(s?.footer?.foreman)?.lastChecked);
   return (
     <div className="flex h-full flex-col">
       <Tip content="Cohortex: collective intelligence, engineered execution. This is Foreman's dashboard." side="right">
@@ -221,6 +224,12 @@ function Nav({ route, onPick }: { route: Route; onPick: () => void }) {
         <Tip content="Lanes by state, counted the same way as the board">
           <p tabIndex={0} className="text-base text-foreground">{str(counts?.text) || "No lanes yet"}</p>
         </Tip>
+        {hosts.length ? (
+          <Tip content="Running lanes connected to the dashboard, by the app each one runs in">
+            <p tabIndex={0} className="mt-1">{hosts.map(([h, n]) => `${n} in ${hostName(h)}`).join(", ")}</p>
+          </Tip>
+        ) : null}
+        <p className="mt-1">{seen ? <>Foreman last called the dashboard <Time at={seen}>{ago(seen)}</Time></> : "Foreman has not called the dashboard yet"}</p>
       </div>
     </div>
   );

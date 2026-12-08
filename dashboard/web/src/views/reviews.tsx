@@ -36,26 +36,32 @@ const loopback = (v: unknown) => {
   }
 };
 
-type Site = { kind: Kind; address: string; owner: string | null; title: string; state: string; revision: string; counts: Record<string, unknown>; laneId: string; laneName: string };
+export type Site = { kind: Kind; address: string; owner: string | null; title: string; state: string; revision: string; counts: Record<string, unknown>; laneId: string; laneName: string };
+
+// The loopback review sites one lane reports.
+export function laneSites(l: any): Site[] {
+  return arr(obj(l?.data)?.sites).filter((x) => obj(x) && COLUMNS[x.kind as Kind] && loopback(x.address)).map((x) => ({
+    kind: x.kind as Kind,
+    address: loopback(x.address) as string,
+    owner: loopback(x.ownerAddress),
+    title: str(x.title) || KIND_WORD[x.kind as Kind],
+    state: str(x.state),
+    revision: str(x.revision),
+    counts: obj(x.counts) || {},
+    laneId: str(l.id),
+    laneName: str(l.title) || str(l.id),
+  }));
+}
 
 function sitesOf(s: any): Site[] {
-  return arr(s?.lanes).filter((l) => !l.endedAt).flatMap((l) =>
-    arr(obj(l.data)?.sites).filter((x) => obj(x) && COLUMNS[x.kind as Kind] && loopback(x.address)).map((x) => ({
-      kind: x.kind as Kind,
-      address: loopback(x.address) as string,
-      owner: loopback(x.ownerAddress),
-      title: str(x.title) || KIND_WORD[x.kind as Kind],
-      state: str(x.state),
-      revision: str(x.revision),
-      counts: obj(x.counts) || {},
-      laneId: str(l.id),
-      laneName: str(l.title) || str(l.id),
-    })));
+  return arr(s?.lanes).filter((l) => !l.endedAt).flatMap(laneSites);
 }
 // An unknown state goes in its kind's first column, so a site is never dropped.
 const columnOf = (x: Site) => (COLUMNS[x.kind].some((c) => c.value === x.state) ? x.state : COLUMNS[x.kind][0].value);
 const count = (x: Site, k: string) => { const n = x.counts[k]; return Number.isInteger(n) && (n as number) > 0 ? (n as number) : 0; };
-function countWords(x: Site) {
+export const siteKindWord = (x: Site) => KIND_WORD[x.kind];
+export const siteKindTip = (x: Site) => KIND_TIP[x.kind];
+export function countWords(x: Site) {
   const words: string[] = [];
   if (count(x, "waiting")) words.push(`${plural(count(x, "waiting"), "comment")} waiting`);
   if (count(x, "included")) words.push(`${count(x, "included")} included`);

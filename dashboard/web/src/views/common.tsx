@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Hand, Loader2, PauseCircle, RotateCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Copy, ExternalLink, Hand, Loader2, PauseCircle, RotateCw } from "lucide-react";
 import { useApp } from "@/lib/ctx";
 import { credits, full } from "@/lib/format";
 import { cn, endless, num, obj, str } from "@/lib/utils";
@@ -87,6 +87,53 @@ export function OpenInSession({ lane, repo, primary }: { lane: string; repo: str
     <Button variant={primary ? "default" : "outline"} tip="Asks Foreman to bring this lane's session to the front on this computer" onClick={() => send({ request: "resume-lane", repo, lane })}>
       Open in session
     </Button>
+  );
+}
+
+// A link that opens outside the dashboard, in a new tab.
+export function ExtLink({ href, tip, children }: { href: string; tip: string; children: React.ReactNode }) {
+  return (
+    <Tip content={tip}>
+      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
+        {children}
+        <ExternalLink className="size-4" aria-hidden />
+      </a>
+    </Tip>
+  );
+}
+
+// Copies text to the clipboard and says so.
+export function CopyButton({ text, label = "Copy", tip = "Copies this text so you can paste it elsewhere" }: { text: string; label?: string; tip?: string }) {
+  const { toast } = useApp();
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      tip={tip}
+      reason={text ? null : "There is no text to copy yet"}
+      onClick={async (e) => {
+        e.stopPropagation();
+        try {
+          await navigator.clipboard.writeText(text);
+          toast("Copied");
+        } catch {
+          toast("The browser did not allow copying. Select the text and copy it instead.", "error");
+        }
+      }}
+    >
+      <Copy aria-hidden />
+      {label}
+    </Button>
+  );
+}
+
+// Preformatted text a person may copy, such as a review request or a daily update.
+export function CopyBlock({ text, label, tip }: { text: string; label?: string; tip?: string }) {
+  return (
+    <div className="space-y-2">
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background px-3 py-2 font-sans text-base">{text}</pre>
+      <CopyButton text={text} label={label} tip={tip} />
+    </div>
   );
 }
 

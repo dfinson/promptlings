@@ -178,6 +178,36 @@ export function laneDoing(l: any) {
 }
 
 export const laneBranch = (l: any) => str(obj(l.data)?.branch);
+const httpUrl = (v: unknown) => (/^https?:\/\//i.test(str(v)) ? str(v) : "");
+
+// The lane's pull request from whatever it reported: a number, a link or an object, or the merged record.
+export function lanePr(l: any): { number: string; url: string; merged: boolean; mergedAt: string } | null {
+  const d = obj(l?.data) || {};
+  const m = obj(d.mergedPr);
+  let number = "";
+  let url = "";
+  for (const c of [d.pr, d.prUrl, m]) {
+    if (c == null) continue;
+    if (obj(c)) {
+      number ||= str(c.number).replace(/^#/, "");
+      url ||= httpUrl(c.url);
+    } else if (/^#?\d+$/.test(str(c))) number ||= str(c).replace(/^#/, "");
+    else if (httpUrl(c)) {
+      url ||= str(c);
+      const n = str(c).match(/\/(?:pull|pullrequest|merge_requests)\/(\d+)/i);
+      if (n) number ||= n[1];
+    }
+  }
+  if (!number && !url) return null;
+  return { number, url, merged: Boolean(l?.merged || m), mergedAt: str(m?.mergedAt) };
+}
+
+// What a waiting permission prompt asks to do, in the lane's own words when it gave them.
+export function permissionText(p: any) {
+  const x = obj(p);
+  if (!x) return "";
+  return endless(x.intention) || (str(x.kind) ? `use ${str(x.kind).replace(/[-_]/g, " ")}` : "");
+}
 
 // ---------- inbox ----------
 
@@ -402,6 +432,12 @@ export function focusGroups(s: State | null, e: Entry): FocusGroup[] {
   const busy: FocusRow[] = arr(s?.lanes)
     .filter((l) => (l.repo === e.key || entries(s).length === 1) && obj(l.attention)?.category !== "done" && activityKey(sessionActivity(e, l)) === "busy")
     .map((l) => ({ id: l.id, name: str(l.title) || l.id, verb: null, off: null, why: [activityWords(sessionActivity(e, l))].filter(Boolean), lanes: [l.id] }));
+  const pending: FocusRow[] = arr(s?.moves)
+    .filter((m) => m.repo === e.key || entries(s).length === 1)
+    .map((m) => {
+      const w = items.find((x) => str(x.id) === str(m.item));
+      return { id: `move-${str(m.item)}`, name: `${str(m.item)} ${str(m.title)}`.trim(), url: str(w?.url) || undefined, verb: null, off: null, why: [`${str(m.from) || "Current state"} to ${str(m.to)}`, str(m.stage) ? `lanes reached ${str(m.stage)}` : ""].filter(Boolean), lanes: arr(m.lanes).map(str), item: str(m.item) };
+    });
   return [
     { key: "reviews", title: "Waiting on your review", roles: ["codeHost"], rows: reviews },
     { key: "blocked", title: "Your changes blocked", roles: ["codeHost"], rows: blocked },
@@ -411,6 +447,7 @@ export function focusGroups(s: State | null, e: Entry): FocusGroup[] {
     { key: "verify", title: "Ready to verify", roles: ["tracker", "deploys"], rows: verify },
     { key: "items", title: "Your work items to move along", roles: ["tracker"], rows: acts },
     { key: "busy", title: "Lanes working now", roles: ["lanes"], rows: busy, info: true },
+    { key: "foremanMoves", title: "Work items Foreman will move", roles: ["tracker"], rows: pending, info: true },
   ];
 }
 

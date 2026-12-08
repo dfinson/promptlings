@@ -1,11 +1,11 @@
 import * as React from "react";
-import { Activity, CircleAlert, GitMerge, GitPullRequest, Hand, ListTodo, ScanEye, ShieldCheck } from "lucide-react";
+import { Activity, ArrowRight, CircleAlert, GitMerge, GitPullRequest, Hand, ListTodo, ScanEye, ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/ctx";
 import { MAX_TARGETS, VERBS, entries, focusGroups, nameOf, sortedEntries, targetBody, type Entry, type FocusGroup, type FocusRow } from "@/lib/model";
-import { plural } from "@/lib/utils";
+import { plural, str } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Empty, Section } from "@/components/ui/misc";
-import { Check, RequestButton, Row } from "./common";
+import { Check, CopyBlock, RequestButton, Row } from "./common";
 
 const CR_GROUPS = ["reviews", "blocked", "ready"];
 const ICON: Record<string, [React.ElementType, string]> = {
@@ -17,6 +17,7 @@ const ICON: Record<string, [React.ElementType, string]> = {
   verify: [ShieldCheck, "blue"],
   items: [ListTodo, "muted"],
   busy: [Activity, "blue"],
+  foremanMoves: [ArrowRight, "muted"],
 };
 const SHOWN = 12;
 
@@ -30,7 +31,22 @@ export function FocusView() {
       {list.map((e) => (
         <RepoFocus key={e.key} e={e} heading={many} />
       ))}
+      <DailyUpdate />
     </div>
+  );
+}
+
+// The stand-up text Foreman drafts from finished, planned and waiting lanes, ready to paste.
+function DailyUpdate() {
+  const { s } = useApp();
+  const u = s?.update;
+  const text = str(u?.text);
+  if (!text) return null;
+  return (
+    <Section title="Your daily update">
+      <p className="text-muted-foreground">Drafted from what lanes finished, what is planned and what is waiting. Paste it into your stand-up channel.</p>
+      <CopyBlock text={text} label="Copy update" tip="Copies the daily update so you can paste it into chat or email" />
+    </Section>
   );
 }
 

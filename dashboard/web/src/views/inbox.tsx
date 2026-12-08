@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronRight, Clock, ExternalLink, Hand, MessageSquare, 
 import { useApp } from "@/lib/ctx";
 import { ago, when } from "@/lib/format";
 import { arr, endless, num, obj, plural, str } from "@/lib/utils";
-import { INBOX_GROUPS, allFileNeeds, crByNum, deliveryWord, entryOf, fileNeeds, hostName, inboxItems, isDeferred, kindOf, laneById, needGroup, repliesFor, retryBind, type State } from "@/lib/model";
+import { INBOX_GROUPS, allFileNeeds, crByNum, deliveryWord, entryOf, fileNeeds, hostName, inboxItems, isDeferred, kindOf, laneById, nameOf, needGroup, permissionText, repliesFor, retryBind, type State } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { SheetContent } from "@/components/ui/sheet";
 import { Empty, Section, Textarea } from "@/components/ui/misc";
@@ -21,16 +21,40 @@ function answeredOf(lane: any, item: any, bind: any) {
     && (bind.escalation == null || (num(d.escalation) ?? 0) === bind.escalation)).slice(-1)[0] || null;
 }
 
-export function questionText(item: any) {
+export function questionText(item: any, s?: State | null) {
   const r = obj(item.request) || {};
   const rec = obj(item.recovery);
   if (item.notReporting) return `Not reporting: ${str(item.cause) || "no connection and no turn within 2 minutes of starting"}`;
   if (item.stoppedWithoutReason) return "Stopped without saying why";
+  if (!str(r.question) && item.category === "authorization") {
+    const p = permissionText(lanePermission(s, item));
+    return p ? `Asking permission to ${p}` : "Asking for permission in its session";
+  }
   return str(r.question) || (rec ? `${endless(rec.what) || "A recovery the lane could not finish"}.` : str(item.word));
+}
+
+// The permission prompt the lane's session is holding, from the lane record the Inbox item belongs to.
+function lanePermission(s: State | null | undefined, item: any) {
+  const lane = s ? laneById(s, str(item.lane)) : null;
+  return obj(lane?.attention)?.permission || obj(lane?.data)?.permission || null;
+}
+
+// Where an Inbox item comes from: lane, repository, phase and host.
+function itemMeta(s: State | null, i: any) {
+  const lane = laneById(s, i.lane);
+  const e = entryOf(s, str(i.repo || lane?.repo));
+  return [
+    str(i.title) || str(lane?.title) || i.lane,
+    e ? nameOf(e) : str(i.repo),
+    str(lane?.phase),
+    hostName(i.harness || lane?.harness),
+  ];
 }
 
 // What an Inbox item says: the question, why, the recommendation and its reasoning, the other options, links and what an answer binds to.
 export function ItemBody({ item }: { item: any }) {
+  const { s } = useApp();
+  const perm = item.category === "authorization" ? obj(lanePermission(s, item)) : null;
   const r = obj(item.request) || {};
   const b = obj(r.binds);
   const rec = obj(item.recovery);
@@ -40,11 +64,17 @@ export function ItemBody({ item }: { item: any }) {
   const last = arr(item.decisions).slice(-1)[0];
   return (
     <div className="space-y-3 text-base">
-      <p className="text-lg font-medium leading-snug">{questionText(item)}</p>
+      <p className="text-lg font-medium leading-snug">{questionText(item, s)}</p>
+      {perm ? (
+        <p className="text-muted-foreground">
+          The session is holding a permission prompt{str(perm.kind) ? ` (${str(perm.kind).replace(/[-_]/g, " ")})` : ""}
+          {perm.at || perm.since ? <>, waiting since <Time at={perm.at || perm.since}>{ago(perm.at || perm.since)}</Time></> : ""}. Answer it in the lane's tab: {hostName(item.harness)}{str(item.where) && str(item.where) !== str(item.lane) ? `, ${str(item.where)}` : ""}.
+        </p>
+      ) : null}
       {item.notReporting ? <p className="text-muted-foreground">Where: {hostName(item.harness)}{item.where && str(item.where) !== str(item.sessionId) && str(item.where) !== str(item.lane) ? `, ${str(item.where)}` : ""}</p> : null}
       {item.stoppedWithoutReason && item.lastMessage ? <p className="text-muted-foreground">Last message: {str(item.lastMessage).slice(0, 400)}</p> : null}
       {str(r.why) ? <p className="text-muted-foreground">{str(r.why)}</p> : null}
-      {rec ? <p className="text-muted-foreground">Retried {plural(num(rec.attempts) ?? 0, "time")}{item.escalated ? ", three tries without a fix." : "."}</p> : null}
+      {rec ? <p className="text-muted-foreground">Retried {plural(num(rec.attempts) ?? 0, "time")}{item.escalated ? ", and every try failed, so the lane stopped to ask you." : "."}</p> : null}
       {rec && endless(rec.fix) && !str(r.recommendation) ? (
         <div><p className="text-sm font-medium text-muted-foreground">Recommended</p><p>{endless(rec.fix)}, then retry.</p></div>
       ) : null}
@@ -226,12 +256,9 @@ export function InboxView() {
           <Section key={g.key} title={g.title} count={n}>
             {n ? (
               <ul className="divide-y divide-border overflow-hidden rounded-lg border bg-card">
-                {g.rows.map((i) => {
-                  const lane = laneById(s, i.lane);
-                  return (
-                    <Row key={i.lane} icon={Icon} tone={g.key} onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i)} meta={[str(i.title) || str(lane?.title) || i.lane, <Time key="at" at={i.at} focusable={false}>{ago(i.at)}</Time>]} />
-                  );
-                })}
+                {g.rows.map((i) => (
+                  <Row key={i.lane} icon={Icon} tone={g.key} onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i, s)} meta={[...itemMeta(s, i), <Time key="at" at={i.at} focusable={false}>{ago(i.at)}</Time>]} />
+                ))}
                 {g.own.map((x) => {
                   const replies = repliesFor(s, { lane: str(x.item.lane), title: str(x.item.title) });
                   return (
@@ -246,7 +273,7 @@ export function InboxView() {
       {deferred.length || deferredOwn.length ? (
         <Section title="Deferred" count={deferred.length + deferredOwn.length}>
           <ul className="divide-y divide-border overflow-hidden rounded-lg border bg-card">
-            {deferred.map((i) => <Row key={i.lane} icon={Clock} tone="muted" onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i)} meta={[str(i.title) || i.lane, <Time key="until" at={i.deferredUntil} focusable={false}>{`until ${when(i.deferredUntil)}`}</Time>]} />)}
+            {deferred.map((i) => <Row key={i.lane} icon={Clock} tone="muted" onClick={() => open({ kind: "need", lane: i.lane })} title={questionText(i, s)} meta={[...itemMeta(s, i), <Time key="until" at={i.deferredUntil} focusable={false}>{`until ${when(i.deferredUntil)}`}</Time>]} />)}
             {deferredOwn.map((x) => <Row key={x.key} icon={Clock} tone="muted" onClick={() => open({ kind: "file", key: x.key })} title={str(x.item.title)} meta={[kindOf(x.item)[0], <Time key="until" at={x.item.deferredUntil} focusable={false}>{`until ${when(x.item.deferredUntil)}`}</Time>]} />)}
           </ul>
         </Section>

@@ -3,7 +3,7 @@ import { HelpCircle, Users, Coins } from "lucide-react";
 import { useApp, remembered, remember } from "@/lib/ctx";
 import { ago, parse } from "@/lib/format";
 import { arr, cn, num, obj, plural, str } from "@/lib/utils";
-import { PHASES, PHASE_EMPTY, columnOf, entryOf, foundByScan, hostName, laneDoing, needsYou, nameOf, startOrder, viewOf, type State } from "@/lib/model";
+import { PHASES, PHASE_EMPTY, columnOf, entryOf, foundByScan, hostName, laneBranch, laneDoing, lanePr, needsYou, nameOf, startOrder, viewOf, type State } from "@/lib/model";
 import { Segmented, Empty } from "@/components/ui/misc";
 import { Tip } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import { Hint, StateBadge, Time, laneSpend } from "./common";
 const STATES = [
   { value: "all", label: "All", test: (_: any) => true },
   { value: "needs", label: "Needs me", test: needsYou },
+  { value: "stalled", label: "Stalled", test: (l: any) => !!obj(l.attention)?.stalled },
   { value: "recovering", label: "Recovering", test: (l: any) => obj(l.attention)?.category === "recovering" },
   { value: "moving", label: "Moving", test: (l: any) => obj(l.attention)?.category === "moving" },
   { value: "queued", label: "Queued", test: (l: any) => obj(l.attention)?.category === "dependency" },
@@ -188,6 +189,12 @@ export function LaneCard({ lane: l }: { lane: any }) {
   const helpers = arr(obj(l.data)?.subagents).length;
   const cost = laneSpend(spend, l.id);
   const deps = arr(l.dependsOn).filter((d: any) => !d.merged);
+  const a = obj(l.attention) || {};
+  const d = obj(l.data) || {};
+  const pr = lanePr(l);
+  const branch = laneBranch(l);
+  const tries = num(obj(l.recovery)?.attempts);
+  const cause = str(a.cause);
   return (
     <Tip content="Opens the lane panel with its status, history and actions">
     <button
@@ -201,7 +208,15 @@ export function LaneCard({ lane: l }: { lane: any }) {
         <StateBadge lane={l} focusable={false} />
         {foundByScan(l) ? <ScanBadge /> : null}
       </span>
-      <Hint tip={laneDoing(l)} focusable={false} className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}</Hint>
+      <Hint tip={laneDoing(l)} focusable={false} className="line-clamp-3 break-words text-sm text-muted-foreground">{laneDoing(l)}{d.doingAt && str(l.doing) ? `, since ${ago(d.doingAt)}` : ""}</Hint>
+      {cause ? <Hint tip="Why Foreman shows this state" focusable={false} className="line-clamp-2 break-words text-sm text-amber-300">{cause}</Hint> : null}
+      {tries ? <Hint tip="Foreman retries a failed step up to 3 times before it asks you" focusable={false} className="text-sm text-amber-300">Retry {tries} of 3</Hint> : null}
+      {pr || branch ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          {pr ? <Hint tip={pr.merged ? "The lane's pull request has merged" : "The lane's pull request. Open the lane panel for the link."} focusable={false} className={pr.merged ? "text-emerald-300" : undefined}>{pr.number ? `PR #${pr.number}` : "Pull request"}{pr.merged ? ", merged" : ""}</Hint> : null}
+          {branch ? <Hint tip={`Branch: ${branch}`} focusable={false} className="min-w-0 truncate font-mono">{branch}</Hint> : null}
+        </span>
+      ) : null}
       {deps.length ? <Hint tip="Lanes that must merge before Foreman starts this one" focusable={false} className="text-sm text-muted-foreground">Waits on {deps.map((d: any) => str(d.title) || d.id).join(", ")}</Hint> : null}
       {num(l.attempt) && num(l.attempt)! > 1 ? <Hint tip="The lane's try number. Above 1 means Foreman restarted it after an earlier try." focusable={false} className="text-sm text-amber-300">Attempt {l.attempt}</Hint> : null}
       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
