@@ -38,7 +38,7 @@ Retrieve required files into a run-specific local destination. Verify they can b
 
 ## When done, stop and remove
 
-On completion, failure, cancellation or timeout, use the same context and recorded ID. Stop the container if still running with a finite grace period:
+Apply the `remote-container-jobs` teardown with the same context and recorded ID. Stop the container if still running with a finite grace period:
 
 ```text
 docker --context CONTEXT container stop --timeout GRACE_SECONDS CONTAINER_ID
@@ -52,6 +52,6 @@ docker --context CONTEXT container rm CONTAINER_ID
 docker --context CONTEXT container inspect CONTAINER_ID
 ```
 
-Verify not-found from that daemon, not a connection error. Remove run-owned temporary volumes, networks and staging too, including partial setup. Do not prune shared resources. Missing output is not a reason to keep the container running. Report any retained resource and its next removal action.
+Verify not-found from that daemon, not a connection error. Remove run-owned temporary volumes, networks and staging too. Do not prune shared resources.
 
 [Remote engine access](https://docs.docker.com/engine/security/protect-access/) | [Bind mounts](https://docs.docker.com/engine/storage/bind-mounts/) | [Wait](https://docs.docker.com/reference/cli/docker/container/wait/) | [Copy](https://docs.docker.com/reference/cli/docker/container/cp/) | [Bounded stop](https://docs.docker.com/reference/cli/docker/container/stop/)

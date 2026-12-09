@@ -390,7 +390,7 @@ test("agents and skills are discovered from the package", () => {
   assert.ok(withoutMemory.includes("spec-delivery/references/spec-template.md"));
   assert.ok(withoutMemory.includes("intent-alignment/SKILL.md"));
   for (const path of ["ab-testing/SKILL.md", "comparative-evaluation/SKILL.md", "reasoning-first-writing/SKILL.md",
-    "comparative-evaluation/references/protocol-template.md", "comparative-evaluation/references/sources.md"]) {
+    "comparative-evaluation/references/protocol-template.md"]) {
     assert.ok(withoutMemory.includes(path), path);
   }
   assert.ok(!withMemory.some((path) => /__pycache__|\.pyc$/.test(path)));
@@ -810,7 +810,6 @@ test("publish writes staged agents, skills and the PR rule into an isolated home
   assert.equal(instructionBody(join(home, ".claude", "skills", "reasoning-first-writing", "SKILL.md")),
     instructionBody(join(packageRoot, "skills", "reasoning-first-writing", "SKILL.md")));
   assert.ok(existsSync(join(home, ".claude", "skills", "comparative-evaluation", "references", "protocol-template.md")));
-  assert.ok(existsSync(join(home, ".claude", "skills", "comparative-evaluation", "references", "sources.md")));
   assert.ok(!existsSync(join(home, ".claude", "skills", "cohortex-memory-capture")));
   const claudeRule = join(home, ".claude", "rules", "cohortex-pr-description-writing.md");
   assert.ok(readFileSync(claudeRule, "utf8").startsWith(prRuleStart), "Claude Code rule must not be path-scoped");

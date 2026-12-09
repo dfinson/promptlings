@@ -34,7 +34,7 @@ Read the declared artifact under the exact run prefix or digest. Report the exec
 
 ## When done, tear it down
 
-When done, or on failure, cancellation or timeout, stop the captured execution if still active. Do not stop other executions of a shared Job.
+Apply the `remote-container-jobs` teardown to the captured execution. Stop it if still active, never other executions of a shared Job.
 
 ```text
 az containerapp job stop --subscription SUB --resource-group RG --name JOB --job-execution-name EXECUTION
@@ -42,6 +42,6 @@ az containerapp job execution show --subscription SUB --resource-group RG --name
 az containerapp job replica list --subscription SUB --resource-group RG --name JOB --execution EXECUTION
 ```
 
-Verify terminal execution and no active owned replicas. Collect results, remove temporary resources created for this run and verify removal. Delete the Job definition only if it is run-owned and unused by other executions. Preserve shared infrastructure and required outputs. Missing files do not justify keeping replicas running. Report anything retained and its next removal action.
+Verify terminal execution and no active owned replicas. Delete the Job definition only if it is run-owned and unused by other executions.
 
 [Job, execution and replica semantics](https://learn.microsoft.com/en-us/azure/container-apps/jobs) | [Execution-specific stop](https://learn.microsoft.com/en-us/cli/azure/containerapp/job#az-containerapp-job-stop) | [CLI execution](https://learn.microsoft.com/en-us/cli/azure/containerapp/job/execution) | [Replica discovery](https://learn.microsoft.com/en-us/cli/azure/containerapp/job/replica) | [CLI logs](https://learn.microsoft.com/en-us/cli/azure/containerapp/job/logs)

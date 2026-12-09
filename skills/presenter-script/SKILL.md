@@ -28,7 +28,7 @@ A beat that moves the model with no Read line is unfinished. Before handoff, wal
 4. **Exploration segments:** the question, two or three moves with their preset keys, a hard timebox, the answer and the reset.
 5. **Capture prompts** where a later stop uses the room's answer.
 6. **Video cues** with their audio mode.
-7. **Transitions** between sections, written with `narrative-transitions`.
+7. **Transitions** between sections, following [Transitions](#transitions).
 8. **Close, fully scripted (about 30 seconds):** call back to the hook's question, state the answer and the next action.
 9. **Fallbacks:** one line for every live run and capture.
 
@@ -63,6 +63,14 @@ Write the audio mode on every video cue:
 - **AMBIENT:** when the sound is evidence. Say what to listen for, then pause two to three seconds after it plays.
 
 For every clip, script the setup (why recorded, what it answers), the chapter keys used, the takeaway and the bridge back to the next live stop.
+
+## Transitions
+
+The presenter carries every turn, so each boundary needs a spoken bridge; if a listener would be lost without the stop title, the bridge is missing. Open each section from what the room already holds and move to what is new: bridge from the question the last stop answered or left open to the next stop's question, before touching its controls. Link by reason ("therefore", or "but" where the sources establish the tension), not sequence ("and then"). A recap is not a link, and a transition never adds a claim the sources do not support. Avoid read-out titles, slogans, agenda lines ("Next, I will talk about") and callbacks the audience must decode; a plain signpost is fine.
+
+Crossing into code, start from the behavior just shown and name where it lives ("That rejection happens in the installer's name check"), establishing file and function before detail. Inside code, narrate one highlighted block at a time and name each new file or function as the view changes. Crossing out, carry the mechanism back to its consequence or the next question.
+
+Audit all boundaries together: summarize each section in one sentence and check that the idea ending one becomes the known start of the next, then read the script aloud without titles. After any fix or reorder, re-check every boundary.
 
 ## Questions and failure
 

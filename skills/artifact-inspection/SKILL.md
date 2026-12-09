@@ -24,4 +24,4 @@ Give maintainers an evidence-backed assessment of an instruction artifact and it
 
 Return execution as `Complete`, `Partial`, or `Blocked`, and semantic verdict as `Pass`, `Revise`, or `Unavailable`. Include mechanical check results, findings, and unassessed boundaries. A complete inspection can have a `Revise` verdict. An unavailable required check prevents an unqualified pass.
 
-Stop when the target and its affected contracts are assessed or required evidence is inaccessible. The caller owns corrections and publication. Neither this skill nor Artifact Inspector approves a contribution or makes changes.
+Stop when the target and its affected contracts are assessed or required evidence is inaccessible. The caller owns corrections and publication. This skill does not approve a contribution or make changes.

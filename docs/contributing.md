@@ -11,11 +11,7 @@ that is the intended change. All `.agent.md` files must explicitly ban em dashes
 ## Administrator releases
 
 Repository administrators publish npm releases. Ordinary contributions go through
-pull requests. Each release job checks the current administrator permission of
-both the original actor and the actor starting a rerun before doing release work.
-Permission lookup failures stop the job.
-
-After merging product changes into `main`, an administrator selects
+pull requests. After merging product changes into `main`, an administrator selects
 **Actions > Publish > Run workflow** on **main**, or runs:
 
 ```shell
@@ -23,43 +19,16 @@ gh workflow run publish.yml --ref main
 ```
 
 The default release type is `alpha`. Choose `beta`, `patch`, `minor` or `major`
-in the workflow, or pass `-f release_type=minor`. The workflow computes and
-stamps its version in its temporary checkout. It requires a manual run from
-main and uses npm trusted publishing with provenance.
+in the workflow, or pass `-f release_type=minor`. Every release type is published
+as `latest` through npm trusted publishing with provenance, after the stamped
+package passes on Windows, macOS and Linux. After a publication failure, rerun
+the workflow with its existing tag. After a verification failure, rerun failed
+jobs. The downloaded tarball stays in the `cohortex-release-<RUN_ID>` workflow
+artifact for 14 days.
 
-The source manifest is the development baseline. The npm `latest` tag identifies
-the installed release. Version selection considers the source baseline, release
-tags and published npm versions. Prerelease increments advance the selected
-channel. Returning to an earlier channel advances the patch so precedence
-increases. Stable increments follow npm SemVer, including finalizing a
-prerelease. Every release type is published as `latest`.
-
-The workflow tests the stamped package on Windows, macOS and Linux, reserves an
-annotated version tag on the selected commit and publishes that exact package.
-Preparation and reservation both check source freshness against main. If main
-advances before reservation, start a new run from main.
-
-Release runs stay serialized through registry verification. The queue retains up
-to 100 waiting runs. An active release continues when another is dispatched.
-The workflow token writes release tags rather than commits to main.
-
-A rerun or another dispatch for the same commit and release type reuses its
-reservation. A reserved release can resume after main advances if its source
-remains on main and its release is still the newest. Published archives
-must match the reserved package bytes. After a publication failure, rerun the
-workflow with its existing tag.
-
-Registry verification checks `latest`, downloads the exact package and checks
-archive integrity. It retries registry metadata up to 30 times, ten seconds
-apart. Each request has a 30-second timeout and up to three transport retries
-within 120 seconds. Rerun failed jobs after a verification failure. The downloaded
-tarball and metadata remain in the `cohortex-release-<RUN_ID>` workflow artifact
-for 14 days. The tarball also supports installation when direct npm access is
-unavailable, with dependencies resolved through the configured registry.
-
-[The release script](../.github/scripts/release.sh) owns version selection,
-reservation, publication and verification. The manual workflow authorizes
-publication.
+[The release script](../.github/scripts/release.sh) owns permission checks,
+version selection, tag reservation, publication and registry verification. The
+manual workflow authorizes publication.
 
 ## Documentation
 
@@ -89,9 +58,8 @@ skill directory naming, agent em dash bans, and local inline Markdown links.
 CI also runs Markdown lint.
 
 Semantic inspection assesses instruction coherence and intended host behavior.
-For changed instruction contracts, request semantic inspection
-through [Artifact Inspector](../agents/maintenance/artifact-inspector.agent.md)
-or the [artifact-inspection skill](../skills/artifact-inspection/SKILL.md),
+For changed instruction contracts, request semantic inspection through the
+[artifact-inspection skill](../skills/artifact-inspection/SKILL.md),
 providing the original requirements and baseline.
 
 For review-agent changes, run the relevant [review regression cases](../tests/review-regressions.md)
