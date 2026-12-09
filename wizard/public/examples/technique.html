@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cohortex technique example</title>
+<!-- One page for the ten Cohortex storytelling and evidence techniques. The hash picks the technique.
+     The wizard posts {type:"motion-demo:seek", time}; without it the page animates itself on an 8 second loop. -->
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #0d1117; color: #e6edf3;
+    font: 500 28px/1.3 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.on { display: block; }
+  .title { position: absolute; left: 64px; top: 48px; font-size: 26px; color: #8b949e; letter-spacing: .02em; }
+  .big { position: absolute; left: 64px; right: 64px; font-size: 64px; font-weight: 700; line-height: 1.1; }
+  .box { position: absolute; border-radius: 14px; background: #161b22; border: 2px solid #30363d; box-sizing: border-box; }
+  .pill { position: absolute; padding: 10px 22px; border-radius: 999px; font-size: 26px; font-weight: 600; }
+  .ok { background: #1f6f43; color: #e6ffed; }
+  .bad { background: #8e1519; color: #ffebe9; }
+  .accent { color: #58a6ff; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .line { position: absolute; height: 6px; background: #58a6ff; border-radius: 3px; transform-origin: left center; }
+  .cursor { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(88,166,255,.35); border: 3px solid #58a6ff; }
+  .node { position: absolute; width: 220px; height: 96px; border-radius: 14px; background: #161b22; border: 2px solid #30363d;
+    display: flex; align-items: center; justify-content: center; font-size: 26px; box-sizing: border-box; }
+  .code div { height: 44px; padding-left: 24px; white-space: pre; }
+  .hl { position: absolute; left: 0; right: 0; top: 28px; height: 44px; background: rgba(88,166,255,.18); border-left: 6px solid #58a6ff; }
+</style>
+</head>
+<body>
+
+<section class="scene" id="result-first">
+  <div class="title">Result first</div>
+  <div class="big" id="rf-result" style="top:200px">Install finished in <span class="accent">41 s</span></div>
+  <div class="pill ok" id="rf-badge" style="left:64px;top:320px">Done</div>
+  <div class="big" id="rf-how" style="top:440px;font-size:40px;color:#8b949e">Here is how it got there</div>
+</section>
+
+<section class="scene" id="failure-first">
+  <div class="title">Failure first</div>
+  <div class="box mono" style="left:64px;top:140px;width:1152px;height:300px;padding:28px;font-size:26px">
+    <div>$ deploy --prod</div>
+    <div id="ff-err" style="color:#ff7b72">error: config missing, deploy stopped</div>
+  </div>
+  <div class="pill ok" id="ff-fix" style="left:64px;top:500px">Now it works</div>
+</section>
+
+<section class="scene" id="mechanism-first">
+  <div class="title">Mechanism first</div>
+  <div class="node" id="mf-a" style="left:120px;top:300px">Request</div>
+  <div class="node" id="mf-b" style="left:530px;top:300px">Queue</div>
+  <div class="node" id="mf-c" style="left:940px;top:300px">Worker</div>
+  <div class="line" id="mf-l1" style="left:340px;top:345px;width:190px"></div>
+  <div class="line" id="mf-l2" style="left:750px;top:345px;width:190px"></div>
+  <div class="big" id="mf-out" style="top:500px;font-size:40px">So the result follows from the parts</div>
+</section>
+
+<section class="scene" id="question-first">
+  <div class="title">Question first</div>
+  <div class="big" id="qf-q" style="top:220px">Why does the build take <span class="accent">six minutes</span>?</div>
+  <div class="big" id="qf-a" style="top:430px;font-size:40px;color:#8b949e">The film answers it, step by step</div>
+</section>
+
+<section class="scene" id="app-capture">
+  <div class="title">Real application capture</div>
+  <div class="box" style="left:120px;top:110px;width:1040px;height:560px;overflow:hidden">
+    <div style="height:48px;background:#21262d;border-bottom:2px solid #30363d"></div>
+    <div class="box" style="left:40px;top:90px;width:300px;height:400px;background:#0d1117"></div>
+    <div class="box" id="ac-card" style="left:380px;top:90px;width:620px;height:180px;background:#0d1117"></div>
+    <div class="pill ok" style="left:380px;top:320px">Save</div>
+    <div class="pill" id="ac-toast" style="left:640px;top:420px;background:#21262d;border:2px solid #3fb950">Saved</div>
+    <div class="cursor" id="ac-cursor"></div>
+  </div>
+</section>
+
+<section class="scene" id="terminal-capture">
+  <div class="title">Terminal capture</div>
+  <div class="box mono" style="left:64px;top:110px;width:1152px;height:560px;padding:28px;font-size:26px;background:#010409">
+    <div id="tc-lines"></div>
+  </div>
+</section>
+
+<section class="scene" id="code-walkthrough">
+  <div class="title">Code walkthrough</div>
+  <div class="box mono code" style="left:64px;top:110px;width:1152px;height:560px;padding-top:28px;font-size:26px;overflow:hidden">
+    <div class="hl" id="cw-hl"></div>
+    <div style="position:relative">
+      <div><span style="color:#ff7b72">export function</span> <span style="color:#d2a8ff">plan</span>(options) {</div>
+      <div>  const steps = collect(options);</div>
+      <div>  if (!steps.length) <span style="color:#ff7b72">return</span> null;</div>
+      <div>  validate(steps);</div>
+      <div>  <span style="color:#ff7b72">return</span> steps.map(describe);</div>
+      <div>}</div>
+    </div>
+  </div>
+  <div class="pill" id="cw-note" style="right:100px;top:300px;background:#1f2d3d;border:2px solid #58a6ff">Stops early on nothing to do</div>
+</section>
+
+<section class="scene" id="side-by-side">
+  <div class="title">Side by side</div>
+  <div class="box" style="left:64px;top:110px;width:560px;height:520px"></div>
+  <div class="box" style="left:656px;top:110px;width:560px;height:520px"></div>
+  <div class="pill bad" style="left:96px;top:140px">Before</div>
+  <div class="pill ok" style="left:688px;top:140px">After</div>
+  <div class="box" id="sb-before" style="left:96px;top:230px;width:496px;height:60px;background:#30363d"></div>
+  <div class="box" id="sb-after" style="left:688px;top:230px;width:496px;height:60px;background:#1f6f43"></div>
+  <div class="big" id="sb-b-time" style="left:96px;top:330px;font-size:48px">6 min</div>
+  <div class="big" id="sb-a-time" style="left:688px;top:330px;font-size:48px">40 s</div>
+</section>
+
+<section class="scene" id="traced-diagram">
+  <div class="title">Traced diagram</div>
+  <svg width="1280" height="720" style="position:absolute;inset:0">
+    <g fill="#161b22" stroke="#30363d" stroke-width="2">
+      <rect x="100" y="160" width="220" height="90" rx="14"/><rect x="530" y="160" width="220" height="90" rx="14"/>
+      <rect x="960" y="160" width="220" height="90" rx="14"/><rect x="530" y="460" width="220" height="90" rx="14"/>
+    </g>
+    <g fill="#e6edf3" font-size="26" text-anchor="middle">
+      <text x="210" y="214">CLI</text><text x="640" y="214">Planner</text><text x="1070" y="214">Installer</text><text x="640" y="514">Cache</text>
+    </g>
+    <path id="td-path" d="M320 205 H530 M750 205 H960 M640 250 V460" fill="none" stroke="#58a6ff" stroke-width="6" stroke-linecap="round"/>
+    <circle id="td-dot" r="12" fill="#58a6ff"/>
+  </svg>
+</section>
+
+<section class="scene" id="illustration">
+  <div class="title">Illustration</div>
+  <svg width="1280" height="720" style="position:absolute;inset:0">
+    <g id="il-stack">
+      <rect x="440" y="420" width="400" height="70" rx="12" fill="#1f6f43"/>
+      <rect x="440" y="340" width="400" height="70" rx="12" fill="#1f4f8f"/>
+      <rect x="440" y="260" width="400" height="70" rx="12" fill="#6e40c9"/>
+    </g>
+    <circle id="il-sun" cx="1000" cy="200" r="60" fill="#d29922"/>
+    <text x="640" y="580" fill="#8b949e" font-size="30" text-anchor="middle">An idea drawn, not captured</text>
+  </svg>
+</section>
+
+<script>
+(function () {
+  var ids = ["result-first", "failure-first", "mechanism-first", "question-first", "app-capture", "terminal-capture",
+    "code-walkthrough", "side-by-side", "traced-diagram", "illustration"];
+  var current = null;
+  function $(id) { return document.getElementById(id); }
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function ease(v) { v = clamp(v); return v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2; }
+  function span(t, a, b) { return ease((t - a) / (b - a)); }
+  function show(el, p, dy) { el.style.opacity = p; el.style.transform = "translateY(" + ((1 - p) * (dy || 24)) + "px)"; }
+
+  var terminal = ["$ cohortex install --demo", "Planning 14 steps", "  fetch library   done", "  build index     done",
+    "  install wizard  done", "Installed in 41 s"];
+  var path = null, pathLength = 0;
+
+  var draw = {
+    "result-first": function (t) { show($("rf-result"), span(t, 0, 1)); show($("rf-badge"), span(t, 0.8, 1.6)); show($("rf-how"), span(t, 3, 4)); },
+    "failure-first": function (t) {
+      var err = $("ff-err"); err.style.opacity = span(t, 0.8, 1.4);
+      err.style.transform = "translateX(" + (t > 1.4 && t < 2.2 ? Math.sin(t * 40) * 6 : 0) + "px)";
+      show($("ff-fix"), span(t, 4, 5));
+    },
+    "mechanism-first": function (t) {
+      show($("mf-a"), span(t, 0, 0.8)); show($("mf-b"), span(t, 1.2, 2)); show($("mf-c"), span(t, 2.4, 3.2));
+      $("mf-l1").style.transform = "scaleX(" + span(t, 0.8, 1.4) + ")"; $("mf-l2").style.transform = "scaleX(" + span(t, 2, 2.6) + ")";
+      show($("mf-out"), span(t, 4, 5));
+    },
+    "question-first": function (t) { show($("qf-q"), span(t, 0, 1.2)); show($("qf-a"), span(t, 3.5, 4.5)); },
+    "app-capture": function (t) {
+      var c = $("ac-cursor"), p = span(t, 0.5, 2.5);
+      c.style.left = (100 + p * 340) + "px"; c.style.top = (450 - p * 110) + "px";
+      c.style.transform = "scale(" + (t > 2.6 && t < 3 ? 0.7 : 1) + ")";
+      show($("ac-toast"), span(t, 3, 3.6), 12);
+      $("ac-card").style.borderColor = t > 3 ? "#3fb950" : "#30363d";
+    },
+    "terminal-capture": function (t) {
+      var shown = Math.min(terminal.length, Math.floor(t / 0.9) + 1), html = "";
+      for (var i = 0; i < shown; i++) html += "<div" + (i === terminal.length - 1 ? ' style="color:#3fb950"' : "") + ">" + terminal[i] + "</div>";
+      $("tc-lines").innerHTML = html + (Math.floor(t * 2) % 2 ? "<div>_</div>" : "<div>&nbsp;</div>");
+    },
+    "code-walkthrough": function (t) {
+      var line = t < 2 ? 1 : t < 4.5 ? 2 : 4;
+      $("cw-hl").style.transform = "translateY(" + (line * 44) + "px)";
+      show($("cw-note"), span(t, 2.4, 3.2) * (t < 4.6 ? 1 : 1 - span(t, 4.6, 5)), 12);
+    },
+    "side-by-side": function (t) {
+      $("sb-before").style.width = (496 * span(t, 0.5, 6.5)) + "px";
+      $("sb-after").style.width = (496 * span(t, 0.5, 1.5)) + "px";
+      show($("sb-b-time"), span(t, 6.5, 7)); show($("sb-a-time"), span(t, 1.5, 2));
+    },
+    "traced-diagram": function (t) {
+      if (!path) { path = $("td-path"); pathLength = path.getTotalLength(); path.style.strokeDasharray = pathLength; }
+      var p = span(t, 0.3, 6);
+      path.style.strokeDashoffset = pathLength * (1 - p);
+      var pt = path.getPointAtLength(pathLength * p);
+      $("td-dot").setAttribute("cx", pt.x); $("td-dot").setAttribute("cy", pt.y);
+    },
+    "illustration": function (t) {
+      var blocks = $("il-stack").children;
+      for (var i = 0; i < blocks.length; i++) {
+        var p = span(t, i * 0.7, i * 0.7 + 0.8);
+        blocks[i].style.opacity = p; blocks[i].style.transform = "translateY(" + ((1 - p) * -60) + "px)";
+      }
+      $("il-sun").setAttribute("cy", 220 - Math.sin(t / 8 * Math.PI) * 60);
+    }
+  };
+
+  function pick() {
+    var id = (location.hash || "").slice(1);
+    if (ids.indexOf(id) < 0) id = ids[0];
+    if (current) $(current).classList.remove("on");
+    current = id;
+    $(current).classList.add("on");
+  }
+  function render(t) { draw[current](((t % 8) + 8) % 8); }
+
+  var lastSeek = -Infinity, start = performance.now();
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (data && data.type === "motion-demo:seek" && typeof data.time === "number") { lastSeek = performance.now(); render(data.time); }
+  });
+  window.addEventListener("hashchange", function () { pick(); render(0); });
+  function tick(now) {
+    if (now - lastSeek > 500) render((now - start) / 1000);
+    requestAnimationFrame(tick);
+  }
+  pick();
+  render(0);
+  requestAnimationFrame(tick);
+  if (window.parent !== window) window.parent.postMessage({ type: "motion-demo:ready" }, "*");
+})();
+</script>
+</body>
+</html>

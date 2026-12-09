@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { discoverAgents, packageRoot } from "../lib/content.js";
-import { includesDashboard, includesMemorySkill, includesReadSide, publish, registerLaneTools, registerStopHook } from "../lib/publish.js";
+import { includesDashboard, includesWizard, includesMemorySkill, includesReadSide, publish, registerLaneTools, registerStopHook } from "../lib/publish.js";
 import { includesCodeburn, parseArgs, usage } from "../lib/options.js";
 import { InstallError, runPackage } from "../lib/run.js";
 
@@ -20,6 +20,7 @@ function printPlan(options) {
   console.log(`Memory read-side rule: ${on(includesReadSide(options))}.`);
   console.log("PR description rule: yes.");
   console.log(`Foreman dashboard and lane tools MCP server: ${on(includesDashboard(options))}.`);
+  console.log(`Technical Demo creative wizard and pinned OpenMotion library: ${on(includesWizard(options))}.`);
   console.log(`Basic Memory: login startup=yes, backend port=${options.memoryPort}, MCP proxy port=${options.memoryProxyPort}, skills=yes.`);
   console.log(`Memory storage: ${options.memoryBackend || "preserve existing backend, otherwise SQLite"}.`);
   if (options.memoryBackend === "postgres") {

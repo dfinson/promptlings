@@ -20,6 +20,8 @@
     "rules/",
     "dashboard/",
     "!dashboard/web",
+    "wizard/",
+    "!wizard/web",
     "npm-shrinkwrap.json",
     "!**/__pycache__",
     "!**/*.pyc"
