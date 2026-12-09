@@ -1,6 +1,6 @@
 ---
 name: remote-container-jobs
-description: Offload a build, test, render or live service from the local machine to remote compute and bring back its results. Use to choose a target, adopt or create its durable base, drive a service remotely, or recover a batch run after disconnect. For a known batch target, use its matching runtime skill.
+description: Offload a build, test, render, demo, experiment or live service from the local machine to remote compute and bring back its results. Use to pick the lightest fitting target, create short-lived resources for one run, drive a service remotely, or recover a batch run after disconnect. For a known batch target, use its matching runtime skill.
 ---
 
 # Offload work and recover its results
@@ -9,7 +9,15 @@ Start with what the caller needs back. A live browser test needs a service the l
 
 ## Choose and prepare the target
 
-Prefer the user's designated target. Verify the account and endpoint, permission to send the specific source and data there, and authority to run the workload. An installed CLI or an accessible account is not approval. If several suitable targets remain and none has been selected, resolve the choice before submission.
+Prefer the user's designated target. Verify the account and endpoint, permission to send the specific source and data there, and authority to run the workload. An installed CLI or an accessible account is not approval. If several suitable targets remain and none has been selected, resolve the choice before submission. Pass the account, subscription, tenant, project, region or context explicitly on every command. Never rely on the CLI's current default.
+
+Choose the lightest compute that fits the purpose:
+
+1. An existing target meant for this kind of work, used within its rules.
+2. A short-lived resource you create for this run on an approved account, such as one container, Job execution, single-container app or VM. Tag it with purpose, owner and expiry, and remove it when done.
+3. A new durable base, only when the work recurs and nothing existing fits.
+
+Reuse a resource only when its lifecycle matches your work. A pull request preview, CI runner or another session's app belongs to its owner, whose naming, cleanup and reaper rules follow that owner's lifecycle. For a demo, recording, experiment or other unrelated purpose, do not borrow it or disguise your run (for example, an invented PR number or re-tagged images) to satisfy its rules. Create what you need under option 2.
 
 For a finite command, load only the matching companion through the host's skill mechanism:
 
@@ -23,11 +31,11 @@ For a finite command, load only the matching companion through the host's skill 
 
 Lambda needs a compatible event handler, not an arbitrary container command. For another target, establish from its native documentation how to submit, identify, observe and recover the run. If a necessary capability or companion is missing, name it rather than silently running locally.
 
-Identify what will execute the work, how it reads the input and how the caller retrieves the output. These do not require three new resources. An existing Docker host may supply all three. When durable resources are missing:
+Identify what will execute the work, how it reads the input and how the caller retrieves the output. These do not require three new resources. An existing Docker host may supply all three. Short-lived resources for one run need no infrastructure-as-code project: create them with the provider's CLI, keep them out of durable state and tear them down. When a durable base is missing:
 
 1. Use the user's Terraform or OpenTofu project, provider versions and approved backend. Keep protected state outside the checkout. Reference infrastructure owned elsewhere. Import an existing resource only with authority to manage it.
 2. Plan the missing compute base, image registry or result store as needed. Protect managed shared resources against destruction. Inspect the plan for the correct account, replacements and deletions. Reject a plan that destroys or replaces shared infrastructure. Apply only the reviewed plan with authorization, then check that an unchanged second plan proposes no changes.
-3. If neither tool is available, use a provider-native setup only with the same explicit scope, ownership checks and approval. Keep transient executions out of durable state. Do not create a new scheduler or provision a base when the existing one suffices.
+3. If neither tool is available, use a provider-native setup only with the same explicit scope, ownership checks and approval. Do not create a new scheduler or provision a base when the existing one suffices.
 
 ## Bind one run
 
@@ -37,7 +45,7 @@ Give each run its own input and output locations and ownership marker. Keep a no
 
 ## Drive a service or collect a batch result
 
-**Service:** Use the target's service primitive and the application's own setup. Establish an authorized path from the local driver, such as a private tunnel or an existing endpoint. Do not open public ingress by default. Wait for application readiness and exercise it from the actual driver before reporting it reachable. Drive the service and collect the declared outputs while it is available.
+**Service:** Use the target's lightest service primitive, such as a container on a remote Docker context, a single Container App in an existing environment or a Cloud Run service, and the application's own setup. Establish an authorized path from the local driver, such as a private tunnel or an existing endpoint. Do not open public ingress by default. Wait for application readiness and exercise it from the actual driver before reporting it reachable. Drive the service and collect the declared outputs while it is available.
 
 **Batch:** Choose the return path before launch. Prefer a run-specific object-store location for files a worker must publish before exit. An OCI artifact is an alternative when the workload can push and the caller can pull. For an unproved push path, verify both identities with an authorized marker round trip first. An image pull proves neither operation. Direct retrieval is enough when the runtime retains a readable result, such as a stopped Docker container. A completed Kubernetes Pod alone is not enough. Follow the captured execution through retries and correlate outputs with the expected attempt or task.
 
