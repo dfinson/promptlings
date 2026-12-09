@@ -73,7 +73,8 @@ Preserve the director's protocol fields, evidence attribution, verdict scope,
 execution status, hard failures, accounting gaps and uncertainty. If the results
 cannot answer the original question at the agreed scope, open the user-facing
 report with **The experiment failed to answer the question.** and state the
-concrete gap, even if the director buried it. `comparative-evaluation` defines
+concrete gap, even if the director buried it. Do not present completed trials
+or a narrower post-hoc question as success. `comparative-evaluation` defines
 the verdicts and when a negative, equivalent or Planned result still answers
 the question. A failed hard requirement cannot be traded for style or cost.
 
