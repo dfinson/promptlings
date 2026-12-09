@@ -160,7 +160,7 @@ test("the brief keeps each decision's source, lists chosen references and carrie
     story: { source: "user", choices: ["cohortex:technique/result-first"] },
     visual: { source: "user", choices: ["openmotion:brandkit/acme"], custom: "Keep it quiet" },
     evidence: { source: "delegated" },
-    motion: { source: "user", choices: ["openmotion:template/alpha", "openmotion:component/wipe-left"] },
+    motion: { source: "user", choices: ["openmotion:template/alpha", "openmotion:component/wipe-left", "openmotion:component/dual-wipe"] },
     audio: { fields: { voice: { source: "remembered", id: "cohortex:option/voice-remembered" },
       music: { source: "user", id: "cohortex:option/music-supplied", measured: { path: "/m/bed.wav", seconds: 61.2, lufs: -18, truePeak: -2 } } } },
     delivery: { fields: { duration: { source: "user", id: "cohortex:option/duration-60" }, format: { source: "user", id: "cohortex:option/format-landscape" } } },
@@ -178,6 +178,7 @@ test("the brief keeps each decision's source, lists chosen references and carrie
   assert.equal(references["openmotion:brandkit/acme"].use, "apply-palette-type");
   assert.equal(references["openmotion:template/alpha"].version, `0.9.7@${COMMIT.slice(0, 12)}`);
   assert.equal(references["openmotion:component/wipe-left"].license, "Apache-2.0");
+  assert.equal(references["openmotion:component/dual-wipe"].license, "Apache-2.0 AND MIT");
   assert.ok(brief.summary.every((line) => line.text && line.source), JSON.stringify(brief.summary));
   assert.throws(() => compileBrief(launch, { stages: { ...state.stages, story: {} } }, items), /Still undecided: story/);
 
