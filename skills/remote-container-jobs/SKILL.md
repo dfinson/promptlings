@@ -31,7 +31,7 @@ For a finite command, load only the matching companion through the host's skill 
 
 Lambda needs a compatible event handler, not an arbitrary container command. For another target, establish from its native documentation how to submit, identify, observe and recover the run. If a necessary capability or companion is missing, name it rather than silently running locally.
 
-Identify what will execute the work, how it reads the input and how the caller retrieves the output. These do not require three new resources. An existing Docker host may supply all three. Short-lived resources for one run need no infrastructure-as-code project: create them with the provider's CLI, keep them out of durable state. When a durable base is missing:
+Identify what will execute the work, how it reads the input and how the caller retrieves the output. These do not require three new resources. An existing Docker host may supply all three. Short-lived resources for one run need no infrastructure-as-code project: create them with the provider's CLI and keep them out of durable state. When a durable base is missing:
 
 1. Use the user's Terraform or OpenTofu project, provider versions and approved backend. Keep protected state outside the checkout. Reference infrastructure owned elsewhere. Import an existing resource only with authority to manage it.
 2. Plan the missing compute base, image registry or result store as needed. Protect managed shared resources against destruction. Inspect the plan for the correct account, replacements and deletions. Reject a plan that destroys or replaces shared infrastructure. Apply only the reviewed plan with authorization, then check that an unchanged second plan proposes no changes.
