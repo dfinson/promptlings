@@ -4,8 +4,12 @@ The installer places the wizard and its library index in
 `~/.cohortex/creative-wizard/`. The library joins a pinned OpenMotion revision
 (templates, creative skills, design systems, brand kits and components) with
 HyperFrames and Cohortex techniques. Each item keeps its source identifier,
-version, license and how it may be used. Items whose license is unknown are
-left out. The page never calls a model or the network.
+version, license and how it may be used. Items whose license is unknown or not
+permissive are left out: a component keeps its own SPDX license (for example
+`Apache-2.0 AND MIT`) and is offered only when every part is permissive, so
+components carrying OFL-1.1 font files are excluded. At the pinned revision
+upstream ships 287 templates; the specification's count of 286 was one short.
+The page never calls a model or the network.
 
 ## Search the library
 

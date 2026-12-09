@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { runCatalog } from "../wizard/catalog.mjs";
-import { PERMISSIVE, loadClassification, readItems, safeRead, writeIndexes } from "../wizard/library.mjs";
+import { isPermissive, loadClassification, readItems, safeRead, writeIndexes } from "../wizard/library.mjs";
 import { compileBrief, identityOption, initialState, measureTrack, startWizard, validateLaunch, validateState } from "../wizard/server.mjs";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -25,7 +25,8 @@ const template = (name, width, height, use) => ({
 });
 
 // A small library in the upstream layout: one skill with a permissive license, one proprietary, one with no known
-// license, one card without a directory, an invalid template ID and a Git LFS pointer in place of a still.
+// license, one card without a directory, components with no license of their own, a permissive AND expression and an
+// OFL part, an invalid template ID and a Git LFS pointer in place of a still.
 function fixtureHome(t) {
   const home = mkdtempSync(join(tmpdir(), "cohortex-wizard-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -52,7 +53,9 @@ function fixtureHome(t) {
   put(root, "library/design/systems/catalog.json", { systems: [{ id: "mono", title: "Mono", category: "Minimal", description: "Plain", swatches: ["#fff"] }] });
   put(root, "library/design/systems/mono/DESIGN.md", "Use one typeface.\n");
   put(root, "library/components/registry/catalog.json", { revision: "r1", items: [
-    { name: "wipe-left", title: "Wipe left", type: "block", description: "A wipe", tags: ["transition"] }] });
+    { name: "wipe-left", title: "Wipe left", type: "block", description: "A wipe", tags: ["transition"] },
+    { name: "dual-wipe", title: "Dual wipe", type: "block", description: "Two wipes", tags: ["transition"], license: "Apache-2.0 AND MIT" },
+    { name: "font-swap", title: "Font swap", type: "block", description: "Bundles a font", tags: ["transition"], license: "MIT AND OFL-1.1" }] });
   writeIndexes(root, COMMIT);
   put(home, ".cohortex/libraries/openmotion.json", { path: root, commit: COMMIT, repository: "https://github.com/nexu-io/openmotion" });
   return { home, root, items: new Map(readItems(root).map((item) => [item.id, item])) };
@@ -72,10 +75,12 @@ test("the library index keeps provenance and leaves out items without a permissi
   const manifest = JSON.parse(readFileSync(join(root, ".cohortex", "manifest.json"), "utf8"));
   assert.equal(manifest.counts.templates, 2);
   assert.deepEqual(manifest.excluded.map((entry) => entry.id).sort(),
-    ["openmotion:skill/closed-skill", "openmotion:skill/ghost-skill", "openmotion:skill/unlisted-skill"]);
+    ["openmotion:component/font-swap", "openmotion:skill/closed-skill", "openmotion:skill/ghost-skill", "openmotion:skill/unlisted-skill"]);
   assert.ok(items.has("openmotion:skill/good-skill"));
+  assert.equal(items.get("openmotion:component/dual-wipe").license, "Apache-2.0 AND MIT");
+  assert.equal(items.get("openmotion:component/wipe-left").license, "Apache-2.0");
   for (const item of items.values()) {
-    assert.ok(PERMISSIVE.has(item.license), item.id);
+    assert.ok(isPermissive(item.license), item.id);
     assert.ok(item.use, item.id);
     if (item.source !== "cohortex") assert.equal(item.commit, COMMIT.slice(0, 12), item.id);
   }

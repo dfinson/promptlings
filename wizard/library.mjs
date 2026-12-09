@@ -10,6 +10,9 @@ export const TEMPLATE_ID = /^motion-[a-z0-9][a-z0-9-]{0,80}$/;
 export const SKILL_ID = /^[a-z0-9][a-z0-9-]{0,99}$/;
 export const ITEM_ID = /^(openmotion|cohortex):(template|skill|brandkit|design-system|component|technique|option)\/[a-z0-9][a-z0-9-]{0,99}$/;
 export const PERMISSIVE = new Set(["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "CC0-1.0", "CC-BY-4.0"]);
+// A license or an SPDX AND expression qualifies only when every part is permissive. OR, WITH and parentheses do not.
+export const isPermissive = (license) => typeof license === "string"
+  && license.split(" AND ").every((part) => PERMISSIVE.has(part.trim()));
 export const STAGES = ["story", "visual", "evidence", "motion", "audio", "delivery"];
 export const MAX_READ = 1024 * 1024;
 
@@ -130,8 +133,8 @@ function templateRecord(root, id) {
   };
 }
 
-// Builds every record the wizard and the four catalog calls read. Skills whose license is unknown or not permissive,
-// and skill cards without a local directory, are left out and listed in the manifest.
+// Builds every record the wizard and the four catalog calls read. Skills and components whose license is unknown or not
+// permissive, and skill cards without a local directory, are left out and listed in the manifest.
 export function readLibrary(root, classification = loadClassification()) {
   const catalog = readJson(join(root, "library", "templates", "catalog", "catalog.json"));
   const version = catalog.publication?.version ?? null;
@@ -152,7 +155,7 @@ export function readLibrary(root, classification = loadClassification()) {
     const card = cards.get(dir);
     const fallback = classification.uncardedSkills?.[dir];
     const license = card ? card.license : (fallback?.license ?? null);
-    if (!PERMISSIVE.has(license)) { excluded.push({ id: `openmotion:skill/${dir}`, license: license ?? "unknown" }); continue; }
+    if (!isPermissive(license)) { excluded.push({ id: `openmotion:skill/${dir}`, license: license ?? "unknown" }); continue; }
     skills.push({
       skillId: dir,
       title: display(card?.title ?? meta.name ?? dir),
@@ -179,10 +182,16 @@ export function readLibrary(root, classification = loadClassification()) {
     tags: [String(entry.category ?? "").toLowerCase()].filter(Boolean), swatches: entry.swatches ?? [],
   }));
   const registry = readJson(join(root, "library", "components", "registry", "catalog.json"));
-  const components = (registry.items ?? []).map((item) => ({
-    id: item.name, name: display(item.title ?? item.name), type: item.type, description: display(item.description),
-    tags: (item.tags ?? []).map((tag) => String(tag).toLowerCase()), duration: item.duration ?? null,
-  }));
+  // A registry item without its own license falls under OpenMotion's root Apache-2.0 license.
+  const components = [];
+  for (const item of registry.items ?? []) {
+    const license = item.license ?? "Apache-2.0";
+    if (!isPermissive(license)) { excluded.push({ id: `openmotion:component/${item.name}`, license }); continue; }
+    components.push({
+      id: item.name, name: display(item.title ?? item.name), type: item.type, description: display(item.description),
+      tags: (item.tags ?? []).map((tag) => String(tag).toLowerCase()), duration: item.duration ?? null, license,
+    });
+  }
   return { version, templates, skills, brandkits, systems, components, componentRevision: registry.revision ?? null, excluded };
 }
 
@@ -230,15 +239,15 @@ export function buildItems(library, commit, classification = loadClassification(
     items.push({
       id: om("component", c.id), sourceId: c.id, source: "hyperframes-registry", kind: "component", name: c.name,
       description: c.description, category: c.type, tags: c.tags, stages: stagesFor(c.tags, classification.componentTags ?? {}),
-      version: library.componentRevision, commit: short, license: "Apache-2.0", use: "adapt-code",
+      version: library.componentRevision, commit: short, license: c.license, use: "adapt-code",
       reference: "library/components/registry/catalog.json", example: null,
     });
   }
   for (const entry of classification.cohortex ?? []) {
-    if (PERMISSIVE.has(entry.license)) items.push({ source: "cohortex", version: classification.version, commit: null, ...entry });
+    if (isPermissive(entry.license)) items.push({ source: "cohortex", version: classification.version, commit: null, ...entry });
   }
   for (const item of items) item.conflicts = conflictSides(item, classification.conflicts ?? []);
-  return items.filter((item) => ITEM_ID.test(item.id) && PERMISSIVE.has(item.license));
+  return items.filter((item) => ITEM_ID.test(item.id) && isPermissive(item.license));
 }
 
 const sideMatches = (item, side) => Boolean(side.tags?.some((tag) => item.tags?.includes(tag))
